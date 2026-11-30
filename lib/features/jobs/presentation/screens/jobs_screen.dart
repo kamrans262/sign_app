@@ -259,7 +259,7 @@ class _JobsScreenState extends State<JobsScreen> {
       if (_canCheckClients) {
         final hasClients = await _refreshClients();
         if (!_stillHere(company) || hasClients == null) return;
-        if (!hasClients && !await _showClientPrompt(company)) return;
+        if (!hasClients && !(await _showClientPrompt(company))) return;
       }
       if (!_stillHere(company)) return;
       if (widget.onCreateJob != null) {
@@ -443,21 +443,19 @@ class _JobsScreenState extends State<JobsScreen> {
                 child: Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
-                    child: _canCheckClients && _hasClients == null
+                    child: widget.isActive && _canCheckClients && _hasClients == null
                         ? (_clientCheckFailed
                             ? TextButton(
                                 onPressed: () => _refreshClients(prompt: true),
                                 child: const LocalizedUiText('Unable to load or save clients. Please try again.'))
                             : const CircularProgressIndicator(color: AppColors.primary))
-                        : _canCheckClients && _hasClients == false
+                        : widget.isActive && _canCheckClients && _hasClients == false
                             ? (_canCreateClient
                                 ? TextButton(
                                     key: const Key('jobs-create-client-first'),
                                     onPressed: _createFirstClient,
-                                    child: const LocalizedUiText('Create a Client First',
-                                      style: TextStyle(fontFamily: 'Inter',
-                                        color: AppColors.primary, fontSize: 14,
-                                        fontWeight: FontWeight.w500),
+                                    child: LocalizedUiText('Create a Client First',
+                                      style: AppTextStyles.subtitle.copyWith(color: AppColors.primary),
                                       textAlign: TextAlign.center))
                                 : const LocalizedUiText('No clients yet',
                                     style: AppTextStyles.subtitle,
