@@ -403,7 +403,7 @@ class RemoteDocumentRepository implements DocumentRepository {
       throw const SignApiException('Invalid quotation or job identity.');
     }
     await _api.request('PATCH', '/api/v1/documents/$id/job',
-      companyScoped: true, body: {'job_id': numericId});
+      companyScoped: true, data: {'job_id': numericId});
     _assertCompany(company);
     final record = await details(id);
     _assertCompany(company);
