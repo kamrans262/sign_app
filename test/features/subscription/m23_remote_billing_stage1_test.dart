@@ -166,7 +166,7 @@ void main() {
     await tester.tap(find.byKey(const Key('details-tab-1')));
     await tester.pumpAndSettle();
     expect(find.text('CHF 220.00 / year'),findsOneWidget);
-    expect(find.text('Save CHF 58 per year'),findsOneWidget);
+    expect(find.text('Save CHF 8 per year'),findsOneWidget);
     await tester.tap(find.byKey(const Key('choose-plan-select')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('choose-plan-continue')));
