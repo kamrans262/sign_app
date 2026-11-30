@@ -183,15 +183,15 @@ class Sign2DigitalQuotePdfBuilder {
             pw.SizedBox(height: 8),
           ],
         ],
-        pw.SizedBox(height: 65),
         // The tiny link annotation marks only the signature row and page.
         // Align it to the left edge of the actual Customer Signature rule.
         // Laravel independently uses the fixed PDF margin for stamp X, so
         // previously approved PDFs with a centered marker also work.
         // Keep marker and both lines together when paginating.
-        pw.Column(
+        pw.Container(child: pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
+          pw.SizedBox(height: 65),
           pw.UrlLink(
             destination: 'https://sign2digital.invalid/signature-anchor-v1',
             child: pw.SizedBox(width: 1, height: 1),
@@ -208,7 +208,7 @@ class Sign2DigitalQuotePdfBuilder {
                   ])),
             ],
           ),
-        ]),
+        ])),
         pw.SizedBox(height: 20),
         pw.Container(
           padding: const pw.EdgeInsets.all(15),

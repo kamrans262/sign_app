@@ -88,6 +88,46 @@ class QuotePreviewScreen extends StatefulWidget {
 class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
   bool _busy = false;
   late QuoteReviewDraft _quote = widget.quote.copy();
+  VerifiedQuoteCustomerSignature? _customerEvidence;
+
+  @override
+  void initState() {
+    super.initState();
+    final signed = widget.verifiedSignedPdf;
+    if (signed != null && signed.isNotEmpty && MobileAuthRepository.shared.isSignedIn) {
+      _loadCustomerEvidence(signed);
+    }
+  }
+
+  Future<void> _loadCustomerEvidence(Uint8List pdf) async {
+    try {
+      final evidence = await RemoteSignatureRequestRepository.shared.verifiedCustomerSignature(_quote, pdf);
+      if (mounted) setState(() => _customerEvidence = evidence);
+    } catch (_) {
+      // Keep the original verified PDF available; never substitute unverified ink.
+    }
+  }
+
+  String? get _customerSignedDate {
+    final time = _customerEvidence?.signedAt.toUtc();
+    if (time == null) return null;
+    return '${time.day.toString().padLeft(2, '0')}/'
+        '${time.month.toString().padLeft(2, '0')}/${time.year}';
+  }
+
+  Widget? _customerInk() {
+    final evidence = _customerEvidence;
+    if (evidence == null) return null;
+    final png = evidence.pngBytes;
+    if (png != null && png.isNotEmpty) {
+      return Image.memory(png, key: const Key('quote-preview-customer-signature'),
+        height: 65, fit: BoxFit.contain, alignment: Alignment.bottomLeft);
+    }
+    return SizedBox(width: 185, height: 65, child: CustomPaint(
+      key: const Key('quote-preview-customer-signature'),
+      painter: _VerifiedCustomerInkPainter(evidence.strokes),
+    ));
+  }
 
   void _message(String message) {
     if (!mounted) return;
@@ -320,6 +360,7 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
         documentTitle: widget.customerView ? widget.documentTitle : 'Quote',
         showSignature: !widget.customerView,
         signatureEvidence: widget.customerView ? null : _signatureEvidence(),
+        customerSignature: _customerInk(), customerSignedDate: _customerSignedDate,
       );
 
   // Always render the original approved/sent Quote Preview layout.
@@ -330,6 +371,7 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
   Widget? _signatureEvidence() {
     if (widget.verifiedSignedPdf case final Uint8List signed
         when signed.isNotEmpty) {
+      if (_customerEvidence != null) return null;
       return Text(
         'Signed document verified. Signatures and signing dates are '
         'available in the final PDF.',
@@ -427,4 +469,25 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
       )),
     ])),
   );
+}
+
+class _VerifiedCustomerInkPainter extends CustomPainter {
+  const _VerifiedCustomerInkPainter(this.strokes);
+  final List<List<({double x, double y})>> strokes;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pen = Paint()..color = AppColors.dark..strokeWidth = 2
+      ..strokeCap = StrokeCap.round..style = PaintingStyle.stroke;
+    for (final stroke in strokes) {
+      if (stroke.length < 2) continue;
+      final path = Path()..moveTo(stroke.first.x * size.width, stroke.first.y * size.height);
+      for (final point in stroke.skip(1)) {
+        path.lineTo(point.x * size.width, point.y * size.height);
+      }
+      canvas.drawPath(path, pen);
+    }
+  }
+  @override
+  bool shouldRepaint(covariant _VerifiedCustomerInkPainter oldDelegate) =>
+      oldDelegate.strokes != strokes;
 }

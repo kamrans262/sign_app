@@ -86,6 +86,53 @@ class RemoteSignatureRequestRepository {
     );
   }
 
+  /// Inline ink is bound to the exact immutable PDF already loaded by Documents.
+  Future<VerifiedQuoteCustomerSignature?> verifiedCustomerSignature(
+      QuoteReviewDraft quote, Uint8List signedPdf) async {
+    final company = _company();
+    if (quote.serverId == null || quote.isDemo || signedPdf.isEmpty ||
+        (quote.companyId != null && int.tryParse(quote.companyId!) != company)) {
+      return null;
+    }
+    Map<String, dynamic> data;
+    try {
+      data = _data(await _api.request('GET',
+        '/api/v1/quotes/${quote.serverId}/customer-signature', companyScoped: true));
+    } on SignApiException catch (error) {
+      if (error.statusCode == 404) return null; // immutable historical document
+      rethrow;
+    }
+    if (ActiveCompanySession.companyId != company ||
+        _int(data['quote_id']) != quote.serverId ||
+        data['signed_pdf_sha256'] != sha256.convert(signedPdf).toString()) {
+      throw const SignApiException('Customer signature does not match the signed PDF.');
+    }
+    final date = Sign2DigitalServerTimestamp.tryParse(data['signed_at']);
+    if (date == null) throw const SignApiException('Missing original signing date.');
+    final encoded = data['png_base64'];
+    final png = encoded is String ? base64Decode(encoded) : null;
+    final strokes = <List<({double x, double y})>>[];
+    if (data['strokes'] is List) {
+      for (final stroke in data['strokes'] as List) {
+        if (stroke is! List) continue;
+        final points = <({double x, double y})>[];
+        for (final point in stroke) {
+          if (point is! Map || point['x'] is! num || point['y'] is! num) continue;
+          final x = (point['x'] as num).toDouble();
+          final y = (point['y'] as num).toDouble();
+          if (x.isFinite && y.isFinite && x >= 0 && x <= 1 && y >= 0 && y <= 1) {
+            points.add((x: x, y: y));
+          }
+        }
+        if (points.length > 1) strokes.add(points);
+      }
+    }
+    if ((png == null || png.isEmpty) && strokes.isEmpty) {
+      throw const SignApiException('Customer signature evidence is missing.');
+    }
+    return VerifiedQuoteCustomerSignature(signedAt: date, pngBytes: png, strokes: strokes);
+  }
+
   Future<RemoteSigningRequest?> latest(QuoteReviewDraft quote) async {
     final serverId = _serverId(quote);
     final company = _company();
@@ -401,4 +448,12 @@ class BusinessSignatureContext {
   final String documentVersion;
   final String consentReference;
   final String authorization;
+}
+
+class VerifiedQuoteCustomerSignature {
+  const VerifiedQuoteCustomerSignature({required this.signedAt, this.pngBytes,
+    this.strokes = const []});
+  final DateTime signedAt;
+  final Uint8List? pngBytes;
+  final List<List<({double x, double y})>> strokes;
 }

@@ -16,6 +16,7 @@ class Sign2DigitalFinancialDocumentSections {
     this.dateLabel = 'Valid Until:',
     this.showSignature = true,
     this.signatureEvidence,
+    this.customerSignature, this.customerSignedDate,
   });
 
   final QuoteReviewDraft document;
@@ -24,6 +25,8 @@ class Sign2DigitalFinancialDocumentSections {
   /// Optional verified signing evidence inside the existing quotation card.
   /// The original Jobs → Quotes layout remains the default unchanged.
   final Widget? signatureEvidence;
+  final Widget? customerSignature;
+  final String? customerSignedDate;
 
   static const _months = [
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -220,7 +223,8 @@ class Sign2DigitalFinancialDocumentSections {
         if (!showSignature)
           const SizedBox(height: 25)
         else ...[
-          const SizedBox(height: 80),
+          if (customerSignature == null) const SizedBox(height: 80)
+          else const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 25),
             child: Row(
@@ -230,6 +234,10 @@ class Sign2DigitalFinancialDocumentSections {
                   Expanded(child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (customerSignature != null)
+                        SizedBox(height: 70, child: Align(alignment: Alignment.bottomLeft,
+                          child: i == 0 ? customerSignature! : Text(customerSignedDate ?? '',
+                            style: _text(12, color: AppColors.dark)))),
                       Container(height: 2, color: AppColors.placeholder),
                       const SizedBox(height: 7),
                       LocalizedUiText(i == 0 ? 'Customer Signature' : 'Date',
