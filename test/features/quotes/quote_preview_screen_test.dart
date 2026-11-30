@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sign2digital/features/quotes/domain/quote_review_models.dart';
 import 'package:sign2digital/features/quotes/presentation/screens/quote_preview_screen.dart';
+import 'package:sign2digital/features/quotes/presentation/screens/send_quote_screen.dart';
 import 'package:sign2digital/features/quotes/data/remote_signature_request_repository.dart';
 
 void main() {
@@ -58,6 +59,26 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('quote-preview-download')));
     expect(find.byKey(const Key('quote-preview-share')), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('complete local draft Send to Customer approves and opens sending screen',
+      (tester) async {
+    final quote = QuoteReviewDraft(
+      id: 'send-draft-preview-test', clientName: 'Example Customer',
+      quoteNumber: 'Q-TEST', date: DateTime(2026, 11, 30),
+      terms: 'Payment terms', items: [
+        QuoteReviewWorkItem(id: 'item', title: 'Painting', description: '',
+          quantity: '1', unitPrice: '100.00'),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp(home: QuotePreviewScreen(quote: quote)));
+    final send = find.byKey(const Key('quote-preview-share'));
+    await tester.ensureVisible(send);
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    final screen = tester.widget<SendQuoteScreen>(find.byType(SendQuoteScreen));
+    expect(screen.quote.approvedLocally, isTrue);
+    expect(screen.quote.serverId, isNull);
   });
 
   testWidgets('pending quote shows verified business ink and blank customer line',

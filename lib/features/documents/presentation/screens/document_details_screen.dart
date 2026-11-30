@@ -1329,12 +1329,14 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
           if (mounted && widget.loadDocument != null) await _load();
           return;
         }
+        final wasDraft = current.serverStatus.toLowerCase() == 'draft';
         quote = await RemoteQuoteRepository.shared.approveForSending(current);
         if (!mounted || ActiveCompanySession.companyId != company) return;
         QuoteReviewSessionStore.save(quote);
         DocumentActivitySession.approved(quote);
         final approved = quote;
-        final request = await RemoteSignatureRequestRepository.shared.latest(approved);
+        final request = wasDraft ? null :
+            await RemoteSignatureRequestRepository.shared.latest(approved);
         if (!mounted || ActiveCompanySession.companyId != company) return;
         final tracking = request?.tracking;
         if (tracking?.signed == true || tracking?.completed == true ||

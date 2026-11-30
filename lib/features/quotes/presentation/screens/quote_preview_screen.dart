@@ -264,13 +264,15 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
           }
           return;
         }
+        final wasDraft = current.serverStatus.toLowerCase() == 'draft';
         current = await repository.approveForSending(current);
         if (!mounted || ActiveCompanySession.companyId != company) return;
         QuoteReviewSessionStore.save(current);
         DocumentActivitySession.approved(current);
         setState(() => _quote = current);
         // Re-read verified signature status; do not resend a signed quote.
-        tracking = (await RemoteSignatureRequestRepository.shared.latest(current))?.tracking;
+        tracking = wasDraft ? null :
+            (await RemoteSignatureRequestRepository.shared.latest(current))?.tracking;
         if (!mounted || ActiveCompanySession.companyId != company) return;
         if (tracking?.signed == true || tracking?.completed == true ||
             tracking?.requestIsActive == true) {

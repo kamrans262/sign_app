@@ -167,12 +167,19 @@ void main() {
       throwsA(isA<SignApiException>()));
   });
 
+  test('send action cannot reapprove archived quotations', () async {
+    final data = draft()..serverId = 22..serverStatus = 'archived';
+    final repository = RemoteQuoteRepository(api: client(MockClient((_) async =>
+        throw StateError('Archived quotes must not be changed'))));
+    await expectLater(repository.approveForSending(data), throwsA(isA<SignApiException>()));
+  });
+
   test('unpriced and unresolved work must not be approved',() async {
     final data=draft();
     data.items.first.unitPrice='';
     final repo=RemoteQuoteRepository(api:client(MockClient((_) async =>
       throw StateError('Approval must not invoke network'))));
-    await expectLater(repo.approve(data),throwsA(isA<SignApiException>()));
+    await expectLater(repo.approveForSending(data),throwsA(isA<SignApiException>()));
   });
 
   test('real text AI backend never supplies prices, VAT or an API secret',() async {
