@@ -1,6 +1,11 @@
 // Static UI templates only; interpolated business values are never translated.
 const stage2WorkflowStrings = <String, Map<String, String>>{
   'fr': {
+    "Delete Client": "Supprimer le client",
+    "Remove this client from the client list? Existing linked records will be retained.": "Retirer ce client de la liste ? Les documents et dossiers liés existants seront conservés.",
+    "Unable to delete client. Please try again.": "Impossible de supprimer le client. Réessayez.",
+    "Client deleted.": "Client supprimé.",
+    "Company changed while deleting client.": "L’entreprise a changé pendant la suppression du client.",
     "Not linked to a job": "Non lié à un chantier",
     "Select Job": "Sélectionner un chantier",
     "Choose a job for this quotation": "Choisissez un chantier pour ce devis",
@@ -75,6 +80,11 @@ const stage2WorkflowStrings = <String, Map<String, String>>{
     "VAT {rate}%": "TVA {rate} %",
   },
   'de': {
+    "Delete Client": "Kunden löschen",
+    "Remove this client from the client list? Existing linked records will be retained.": "Diesen Kunden aus der Kundenliste entfernen? Bestehende verknüpfte Datensätze bleiben erhalten.",
+    "Unable to delete client. Please try again.": "Kunde konnte nicht gelöscht werden. Versuchen Sie es erneut.",
+    "Client deleted.": "Kunde gelöscht.",
+    "Company changed while deleting client.": "Das Unternehmen wurde beim Löschen des Kunden gewechselt.",
     "Not linked to a job": "Keinem Auftrag zugeordnet",
     "Select Job": "Auftrag auswählen",
     "Choose a job for this quotation": "Wählen Sie einen Auftrag für dieses Angebot",
@@ -149,6 +159,11 @@ const stage2WorkflowStrings = <String, Map<String, String>>{
     "VAT {rate}%": "MwSt. {rate} %",
   },
   'it': {
+    "Delete Client": "Elimina cliente",
+    "Remove this client from the client list? Existing linked records will be retained.": "Rimuovere questo cliente dall’elenco? I record collegati esistenti saranno conservati.",
+    "Unable to delete client. Please try again.": "Impossibile eliminare il cliente. Riprova.",
+    "Client deleted.": "Cliente eliminato.",
+    "Company changed while deleting client.": "L’azienda è cambiata durante l’eliminazione del cliente.",
     "Not linked to a job": "Non collegato a un lavoro",
     "Select Job": "Seleziona lavoro",
     "Choose a job for this quotation": "Scegli un lavoro per questo preventivo",

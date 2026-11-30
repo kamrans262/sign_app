@@ -21,6 +21,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Add Client'), findsOneWidget);
+      expect(find.byKey(const Key('delete-client-button')), findsNothing);
 
       final save = find.byKey(Key('save-client-button'));
       await tester.ensureVisible(save);
@@ -53,6 +54,24 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('Edit Client has same-row save and delete, cancel preserves client', (tester) async {
+    final repository = DemoClientRepository();
+    final client = (await repository.listClients()).first;
+    await tester.pumpWidget(MaterialApp(home: AddClientScreen(initialClient: client,
+      onDeleteClient: () => repository.deleteClient(client.id))));
+    await tester.pumpAndSettle();
+    final save = find.byKey(const Key('save-client-button'));
+    final delete = find.byKey(const Key('delete-client-button'));
+    expect(tester.getCenter(save).dy, closeTo(tester.getCenter(delete).dy, 1));
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete Client'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect((await repository.listClients()).any((c) => c.id == client.id), isTrue);
+    expect(tester.takeException(), isNull);
+  });
 
   test(
     'demo repository adds and lists typed client drafts in memory',

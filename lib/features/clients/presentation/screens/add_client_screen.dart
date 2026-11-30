@@ -10,18 +10,23 @@ import '../../../../core/widgets/sign2digital_header.dart';
 import '../../../../core/widgets/sign2digital_input_field.dart';
 import '../../../../core/widgets/sign2digital_multiline_field.dart';
 import '../../../../core/widgets/sign2digital_primary_button.dart';
+import '../../../../core/widgets/sign2digital_outlined_button.dart';
+import '../../../../core/widgets/sign2digital_form_dialog.dart';
+import '../../../../core/services/sign_api_client.dart';
 import '../../domain/client_draft.dart';
 import '../../domain/client_profile.dart';
 
 /// UI-first client creation form. No network call or backend success claim.
 class AddClientScreen extends StatefulWidget {
-  const AddClientScreen({super.key, this.onSaveClient, this.initialClient});
+  const AddClientScreen({super.key, this.onSaveClient, this.initialClient,
+    this.onDeleteClient});
 
   /// Optional integration callback; otherwise returns a draft via Navigator.pop.
   final ValueChanged<ClientDraft>? onSaveClient;
 
   /// Used by Client Details to prefill the existing form in edit mode.
   final ClientProfile? initialClient;
+  final Future<void> Function()? onDeleteClient;
 
   @override
   State<AddClientScreen> createState() => _AddClientScreenState();
@@ -31,6 +36,8 @@ class _AddClientScreenState extends State<AddClientScreen> {
   final _formKey = GlobalKey<FormState>();
   final String _requestKey = Sign2DigitalRequestKey.create();
   bool _submitted = false;
+  bool _deleting = false;
+  bool _confirmingDelete = false;
   final _fullName = TextEditingController();
   final _company = TextEditingController();
   final _address = TextEditingController();
@@ -81,7 +88,7 @@ class _AddClientScreenState extends State<AddClientScreen> {
   }
 
   void _save() {
-    if (_submitted) return;
+    if (_submitted || _deleting || _confirmingDelete) return;
     FocusManager.instance.primaryFocus?.unfocus();
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
@@ -103,6 +110,50 @@ class _AddClientScreenState extends State<AddClientScreen> {
       widget.onSaveClient!(draft);
     } else {
       Navigator.of(context).pop(draft);
+    }
+  }
+
+  Future<void> _delete() async {
+    final action = widget.onDeleteClient;
+    if (widget.initialClient == null || action == null ||
+        _submitted || _deleting || _confirmingDelete) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    _confirmingDelete = true;
+    bool? confirmed;
+    try {
+      confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => Sign2DigitalFormDialog(
+          title: const LocalizedUiText('Delete Client'),
+          content: const LocalizedUiText(
+            'Remove this client from the client list? Existing linked records will be retained.'),
+          actions: [
+            Sign2DigitalOutlinedButton(label: 'Cancel', primaryOutline: true,
+              onPressed: () => Navigator.of(dialog).pop(false)),
+            Sign2DigitalOutlinedButton(
+              key: const Key('confirm-delete-client'), label: 'Delete', destructive: true,
+              onPressed: () => Navigator.of(dialog).pop(true)),
+          ],
+        ),
+      );
+    } finally {
+      _confirmingDelete = false;
+    }
+    if (!mounted || confirmed != true) return;
+    setState(() => _deleting = true);
+    try {
+      await action();
+      if (!mounted) return;
+      _submitted = true;
+      Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: LocalizedUiText(error is SignApiException
+            ? error.message : 'Unable to delete client. Please try again.'),
+      ));
+    } finally {
+      if (mounted) setState(() => _deleting = false);
     }
   }
 
@@ -130,7 +181,7 @@ class _AddClientScreenState extends State<AddClientScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope(canPop: !_deleting, child: Scaffold(
       backgroundColor: AppColors.white,
       resizeToAvoidBottomInset: true,
       body: SafeArea(
@@ -140,7 +191,7 @@ class _AddClientScreenState extends State<AddClientScreen> {
               title: widget.initialClient == null
                   ? 'Add Client'
                   : 'Edit Client',
-              onBack: () => Navigator.of(context).maybePop(),
+              onBack: () { if (!_deleting) Navigator.of(context).maybePop(); },
             ),
             Expanded(
               child: LayoutBuilder(
@@ -266,19 +317,31 @@ class _AddClientScreenState extends State<AddClientScreen> {
                   constraints: BoxConstraints(maxWidth:
                     MediaQuery.orientationOf(context) == Orientation.landscape
                         ? double.infinity : 520),
-                  child: Sign2DigitalPrimaryButton(
-                    key: Key('save-client-button'),
-                    label: widget.initialClient == null
-                        ? 'Save Client'
-                        : 'Save Changes',
-                    onPressed: _save,
-                  ),
+                  child: widget.initialClient != null && widget.onDeleteClient != null
+                      ? Row(children: [
+                          Expanded(child: Sign2DigitalPrimaryButton(
+                            key: const Key('save-client-button'),
+                            label: 'Save Changes', height: 52, compactLabel: true,
+                            enabled: !_deleting, onPressed: _save,
+                          )),
+                          const SizedBox(width: 15),
+                          Expanded(child: Sign2DigitalOutlinedButton(
+                            key: const Key('delete-client-button'),
+                            label: 'Delete', destructive: true,
+                            enabled: !_deleting, onPressed: _delete,
+                          )),
+                        ])
+                      : Sign2DigitalPrimaryButton(
+                          key: const Key('save-client-button'),
+                          label: widget.initialClient == null ? 'Save Client' : 'Save Changes',
+                          onPressed: _save,
+                        ),
                 ),
               ),
             ),
           ],
         ),
       ),
-    );
+    ));
   }
 }

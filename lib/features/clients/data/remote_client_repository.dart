@@ -145,6 +145,18 @@ class RemoteClientRepository implements ClientRepository {
     return _parse(raw);
   }
 
+  Future<void> deleteClient(String id) async {
+    final clientId = int.tryParse(id);
+    if (clientId == null || clientId <= 0) {
+      throw const SignApiException('Invalid client identifier.');
+    }
+    final company = _company();
+    await _api.request('DELETE', '/api/v1/clients/$clientId', companyScoped: true);
+    if (ActiveCompanySession.companyId != company) {
+      throw const SignApiException('Company changed while deleting client.');
+    }
+  }
+
   /// Resolves a result using its original tenant-scoped API identity.
   Future<ClientProfile> getClient(int id) async {
     if (id <= 0) throw const SignApiException('Invalid client ID.');

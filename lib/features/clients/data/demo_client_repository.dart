@@ -45,6 +45,12 @@ class DemoClientRepository implements ClientRepository {
     return profile;
   }
 
+  Future<void> deleteClient(String id) async {
+    final index = _clients.indexWhere((item) => item.id == id);
+    if (index < 0) throw StateError('Client is no longer in the demo list');
+    _clients.removeAt(index);
+  }
+
   @override
   Future<ClientProfile> updateClient(String id, ClientDraft draft) async {
     final index = _clients.indexWhere((item) => item.id == id);

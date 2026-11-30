@@ -152,6 +152,16 @@ void main() {
     expect(await RemoteClientRepository(api: api).importReviewed([draft]), 1);
   });
 
+  test('client deletion uses the existing company-scoped archive endpoint', () async {
+    final api = mockApi((request) async {
+      expect(request.method, 'DELETE');
+      expect(request.url.path, '/api/v1/clients/10');
+      expect(request.headers['X-Company-Id'], '5');
+      return http.Response(jsonEncode({'message': 'Client archived.'}), 200);
+    });
+    await RemoteClientRepository(api: api).deleteClient('10');
+  });
+
   test('client management rejects missing selected company', () async {
     ActiveCompanySession.clear();
     final api = mockApi((request) async =>

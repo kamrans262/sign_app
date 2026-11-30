@@ -25,6 +25,7 @@ import '../../../../core/widgets/sign2digital_header.dart';
 import '../../../../core/widgets/sign2digital_primary_button.dart';
 import '../../data/client_repository.dart';
 import '../../data/demo_client_details.dart';
+import '../../data/demo_client_repository.dart';
 import '../../data/remote_client_repository.dart';
 import '../../domain/client_details_model.dart';
 import '../../domain/client_draft.dart';
@@ -210,14 +211,42 @@ class _ClientDetailsScreenState extends State<ClientDetailsScreen> {
   }
 
   Future<void> _editClient() async {
+    final repository = widget.repository;
+    final clientId = _client.id;
+    final company = ActiveCompanySession.companyId;
+    bool deleted = false;
+    Future<void> deleteClient() async {
+      if (!mounted || !ActiveCompanySession.canWrite('clients') ||
+          (repository is RemoteClientRepository &&
+            (company != _openedCompanyId || company != ActiveCompanySession.companyId))) {
+        throw const SignApiException('Permission denied.');
+      }
+      if (repository is RemoteClientRepository) {
+        await repository.deleteClient(clientId);
+      } else if (repository is DemoClientRepository) {
+        await repository.deleteClient(clientId);
+      } else {
+        throw UnsupportedError('Client deletion is not supported.');
+      }
+      deleted = true;
+    }
     final draft = await Sign2DigitalNavigation.push<ClientDraft>(context,
       MaterialPageRoute<ClientDraft>(
-        builder: (_) => AddClientScreen(initialClient: _client),
+        builder: (_) => AddClientScreen(initialClient: _client,
+          onDeleteClient: repository is RemoteClientRepository || repository is DemoClientRepository
+              ? deleteClient : null),
       ),
     );
-    if (!mounted || draft == null) {
+    if (!mounted) return;
+    if (deleted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: LocalizedUiText('Client deleted.')),
+      );
+      Navigator.of(context).pop();
       return;
     }
+    if (draft == null || (repository is RemoteClientRepository &&
+        (company != _openedCompanyId || company != ActiveCompanySession.companyId))) return;
     try {
       final updated = await widget.repository.updateClient(_client.id, draft);
       if (!mounted) {
