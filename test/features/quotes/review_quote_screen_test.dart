@@ -1,11 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sign2digital/features/clients/data/client_repository.dart';
+import 'package:sign2digital/features/clients/domain/client_draft.dart';
+import 'package:sign2digital/features/clients/domain/client_profile.dart';
 import 'package:sign2digital/features/quotes/domain/quote_review_models.dart';
 import 'package:sign2digital/features/quotes/domain/quote_extraction_models.dart';
 import 'package:sign2digital/features/quotes/presentation/screens/review_quote_screen.dart';
 import 'package:sign2digital/features/quotes/presentation/screens/quote_ai_processing_screen.dart';
 import 'package:sign2digital/features/quotes/presentation/screens/quote_preview_screen.dart';
 import 'package:sign2digital/features/quotes/presentation/widgets/sign2digital_quote_work_item_card.dart';
+
+class _QuoteClientDirectory extends ClientRepository {
+  int loads = 0;
+  static const profile = ClientProfile(
+    id: '42', companyName: 'Anne Example', companyType: 'Individual client',
+    email: 'anne@example.test', phone: '+41 21 123 45 67',
+    address: 'Rue du Lac 12', jobCount: 0,
+  );
+  @override
+  Future<List<ClientProfile>> listClients() async {
+    loads++;
+    return [profile];
+  }
+  @override
+  Future<ClientProfile> createClient(ClientDraft draft) =>
+      throw UnimplementedError();
+}
 
 void main() {
   setUp(QuoteReviewSessionStore.clear);
@@ -128,6 +148,34 @@ void main() {
     await tester.tap(find.byKey(const Key('quote-terms-toggle')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('quote-terms-edit')), findsOneWidget);
+  });
+
+  testWidgets('quote prefetches client directory and selection fills billing fields', (tester) async {
+    final directory = _QuoteClientDirectory();
+    final draft = QuoteReviewDraft(id: 'directory-quote', date: DateTime(2026, 11, 30),
+      vatConfirmed: false, items: []);
+    await tester.pumpWidget(MaterialApp(home: ReviewQuoteScreen(
+      initialDraft: draft, clientRepository: directory)));
+    await tester.pumpAndSettle();
+    expect(directory.loads, 1);
+    await tester.tap(find.byKey(const Key('quote-edit-details')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('quote-edit-client')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('quote-client-42')));
+    await tester.pumpAndSettle();
+    expect(find.text('Anne Example'), findsOneWidget);
+    expect(find.text('Rue du Lac 12'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('quote-details-apply')));
+    await tester.pumpAndSettle();
+    final saved = QuoteReviewSessionStore.load(draft.id)!;
+    expect(saved.clientId, '42');
+    expect(saved.clientName, 'Anne Example');
+    expect(saved.billingAddress, 'Rue du Lac 12');
+    expect(saved.clientEmail, 'anne@example.test');
+    expect(saved.clientPhone, '+41 21 123 45 67');
+    expect(saved.vatConfirmed, isFalse);
+    expect(directory.loads, 1);
   });
 
   testWidgets('responsive body does not overflow at narrow and landscape widths', (tester) async {

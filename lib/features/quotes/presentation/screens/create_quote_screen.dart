@@ -422,7 +422,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                               decoration: InputDecoration(
                                 border: InputBorder.none,
                                 isCollapsed: true,
-                                hintText: AppStrings.of(context).tr('Enter Prompt here'),
+                                hintText: AppStrings.of(context).tr('Type or paste your project details manually'),
                                 hintStyle: const TextStyle(
                                   fontFamily: 'Inter',
                                   fontSize: 14,

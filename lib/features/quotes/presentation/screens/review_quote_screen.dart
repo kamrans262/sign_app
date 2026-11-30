@@ -114,20 +114,23 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     final repository = _clientRepository;
     final company = ActiveCompanySession.companyId;
     if (repository != null && _clientCompany != company) {
-      _clientCompany = company;
-      _clientsFuture = _loadClients(repository);
+      _notice('Company changed while loading clients.');
+      return;
     }
     var clients = repository == null ? null : await (_clientsFuture ??= _loadClients(repository));
     if (!mounted || (repository != null && ActiveCompanySession.companyId != company)) return;
     var selectedClientId = _draft.clientId;
     var clientFieldsRevision = 0;
+    var pickingClient = false;
+    String? clientError;
     var client = _draft.clientName;
     var address = _draft.billingAddress;
     var email = _draft.clientEmail;
     var phone = _draft.clientPhone;
     // Preserve saved customer details, but hydrate missing values for an already-linked client.
-    if (clients != null && selectedClientId != null) {
-      for (final profile in clients) {
+    final initialClients = clients;
+    if (initialClients != null && selectedClientId != null) {
+      for (final profile in initialClients) {
         if (profile.id != selectedClientId) continue;
         if (client.trim().isEmpty) client = profile.companyName;
         if (address.trim().isEmpty) address = profile.address;
@@ -172,8 +175,11 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                         hintText: 'Select client', iconAsset: '',
                         leadingIcon: Icons.person_outline,
                         trailing: const Icon(Icons.keyboard_arrow_down, color: AppColors.placeholder),
-                        value: client,
+                        value: client, errorText: clientError,
                         onTap: () async {
+                          if (pickingClient) return;
+                          pickingClient = true;
+                          try {
                           FocusManager.instance.primaryFocus?.unfocus();
                           if (clients == null || clients!.isEmpty) {
                             _clientsFuture = _loadClients(repository);
@@ -183,7 +189,9 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                               ActiveCompanySession.companyId != company) return;
                           final options = clients;
                           if (options == null) {
-                            _notice('Unable to load clients. Please try again.');
+                            if (context.mounted) {
+                              updateDialog(() => clientError = 'Unable to load clients. Please try again.');
+                            }
                             return;
                           }
                           final selected = await Sign2DigitalSelectionSheet.showCustom<ClientProfile>(
@@ -218,7 +226,11 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                             email = selected.email;
                             phone = selected.phone;
                             clientFieldsRevision++;
+                            clientError = null;
                           });
+                          } finally {
+                            pickingClient = false;
+                          }
                         },
                       ),
               ),
