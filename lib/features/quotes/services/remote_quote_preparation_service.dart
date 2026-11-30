@@ -125,6 +125,7 @@ class RemoteQuotePreparationService implements QuotePreparationService {
       items:items,currency:verifiedCurrency,
       vatBasisPoints:boundedInt(snapshot['vat_basis_points'],0,10000),
       depositBasisPoints:boundedInt(snapshot['deposit_basis_points'],0,10000),
+      depositFixedMinor:boundedInt(snapshot['deposit_fixed_minor'],0,100000000000000),
       validityDays:boundedInt(snapshot['validity_days'],1,3650),
       terms:value(snapshot['terms']),
       fields:[

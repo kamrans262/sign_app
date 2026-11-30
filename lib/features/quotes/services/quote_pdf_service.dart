@@ -163,7 +163,7 @@ class Sign2DigitalQuotePdfBuilder {
               lineAmount('${tr('Tax')} (${quotePercentText(quote.vatBasisPoints)}%)',
                 quoteMoney(quote.vatMinor, quote.currency)),
               lineAmount(tr('Total'), quoteMoney(quote.totalMinor, quote.currency), total: true),
-              lineAmount('${tr('Deposit due')} (${quotePercentText(quote.depositBasisPoints)}%)',
+              lineAmount(quote.depositFixedMinor == null ? '${tr('Deposit due')} (${quotePercentText(quote.depositBasisPoints)}%)' : tr('Deposit due'),
                 quoteMoney(quote.depositMinor, quote.currency)),
               lineAmount(tr('Remaining after deposit'),
                 quoteMoney(quote.remainingAfterDepositMinor, quote.currency)),

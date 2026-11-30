@@ -219,6 +219,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
       clientName: widget.clientName ?? '', clientEmail: widget.clientEmail ?? '',
       clientPhone: widget.clientPhone ?? '', billingAddress: widget.clientAddress ?? '',
       currency: AppSettingsSession.current.value.currencyCode,
+      vatConfirmed: false,
       validUntil: now.add(const Duration(days: 30)),
       terms: AppStrings.of(context).tr('This quotation is valid until the stated date. Work begins upon acceptance and receipt of the agreed deposit, where applicable. Additional work requires customer approval and may incur extra charges. Estimated schedules may change due to unforeseen circumstances or material availability. Payment follows the agreed terms. Applicable taxes are shown in the quotation.'),
       items: [QuoteReviewWorkItem(id: 'manual-${now.microsecondsSinceEpoch}',

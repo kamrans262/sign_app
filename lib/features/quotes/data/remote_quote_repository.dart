@@ -56,7 +56,9 @@ class RemoteQuoteRepository {
     'valid_until':q.validUntil == null ? null : _date(q.validUntil!),
     'currency':q.currency,
     'vat_basis_points':q.vatBasisPoints,
+    'vat_confirmed':q.vatConfirmed,
     'deposit_basis_points':q.depositBasisPoints,
+    'deposit_fixed_minor':q.depositFixedMinor,
     'terms':q.terms,
     'source_method':q.sourceMethod,
     if(q.serverId != null && q.serverRevision != null)
@@ -255,7 +257,9 @@ class RemoteQuoteRepository {
           validUntil:DateTime.tryParse('${item['valid_until']}'),
           currency:(item['currency'] ?? 'CHF').toString(),
           vatBasisPoints:_id(item['vat_basis_points']),
+          vatConfirmed:item['vat_confirmed'] != false,
           depositBasisPoints:_id(item['deposit_basis_points']),
+          depositFixedMinor:int.tryParse('${item['deposit_fixed_minor']}'),
           terms:(item['terms'] ?? '').toString(),
           sourceMethod:(item['source_method'] ?? 'manual').toString(),
           payment:item['payment_details'] is Map ? QuotePaymentDetails(

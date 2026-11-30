@@ -59,6 +59,7 @@ class QuotePreparationSnapshot {
     this.currency,
     this.vatBasisPoints,
     this.depositBasisPoints,
+    this.depositFixedMinor,
     this.validityDays,
     this.terms,
     this.clarificationQuestion,
@@ -73,6 +74,7 @@ class QuotePreparationSnapshot {
   final String? currency;
   final int? vatBasisPoints;
   final int? depositBasisPoints;
+  final int? depositFixedMinor;
   final int? validityDays;
   final String? terms;
   final String? clarificationQuestion;

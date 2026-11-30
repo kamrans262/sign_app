@@ -86,8 +86,10 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     var postalCode = _draft.payment?.postalCode ?? '';
     var city = _draft.payment?.city ?? '';
     var country = _draft.payment?.country ?? 'CH';
-    var vat = quotePercentText(_draft.vatBasisPoints);
+    var vat = _draft.vatConfirmed ? quotePercentText(_draft.vatBasisPoints) : '';
     var deposit = quotePercentText(_draft.depositBasisPoints);
+    var fixedDeposit = _draft.depositFixedMinor == null ? '' :
+        '${_draft.depositFixedMinor! ~/ 100}.${(_draft.depositFixedMinor! % 100).toString().padLeft(2, '0')}';
     var chosenCurrency = _draft.currency;
     var chosenDate = _draft.date;
     DateTime? validUntil = _draft.validUntil;
@@ -168,6 +170,15 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                   hintText: 'Enter deposit %',
                   iconAsset: '', leadingIcon: Icons.payments_outlined,
                   initialValue: deposit, onChanged: (value) => deposit = value,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Sign2DigitalInputField(
+                  label: 'Fixed deposit amount', hintText: 'Leave empty to use percentage',
+                  iconAsset: '', leadingIcon: Icons.payments_outlined,
+                  initialValue: fixedDeposit, onChanged: (value) => fixedDeposit = value,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 ),
               ),
@@ -281,15 +292,22 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     if (saved != true || !mounted) {
       return;
     }
-    final vatBasisPoints = parseQuoteMinorUnits(vat);
-    final depositBasisPoints = parseQuoteMinorUnits(deposit);
+    final vatBasisPoints = parseQuoteMinorUnits(vat.replaceAll(',', '.'));
+    final depositBasisPoints = parseQuoteMinorUnits(deposit.replaceAll(',', '.'));
+    final fixedMinor = fixedDeposit.trim().isEmpty ? null : parseQuoteMinorUnits(fixedDeposit.replaceAll(',', '.'));
     if (vatBasisPoints == null || vatBasisPoints > 10000 ||
-        depositBasisPoints == null || depositBasisPoints > 10000) {
+        (fixedMinor == null && (depositBasisPoints == null || depositBasisPoints > 10000))) {
       _notice('Enter VAT and deposit percentages between 0 and 100.');
       return;
     }
+    if (fixedDeposit.trim().isNotEmpty && fixedMinor == null) {
+      _notice('Enter a valid fixed deposit amount.');
+      return;
+    }
     _draft.vatBasisPoints = vatBasisPoints;
-    _draft.depositBasisPoints = depositBasisPoints;
+    _draft.vatConfirmed = true;
+    _draft.depositBasisPoints = fixedMinor == null ? depositBasisPoints! : 0;
+    _draft.depositFixedMinor = fixedMinor;
     _draft.currency = chosenCurrency;
     if (client.trim() != _draft.clientName.trim()) {
       // An edited customer cannot remain associated with another client's job.
@@ -565,9 +583,9 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
           _pricingRow('Subtotal', _draft.subtotalMinor == null
               ? '${quoteMoney(_draft.validSubtotalMinor, _draft.currency)} (partial)'
               : quoteMoney(_draft.subtotalMinor, _draft.currency)),
-          _pricingRow(AppStrings.of(context).format('VAT ({rate}%)', {'rate': quotePercentText(_draft.vatBasisPoints)}),
+          _pricingRow(_draft.vatConfirmed ? AppStrings.of(context).format('VAT ({rate}%)', {'rate': quotePercentText(_draft.vatBasisPoints)}) : 'VAT not specified — confirm rate',
               quoteMoney(_draft.vatMinor, _draft.currency)),
-          _pricingRow(AppStrings.of(context).format('Deposit ({rate}%)', {'rate': quotePercentText(_draft.depositBasisPoints)}),
+          _pricingRow(_draft.depositFixedMinor == null ? AppStrings.of(context).format('Deposit ({rate}%)', {'rate': quotePercentText(_draft.depositBasisPoints)}) : 'Deposit due',
               quoteMoney(_draft.depositMinor, _draft.currency)),
           Container(
             key: const Key('quote-grand-total'),
@@ -649,7 +667,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
           ),
         );
         final approve = Sign2DigitalPrimaryButton(
-          key: const Key('quote-approve'), label: 'Approve and Send to Customer', onPressed: _approve);
+          key: const Key('quote-approve'), label: 'Approve and Send to Customer', compactLabel: true, onPressed: _approve);
         if (constraints.maxWidth < 680) {
           return Column(mainAxisSize: MainAxisSize.min, children: [
             SizedBox(width: double.infinity, child: save),

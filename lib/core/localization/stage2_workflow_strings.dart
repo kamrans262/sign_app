@@ -1,6 +1,12 @@
 // Static UI templates only; interpolated business values are never translated.
 const stage2WorkflowStrings = <String, Map<String, String>>{
   'fr': {
+    "Fixed deposit amount": "Montant fixe de l’acompte",
+    "Leave empty to use percentage": "Laisser vide pour utiliser un pourcentage",
+    "Enter a valid fixed deposit amount.": "Saisissez un montant d’acompte valide.",
+    "VAT not specified — confirm rate": "TVA non précisée — confirmer le taux",
+    "Confirm VAT before approval.": "Confirmez la TVA avant l’approbation.",
+    "Deposit cannot exceed the quotation total.": "L’acompte ne peut pas dépasser le total du devis.",
     "Create a Client First": "Créer d’abord un client",
     "Before creating a job, you need to add a client. Please create your first client to continue.": "Avant de créer une intervention, vous devez ajouter un client. Créez votre premier client pour continuer.",
     "Create Client": "Créer un client",
@@ -56,6 +62,12 @@ const stage2WorkflowStrings = <String, Map<String, String>>{
     "VAT {rate}%": "TVA {rate} %",
   },
   'de': {
+    "Fixed deposit amount": "Fester Anzahlungsbetrag",
+    "Leave empty to use percentage": "Leer lassen, um einen Prozentsatz zu verwenden",
+    "Enter a valid fixed deposit amount.": "Geben Sie einen gültigen Anzahlungsbetrag ein.",
+    "VAT not specified — confirm rate": "MwSt. nicht angegeben — Satz bestätigen",
+    "Confirm VAT before approval.": "Bestätigen Sie die MwSt. vor der Freigabe.",
+    "Deposit cannot exceed the quotation total.": "Die Anzahlung darf den Gesamtbetrag nicht überschreiten.",
     "Create a Client First": "Zuerst einen Kunden anlegen",
     "Before creating a job, you need to add a client. Please create your first client to continue.": "Bevor Sie einen Auftrag erstellen, müssen Sie einen Kunden hinzufügen. Legen Sie zuerst einen Kunden an.",
     "Create Client": "Kunden anlegen",
@@ -111,6 +123,12 @@ const stage2WorkflowStrings = <String, Map<String, String>>{
     "VAT {rate}%": "MwSt. {rate} %",
   },
   'it': {
+    "Fixed deposit amount": "Importo fisso dell’acconto",
+    "Leave empty to use percentage": "Lascia vuoto per utilizzare una percentuale",
+    "Enter a valid fixed deposit amount.": "Inserisci un importo valido per l’acconto.",
+    "VAT not specified — confirm rate": "IVA non specificata — conferma l’aliquota",
+    "Confirm VAT before approval.": "Conferma l’IVA prima dell’approvazione.",
+    "Deposit cannot exceed the quotation total.": "L’acconto non può superare il totale del preventivo.",
     "Create a Client First": "Crea prima un cliente",
     "Before creating a job, you need to add a client. Please create your first client to continue.": "Prima di creare un lavoro, devi aggiungere un cliente. Crea il tuo primo cliente per continuare.",
     "Create Client": "Crea cliente",

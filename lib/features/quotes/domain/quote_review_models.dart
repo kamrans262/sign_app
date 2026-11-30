@@ -187,7 +187,9 @@ class QuoteReviewDraft {
     required this.date,
     this.currency = 'CHF',
     this.vatBasisPoints = 0,
+    this.vatConfirmed = true,
     this.depositBasisPoints = 0,
+    this.depositFixedMinor,
     required this.items,
     this.terms = '',
     this.billingAddress = '', this.clientEmail = '', this.clientPhone = '',
@@ -210,7 +212,9 @@ class QuoteReviewDraft {
   DateTime date;
   String currency;
   int vatBasisPoints;
+  bool vatConfirmed;
   int depositBasisPoints;
+  int? depositFixedMinor;
   final List<QuoteReviewWorkItem> items;
   String terms;
   String billingAddress;
@@ -270,7 +274,9 @@ class QuoteReviewDraft {
         date: DateTime.now(),
         currency: snapshot.currency ?? 'CHF',
         vatBasisPoints: snapshot.vatBasisPoints ?? 0,
-        depositBasisPoints: snapshot.depositBasisPoints ?? 0,
+        vatConfirmed: snapshot.vatBasisPoints != null,
+        depositBasisPoints: snapshot.depositFixedMinor == null ? (snapshot.depositBasisPoints ?? 0) : 0,
+        depositFixedMinor: snapshot.depositFixedMinor,
         validUntil: DateTime.now().add(Duration(days: snapshot.validityDays ?? 30)),
         terms: snapshot.terms ?? '',
         items: [
@@ -345,13 +351,17 @@ class QuoteReviewDraft {
   int? get totalMinor => subtotalMinor == null ? null : subtotalMinor! + vatMinor!;
   /// Deposit is informational, not subtracted from grand total.
   int? get depositMinor => totalMinor == null ? null :
-      percentOfMinor(totalMinor!, depositBasisPoints);
+      (depositFixedMinor ?? percentOfMinor(totalMinor!, depositBasisPoints));
   /// Remaining balance after the requested deposit; never changes grand total.
   int? get remainingAfterDepositMinor => totalMinor == null || depositMinor == null
       ? null : totalMinor! - depositMinor!;
 
   List<String> get approvalIssues {
     final issues = <String>[];
+    if (!vatConfirmed) issues.add('Confirm VAT before approval.');
+    if (depositFixedMinor != null && totalMinor != null && depositFixedMinor! > totalMinor!) {
+      issues.add('Deposit cannot exceed the quotation total.');
+    }
     if (clientName.trim().isEmpty) {
       issues.add('Client is required.');
     }
@@ -387,7 +397,8 @@ class QuoteReviewDraft {
     companyId: companyId,
     sourceNoteId: sourceNoteId, clientName: clientName,
     quoteNumber: quoteNumber, date: date, currency: currency,
-    vatBasisPoints: vatBasisPoints, depositBasisPoints: depositBasisPoints,
+    vatBasisPoints: vatBasisPoints, vatConfirmed: vatConfirmed,
+    depositBasisPoints: depositBasisPoints, depositFixedMinor: depositFixedMinor,
     items: items.map((item) => item.copy()).toList(), terms: terms,
     billingAddress: billingAddress, clientEmail: clientEmail,
     clientPhone: clientPhone, validUntil: validUntil, payment: payment?.copy(),

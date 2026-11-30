@@ -187,7 +187,7 @@ class Sign2DigitalFinancialDocumentSections {
                     value: quoteMoney(document.totalMinor, document.currency),
                     highlight: true),
                   Sign2DigitalDocumentAmountRow(
-                    label: 'Deposit due (${quotePercentText(document.depositBasisPoints)}%)',
+                    label: document.depositFixedMinor == null ? 'Deposit due (${quotePercentText(document.depositBasisPoints)}%)' : 'Deposit due',
                     value: quoteMoney(document.depositMinor, document.currency)),
                   Sign2DigitalDocumentAmountRow(
                     label: 'Remaining after deposit',
