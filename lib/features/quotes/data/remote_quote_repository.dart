@@ -124,6 +124,33 @@ class RemoteQuoteRepository {
     return _applied(quote,result,company);
   }
 
+  /// Send is an explicit approval action for a complete draft. An already
+  /// approved/sent quote must keep its original server revision and PDF.
+  Future<QuoteReviewDraft> approveForSending(QuoteReviewDraft quote) async {
+    final company = _company();
+    if (quote.isDemo ||
+        (quote.companyId != null && int.tryParse(quote.companyId!) != company)) {
+      throw const SignApiException('Select a quotation from the active company.');
+    }
+    final status = quote.serverStatus.toLowerCase();
+    if (status == 'approved' || status == 'sent') {
+      if (quote.serverId == null || !quote.approvedLocally) {
+        throw const SignApiException('Quote approval was not confirmed by the server.');
+      }
+      // Refresh, but never PATCH or re-approve an immutable quotation.
+      final latest = await getQuote(quote.serverId!);
+      if (!latest.approvedLocally ||
+          !['approved', 'sent'].contains(latest.serverStatus.toLowerCase())) {
+        throw const SignApiException('Quotation status changed. Reopen the document.');
+      }
+      return latest;
+    }
+    if (status != 'draft') {
+      throw const SignApiException('Quotation status changed. Reopen the document.');
+    }
+    return approve(quote);
+  }
+
   Future<QuoteReviewDraft> approve(QuoteReviewDraft quote) async {
     if (quote.isDemo || quote.terms.trim().isEmpty ||
         quote.approvalIssues.any(

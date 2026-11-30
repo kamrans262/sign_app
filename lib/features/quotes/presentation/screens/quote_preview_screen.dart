@@ -20,6 +20,11 @@ import '../../services/quote_pdf_service.dart';
 import '../../data/remote_quote_repository.dart';
 import '../../../../core/services/sign_api_client.dart';
 import 'send_quote_screen.dart';
+import 'review_quote_screen.dart';
+import 'signature_request_screen.dart';
+import '../../../auth/data/mobile_auth_repository.dart';
+import '../../../../core/services/active_company_session.dart';
+import '../../../../core/widgets/sign2digital_subscription_gate.dart';
 
 /// Mobile representation of the same structured quote sent to the PDF builder.
 /// A locally validated quote is not represented as server-approved or delivered.
@@ -82,7 +87,7 @@ class QuotePreviewScreen extends StatefulWidget {
 
 class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
   bool _busy = false;
-  late final QuoteReviewDraft _quote = widget.quote.copy();
+  late QuoteReviewDraft _quote = widget.quote.copy();
 
   void _message(String message) {
     if (!mounted) return;
@@ -220,21 +225,85 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
     }
   }
 
-  void _sendToCustomer() {
-    if (_busy) return;
-    if (!_quote.approvedLocally || _quote.approvalIssues.isNotEmpty) {
-      _message('Complete and validate the quote in Review Quote before sharing.');
-      return;
+  Future<void> _sendToCustomer() async {
+    if (_busy || widget.customerView || widget.verifiedSignedPdf != null) return;
+    setState(() => _busy = true);
+    try {
+      var current = _quote.copy();
+      var tracking = _matchingTracking;
+      final live = MobileAuthRepository.shared.isSignedIn && !current.isDemo;
+      if (live) {
+        if (!ActiveCompanySession.canWrite('quotes')) {
+          _message('Permission denied for this document.');
+          return;
+        }
+        final company = ActiveCompanySession.companyId;
+        if (current.companyId != null &&
+            int.tryParse(current.companyId!) != company) {
+          _message('Quotation status changed. Reopen the document.');
+          return;
+        }
+        final repository = RemoteQuoteRepository.shared;
+        if (current.serverId != null) {
+          current = await repository.getQuote(current.serverId!);
+        }
+        if (!mounted || ActiveCompanySession.companyId != company) return;
+        if (current.serverStatus == 'draft' &&
+            (current.terms.trim().isEmpty || current.approvalIssues.any(
+              (issue) => issue != 'Quote Number is required.'))) {
+          // Keep the existing editable review screen for genuinely missing data.
+          await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+            builder: (_) => ReviewQuoteScreen(initialDraft: current,
+              preferInitialDraft: true),
+          ));
+          if (mounted && ActiveCompanySession.companyId == company && current.serverId != null) {
+            final refreshed = await repository.getQuote(current.serverId!);
+            if (mounted && ActiveCompanySession.companyId == company) {
+              setState(() => _quote = refreshed);
+            }
+          }
+          return;
+        }
+        current = await repository.approveForSending(current);
+        if (!mounted || ActiveCompanySession.companyId != company) return;
+        QuoteReviewSessionStore.save(current);
+        DocumentActivitySession.approved(current);
+        setState(() => _quote = current);
+        // Re-read verified signature status; do not resend a signed quote.
+        tracking = (await RemoteSignatureRequestRepository.shared.latest(current))?.tracking;
+        if (!mounted || ActiveCompanySession.companyId != company) return;
+        if (tracking?.signed == true || tracking?.completed == true ||
+            tracking?.requestIsActive == true) {
+          await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+            builder: (_) => SignatureRequestScreen(quote: current.copy()),
+          ));
+          return;
+        }
+      } else {
+        if (current.approvalIssues.isNotEmpty || current.terms.trim().isEmpty) {
+          _message('Complete and validate the quote in Review Quote before sharing.');
+          return;
+        }
+        current.approvedLocally = true;
+        setState(() => _quote = current);
+      }
+      if (!mounted) return;
+      await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+        builder: (_) => SendQuoteScreen(
+          quote: current.copy(),
+          tracking: tracking,
+          signingContext: widget.signingContext,
+          onSubmitSignature: widget.onSubmitSignature,
+          onSubmitVerifiedSignature: widget.onSubmitVerifiedSignature,
+        ),
+      ));
+    } catch (error) {
+      if (mounted && !await Sign2DigitalSubscriptionGate.handle(context, error)) {
+        _message('Could not open Send Quote: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
-    Sign2DigitalNavigation.push<void>(context,MaterialPageRoute<void>(
-      builder: (_) => SendQuoteScreen(
-        quote: _quote.copy(),
-        tracking: _matchingTracking,
-        signingContext: widget.signingContext,
-        onSubmitSignature: widget.onSubmitSignature,
-        onSubmitVerifiedSignature: widget.onSubmitVerifiedSignature,
-      ),
-    ));
   }
 
   TextStyle _text(double size, {Color color = AppColors.dark,

@@ -20,7 +20,7 @@ import '../../../../core/widgets/sign2digital_information_table.dart';
 import '../../../clients/presentation/widgets/sign2digital_details_tabs.dart';
 import '../../../quotes/presentation/widgets/sign2digital_quote_summary_card.dart';
 import '../../../quotes/presentation/widgets/sign2digital_signature_action_card.dart';
-import '../../../quotes/domain/quote_review_models.dart' show quoteMoney;
+import '../../../quotes/domain/quote_review_models.dart' show quoteMoney, QuoteReviewSessionStore;
 import '../../../quotes/domain/quote_document_tracking.dart';
 import '../../../quotes/services/quote_pdf_service.dart';
 import '../../../quotes/presentation/widgets/sign2digital_financial_document_sections.dart';
@@ -978,7 +978,9 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
                 _openLinkedSignedQuote(record);
               },
             ),
-          if (_isApprovedUnsignedQuote(record) &&
+          if (record.category == DocumentCategory.quotes &&
+              record.quote != null && !_isVerifiedSignedQuote(record) &&
+              ['draft', 'approved', 'sent'].contains(record.status.toLowerCase()) &&
               ActiveCompanySession.canWrite('quotes'))
             ListTile(
               key: const Key('document-send-quote'),
@@ -986,10 +988,9 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
               title: const LocalizedUiText('Send Quote'),
               onTap: () {
                 Navigator.pop(sheet);
-                Sign2DigitalNavigation.push<void>(context,MaterialPageRoute<void>(
-                  builder: (_) => SendQuoteScreen(
-                    quote: record.quote!.copy()),
-                ));
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _sendQuoteToCustomer(record);
+                });
               },
             ),
           if (record.category == DocumentCategory.addends &&
@@ -1281,31 +1282,89 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
     }
   }
 
-  Future<void> _sendApprovedQuote(DocumentRecord record) async {
+  Future<void> _sendQuoteToCustomer(DocumentRecord record) async {
     if (_quoteActionBusy || !ActiveCompanySession.canWrite('quotes')) return;
+    final company = ActiveCompanySession.companyId;
     setState(() => _quoteActionBusy = true);
     try {
       final fresh = widget.loadDocument == null
           ? record : await widget.loadDocument!(record.id);
-      if (!mounted) return;
-      if (fresh == null || fresh.id != record.id ||
-          fresh.status.toLowerCase() != 'approved' ||
-          _isVerifiedSignedQuote(fresh)) {
+      if (!mounted || ActiveCompanySession.companyId != company) return;
+      if (fresh == null || fresh.id != record.id) {
+        _message('Quotation status changed. Reopen the document.');
+        return;
+      }
+      if (_isVerifiedSignedQuote(fresh)) {
+        _message('This quote is already signed. Open its verified signed document.');
+        if (widget.loadDocument != null) await _load();
+        return;
+      }
+      if (!['draft', 'approved', 'sent'].contains(fresh.status.toLowerCase())) {
         _message('Quotation status changed. Reopen the document.');
         if (widget.loadDocument != null) await _load();
         return;
       }
-      final quote = fresh.quote;
-      if (quote == null || !quote.approvedLocally) {
-        _message('An approved quotation is required before sending.');
+      var quote = fresh.quote;
+      if (quote == null) {
+        _message('The saved quotation could not be loaded for editing.');
         return;
       }
-      await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
-        builder: (_) => SendQuoteScreen(quote: quote.copy()),
-      ));
+      final live = MobileAuthRepository.shared.isSignedIn && !quote.isDemo;
+      if (live) {
+        if (quote.serverId == null ||
+            (quote.companyId != null && int.tryParse(quote.companyId!) != company)) {
+          _message('Quotation status changed. Reopen the document.');
+          return;
+        }
+        quote = await RemoteQuoteRepository.shared.getQuote(quote.serverId!);
+        if (!mounted || ActiveCompanySession.companyId != company) return;
+        final current = quote;
+        if (current.serverStatus == 'draft' &&
+            (current.terms.trim().isEmpty || current.approvalIssues.any(
+              (issue) => issue != 'Quote Number is required.'))) {
+          await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+            builder: (_) => ReviewQuoteScreen(initialDraft: current.copy(),
+              preferInitialDraft: true),
+          ));
+          if (mounted && widget.loadDocument != null) await _load();
+          return;
+        }
+        quote = await RemoteQuoteRepository.shared.approveForSending(current);
+        if (!mounted || ActiveCompanySession.companyId != company) return;
+        QuoteReviewSessionStore.save(quote);
+        DocumentActivitySession.approved(quote);
+        final approved = quote;
+        final request = await RemoteSignatureRequestRepository.shared.latest(approved);
+        if (!mounted || ActiveCompanySession.companyId != company) return;
+        final tracking = request?.tracking;
+        if (tracking?.signed == true || tracking?.completed == true ||
+            tracking?.requestIsActive == true) {
+          await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+            builder: (_) => SignatureRequestScreen(quote: approved.copy()),
+          ));
+        } else {
+          await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+            builder: (_) => SendQuoteScreen(quote: approved.copy(), tracking: tracking),
+          ));
+        }
+      } else {
+        final local = quote.copy();
+        if (local.approvalIssues.isNotEmpty || local.terms.trim().isEmpty) {
+          await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+            builder: (_) => ReviewQuoteScreen(initialDraft: local, preferInitialDraft: true),
+          ));
+        } else {
+          local.approvedLocally = true;
+          await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+            builder: (_) => SendQuoteScreen(quote: local),
+          ));
+        }
+      }
       if (mounted && widget.loadDocument != null) await _load();
     } catch (error) {
-      if (mounted) _message('Could not open Send Quote: $error');
+      if (mounted && !await Sign2DigitalSubscriptionGate.handle(context, error)) {
+        _message('Could not open Send Quote: $error');
+      }
     } finally {
       if (mounted) setState(() => _quoteActionBusy = false);
     }
@@ -1329,11 +1388,11 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
     switch (status) {
       case 'draft':
         leftLabel = 'Edit';
-        rightLabel = 'Approve';
+        rightLabel = 'Send to Customer';
         leftKey = 'document-quote-edit';
         rightKey = 'document-quote-approve';
         leftAction = () => _reviewDraftQuote(record);
-        rightAction = () => _reviewDraftQuote(record);
+        rightAction = () => _sendQuoteToCustomer(record);
         leftEnabled &= ActiveCompanySession.canWrite('quotes') &&
             record.quote != null;
         rightEnabled = leftEnabled;
@@ -1343,7 +1402,7 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
         leftKey = 'document-quote-download';
         rightKey = 'document-quote-send';
         leftAction = _doDownload;
-        rightAction = () => _sendApprovedQuote(record);
+        rightAction = () => _sendQuoteToCustomer(record);
         leftEnabled &= record.verifiedSignedPdfAvailable ||
             (record.demoOnly && record.quote != null);
         rightEnabled &= ActiveCompanySession.canWrite('quotes') &&

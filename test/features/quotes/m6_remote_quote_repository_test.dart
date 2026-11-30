@@ -108,6 +108,26 @@ void main() {
     ]);
   });
 
+  test('send action reuses approved or sent quotation without changing PDF revision', () async {
+    for (final status in ['approved', 'sent']) {
+      final calls = <String>[];
+      final data = draft()
+        ..serverId = 22
+        ..serverRevision = 2
+        ..serverStatus = status
+        ..approvedLocally = true;
+      final repo = RemoteQuoteRepository(api: client(MockClient((request) async {
+        calls.add('${request.method} ${request.url.path}');
+        final raw = serverQuote()..['status'] = status;
+        return http.Response(jsonEncode({'data': {'quote': raw}}), 200);
+      })), approvedPdfBuilder: (_) async => throw StateError('Do not rebuild approved PDF'));
+      final prepared = await repo.approveForSending(data);
+      expect(prepared.approvedLocally, isTrue);
+      expect(prepared.serverStatus, status);
+      expect(calls, ['GET /api/v1/quotes/22']);
+    }
+  });
+
   test('approval sends saved revision and rejects a stale server response',() async {
     var approvals=0;
     final api=client(MockClient((request) async {

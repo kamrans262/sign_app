@@ -569,7 +569,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     if (_remoteMode) {
       setState(() => _savingToServer = true);
       try {
-        final approved = await RemoteQuoteRepository.shared.approve(_draft);
+        final approved = await RemoteQuoteRepository.shared.approveForSending(_draft);
         if (!mounted) return;
         setState(() => _draft = approved);
       } catch (error) {
