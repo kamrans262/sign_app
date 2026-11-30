@@ -24,6 +24,7 @@ class Sign2DigitalQuoteSummaryCard extends StatelessWidget {
     this.linkedStyle = false,
     this.alignListBadgeTop = false,
     this.onRemoveLink,
+    this.onProjectTap,
   });
 
   final String quoteNumber;
@@ -43,6 +44,7 @@ class Sign2DigitalQuoteSummaryCard extends StatelessWidget {
   /// Keep wrapped report titles and their status badges top-aligned.
   final bool alignListBadgeTop;
   final VoidCallback? onRemoveLink;
+  final VoidCallback? onProjectTap;
 
   String _shortDate(DateTime input) {
     final date = input.toLocal();
@@ -210,7 +212,16 @@ class Sign2DigitalQuoteSummaryCard extends StatelessWidget {
               letterSpacing: -0.3, color: AppColors.dark,
             )),
           const SizedBox(height: 5),
-          Text(projectName, style: const TextStyle(
+          if (onProjectTap != null)
+            InkWell(onTap: onProjectTap, child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(child: Text(AppStrings.of(context).tr(projectName), style: const TextStyle(
+                fontFamily: 'Inter', fontSize: 14,
+                fontWeight: FontWeight.w400, letterSpacing: -0.3, color: AppColors.primary))),
+              const SizedBox(width: 4),
+              const Icon(Icons.keyboard_arrow_down, size: 20, color: AppColors.primary),
+            ]))
+          else Text(projectName == 'Not linked to a job' ? AppStrings.of(context).tr(projectName) : projectName,
+            style: const TextStyle(
             fontFamily: 'Inter', fontSize: 14,
             fontWeight: FontWeight.w400, letterSpacing: -0.3,
             color: AppColors.placeholder,

@@ -42,7 +42,13 @@ class Sign2DigitalInformationTable extends StatelessWidget {
             alignment: rightAlignValues ? Alignment.centerRight : Alignment.centerLeft,
             child: entry.isStatus
                 ? Sign2DigitalStatusBadge(status: entry.value)
-                : Text(entry.value, softWrap: true,
+                : entry.onTap != null
+                    ? InkWell(onTap: entry.onTap, child: Row(mainAxisSize: MainAxisSize.min,
+                        children: [Flexible(child: Text(AppStrings.of(context).tr(entry.value),
+                          softWrap: true, style: _value.copyWith(color: AppColors.primary))),
+                          const SizedBox(width: 4), const Icon(Icons.keyboard_arrow_down,
+                            color: AppColors.primary, size: 20)]))
+                    : Text(entry.value == 'Not linked to a job' ? AppStrings.of(context).tr(entry.value) : entry.value, softWrap: true,
                     textAlign: rightAlignValues ? TextAlign.right : TextAlign.left,
                     style: _value),
           )),
@@ -91,10 +97,11 @@ class Sign2DigitalInformationTable extends StatelessWidget {
 
 class Sign2DigitalInformationRow {
   const Sign2DigitalInformationRow(
-    this.label, this.value, {this.isStatus = false, this.onCopy});
+    this.label, this.value, {this.isStatus = false, this.onCopy, this.onTap});
 
   final String label;
   final String value;
   final bool isStatus;
   final VoidCallback? onCopy;
+  final VoidCallback? onTap;
 }

@@ -182,6 +182,7 @@ class DocumentRecord {
     this.verifiedSignedPdfAvailable = false,
     this.version = 1,
     this.jobId,
+    this.clientId,
     this.attachmentNames = const [],
     this.attachments = const [],
     this.createdBy,
@@ -213,6 +214,7 @@ class DocumentRecord {
   final int version;
   /// Authoritative linked job for company-scoped document records.
   final String? jobId;
+  final String? clientId;
   final List<String> attachmentNames;
   final List<DocumentAttachmentReference> attachments;
   final String? createdBy;
@@ -245,6 +247,7 @@ class DocumentRecord {
     verifiedSignedPdfAvailable: verifiedSignedPdfAvailable,
     version: version,
     jobId: jobId,
+    clientId: clientId,
     attachmentNames: attachmentNames,
     attachments: attachments,
     createdBy: createdBy,

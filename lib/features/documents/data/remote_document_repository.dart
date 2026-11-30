@@ -149,6 +149,7 @@ class RemoteDocumentRepository implements DocumentRepository {
       status: (raw['status'] ?? '').toString(),
       version: _int(raw['version']),
       jobId: raw['job_id']?.toString(),
+      clientId: raw['client_id']?.toString(),
       verifiedSignedPdfAvailable: hasPdf,
       createdAt: created,
       updatedAt: Sign2DigitalServerTimestamp.tryParse(raw['updated_at']),
@@ -198,6 +199,218 @@ class RemoteDocumentRepository implements DocumentRepository {
       page++;
     } while (page <= lastPage);
     return List.unmodifiable(records);
+  }
+
+  Future<DocumentRecord> linkJob(String id, String jobId) async {
+    final company = _company();
+    final numericId = int.tryParse(jobId);
+    if (!RegExp(r'^(quote|signed)-[1-9][0-9]*
+    final company = _company();
+    final result = await _api.request(
+      'GET', '/api/v1/documents/$id', companyScoped: true,
+    );
+    _assertCompany(company);
+    final payload = _payload(result);
+    final raw = payload['document'];
+    if (raw is! Map) {
+      throw const SignApiException('Document details are unavailable.');
+    }
+    final relatedData = payload['related'];
+    final linked = <DocumentRecord>[];
+    if (relatedData is List) {
+      for (final entry in relatedData) {
+        if (entry is Map) {
+          linked.add(_record(Map<String, dynamic>.from(entry)));
+        }
+      }
+    }
+    // The M9 catalog has no embedded quote item model. Fetch the live,
+    // company-scoped quote for ALL quote documents, including approved quotes
+    // with immutable PDFs, so quote actions remain reachable after reopening.
+    // The PDF is still obtained and verified separately from server storage.
+    QuoteReviewDraft? quoteSnapshot;
+    if (id.startsWith('quote-')) {
+      final quoteId = int.tryParse(id.substring('quote-'.length));
+      if (quoteId == null || quoteId <= 0) {
+        throw const SignApiException('Invalid quote document identity.');
+      }
+      try {
+        quoteSnapshot = await RemoteQuoteRepository(api: _api).getQuote(quoteId);
+        _assertCompany(company);
+        if (quoteSnapshot.serverRevision != _int(raw['version']) ||
+            quoteSnapshot.serverStatus != (raw['status'] ?? '').toString()) {
+          throw const SignApiException(
+            'Quote changed while loading. Please reopen the document.');
+        }
+      } on SignApiException catch (error) {
+        // A documents.read-only member may not have quotes.read permission.
+        // Keep document details accessible without exposing quote line items.
+        if (error.statusCode != 403) rethrow;
+      }
+    }
+    String? addendumDraftId;
+    if (id.startsWith('addendum-')) {
+      final addendumId = int.tryParse(id.substring('addendum-'.length));
+      if (addendumId == null || addendumId <= 0) {
+        throw const SignApiException('Invalid addendum identity.');
+      }
+      final draft = await RemoteAddendumRepository(api: _api).get(addendumId);
+      _assertCompany(company);
+      if (draft.serverStatus != (raw['status'] ?? '').toString() ||
+          draft.serverRevision != _int(raw['version']) ||
+          draft.number != (raw['number'] ?? '').toString() ||
+          !linked.any((related) => related.id == draft.linkedDocumentId &&
+              related.verifiedSignedPdfAvailable)) {
+        throw const SignApiException(
+          'Addendum or signed original changed while loading.');
+      }
+      addendumDraftId = draft.id;
+    }
+    final document = _record(Map<String, dynamic>.from(raw),
+        history: payload['history'], attachments: payload['attachments'],
+        related: linked, quote: quoteSnapshot,
+        addendumDraftId: addendumDraftId);
+    if (document.id != id) {
+      throw const SignApiException('Document identity changed.');
+    }
+    return document;
+  }
+
+  Future<Uint8List> downloadPdf(DocumentRecord document) async {
+    final company = _company();
+    if (!document.verifiedSignedPdfAvailable) {
+      throw const SignApiException('No verified PDF is available.');
+    }
+    // SHA supplied by authoritative document details, not a local demo file.
+    final detailResponse = await _api.request(
+      'GET', '/api/v1/documents/${document.id}',
+      companyScoped: true,
+    );
+    _assertCompany(company);
+    final raw = _payload(detailResponse)['document'];
+    if (raw is! Map || raw['id'] != document.id || raw['has_pdf'] != true) {
+      throw const SignApiException('Document changed before download.');
+    }
+    final digest = (raw['sha256'] ?? '').toString();
+    if (!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(digest)) {
+      throw const SignApiException('Document digest is invalid.');
+    }
+    final bytes = await _api.getPdf(
+      '/api/v1/documents/${document.id}/pdf',
+      companyScoped: true,
+      maxBytes: 12 * 1024 * 1024,
+    );
+    _assertCompany(company);
+    if (sha256.convert(bytes).toString().toLowerCase() !=
+        digest.toLowerCase()) {
+      throw const SignApiException('Document PDF integrity check failed.');
+    }
+    return bytes;
+  }
+
+  Future<Uint8List> downloadAttachment(DocumentRecord document,
+      DocumentAttachmentReference attachment) async {
+    final company = _company();
+    final current = await details(document.id);
+    _assertCompany(company);
+    final matching = current.attachments.where(
+      (item) => item.id == attachment.id,
+    ).toList();
+    if (matching.length != 1 ||
+        matching.single.sha256 != attachment.sha256 ||
+        matching.single.mimeType != attachment.mimeType) {
+      throw const SignApiException('Attachment was updated or is unavailable.');
+    }
+    final bytes = await _api.getPrivateAttachment(
+      '/api/v1/documents/${document.id}/attachments/${attachment.id}/download',
+      mimeType: attachment.mimeType,
+      companyScoped: true,
+      maxBytes: 10 * 1024 * 1024,
+    );
+    _assertCompany(company);
+    if (sha256.convert(bytes).toString().toLowerCase() !=
+        attachment.sha256.toLowerCase()) {
+      throw const SignApiException('Attachment integrity check failed.');
+    }
+    return bytes;
+  }
+
+  Future<DocumentRecord> uploadPdf({
+    required String name,
+    required Uint8List bytes,
+    required String title,
+    required DocumentCategory category,
+    String? jobId,
+  }) async {
+    if (category == DocumentCategory.quotes) {
+      throw const SignApiException('Create quotes using the quote workflow.');
+    }
+    final company = _company();
+    final response = await _api.postMultipart(
+      '/api/v1/documents',
+      filename: name,
+      bytes: bytes,
+      companyScoped: true,
+      maxBytes: 10 * 1024 * 1024,
+      fields: {
+        'title': title,
+        'category': category.name,
+        if (jobId != null && jobId.isNotEmpty) 'job_id': jobId,
+      },
+    );
+    _assertCompany(company);
+    final doc = _payload(response)['document'];
+    if (doc is! Map) throw const SignApiException('Document upload failed.');
+    return _record(Map<String, dynamic>.from(doc));
+  }
+
+  Future<DocumentRecord> addVersion(
+      DocumentRecord document, String name, Uint8List bytes) async {
+    if (!document.id.startsWith('managed-')) {
+      throw const SignApiException('Signed and approved originals cannot be replaced.');
+    }
+    final company = _company();
+    final response = await _api.postMultipart(
+      '/api/v1/documents/${document.id}/versions',
+      filename: name,
+      bytes: bytes,
+      companyScoped: true,
+      maxBytes: 10 * 1024 * 1024,
+    );
+    _assertCompany(company);
+    final result = _payload(response)['document'];
+    if (result is! Map || result['id'] != document.id) {
+      throw const SignApiException('Document version update failed.');
+    }
+    return _record(Map<String, dynamic>.from(result));
+  }
+
+  Future<void> addAttachment(
+      DocumentRecord document, String name, Uint8List bytes) async {
+    final company = _company();
+    await _api.postMultipart(
+      '/api/v1/documents/${document.id}/attachments',
+      filename: name,
+      bytes: bytes,
+      companyScoped: true,
+      maxBytes: 10 * 1024 * 1024,
+    );
+    _assertCompany(company);
+  }
+}
+).hasMatch(id) ||
+        numericId == null || numericId <= 0) {
+      throw const SignApiException('Invalid quotation or job identity.');
+    }
+    await _api.request('PATCH', '/api/v1/documents/$id/job',
+      companyScoped: true, body: {'job_id': numericId});
+    _assertCompany(company);
+    final record = await details(id);
+    _assertCompany(company);
+    if (record.jobId != jobId) {
+      throw const SignApiException('Job association could not be verified.');
+    }
+    return record;
   }
 
   Future<DocumentRecord> details(String id) async {
