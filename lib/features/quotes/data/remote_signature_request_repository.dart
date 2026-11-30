@@ -222,6 +222,7 @@ class RemoteSignatureRequestRepository {
       throw const SignApiException('Invalid signature delivery method.');
     }
     final company = _company();
+    try {
     final data = _data(await _api.post(
       '/api/v1/quotes/$serverId/signature-requests',
       data: {
@@ -273,6 +274,29 @@ class RemoteSignatureRequestRepository {
         events: fresh.tracking.events,
       ),
     );
+    } on SignApiException catch (error) {
+      // A request can be committed before email fails (502), or the response
+      // can be lost. Recover only the exact authorized request and exact ink.
+      if (businessContext == null || businessSignature == null ||
+          ActiveCompanySession.companyId != company ||
+          (error.statusCode != null && ![409, 500, 502, 503, 504].contains(error.statusCode))) {
+        rethrow;
+      }
+      RemoteSigningRequest? recovered;
+      try {
+        recovered = await latest(quote);
+      } catch (_) {
+        throw error;
+      }
+      if (recovered == null || ActiveCompanySession.companyId != company ||
+          recovered.tracking.requestId != businessContext.requestId ||
+          !recovered.hasVerifiedBusinessSignature ||
+          recovered.businessSignatureSha256 != sha256.convert(businessSignature.pngBytes).toString() ||
+          !['ready', 'sent', 'viewed', 'signed'].contains(recovered.status)) {
+        throw error;
+      }
+      return recovered;
+    }
   }
 
   Future<RemoteSigningRequest> rotateLink(

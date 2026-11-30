@@ -7,6 +7,7 @@ import 'package:sign2digital/core/localization/localized_ui_text.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../../../core/services/local_file_selection.dart';
+import '../../../../core/services/sign_api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/sign2digital_bottom_navigation_bar.dart';
 import '../../../../core/widgets/sign2digital_header.dart';
@@ -370,6 +371,9 @@ class _AddSignatureScreenState extends State<AddSignatureScreen> {
       } else {
         _message('Signature was not submitted. Your draft is preserved.');
       }
+    } on SignApiException catch (error) {
+      // Keep the actual server failure visible on the signature screen.
+      _message(error.message);
     } on FormatException catch (error) {
       _message(error.message);
     } catch (_) {

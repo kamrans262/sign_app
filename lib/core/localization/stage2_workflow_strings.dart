@@ -1,6 +1,7 @@
 // Static UI templates only; interpolated business values are never translated.
 const stage2WorkflowStrings = <String, Map<String, String>>{
   'fr': {
+    "Business signature saved. Email was not confirmed. Use Resend Request or Copy Link.": "Signature de l’entreprise enregistrée. L’envoi par e-mail n’est pas confirmé. Renvoyez la demande ou copiez le lien.",
     "Enter Prompt here": "Saisissez votre demande ici",
     "Choose the client for this quote": "Choisissez le client pour ce devis",
     "Unable to load clients. Please try again.": "Impossible de charger les clients. Réessayez.",
@@ -65,6 +66,7 @@ const stage2WorkflowStrings = <String, Map<String, String>>{
     "VAT {rate}%": "TVA {rate} %",
   },
   'de': {
+    "Business signature saved. Email was not confirmed. Use Resend Request or Copy Link.": "Unternehmenssignatur gespeichert. E-Mail-Versand nicht bestätigt. Senden Sie die Anfrage erneut oder kopieren Sie den Link.",
     "Enter Prompt here": "Geben Sie hier Ihre Anfrage ein",
     "Choose the client for this quote": "Wählen Sie den Kunden für dieses Angebot",
     "Unable to load clients. Please try again.": "Kunden konnten nicht geladen werden. Versuchen Sie es erneut.",
@@ -129,6 +131,7 @@ const stage2WorkflowStrings = <String, Map<String, String>>{
     "VAT {rate}%": "MwSt. {rate} %",
   },
   'it': {
+    "Business signature saved. Email was not confirmed. Use Resend Request or Copy Link.": "Firma aziendale salvata. Invio e-mail non confermato. Reinvia la richiesta o copia il link.",
     "Enter Prompt here": "Inserisci qui la richiesta",
     "Choose the client for this quote": "Scegli il cliente per questo preventivo",
     "Unable to load clients. Please try again.": "Impossibile caricare i clienti. Riprova.",

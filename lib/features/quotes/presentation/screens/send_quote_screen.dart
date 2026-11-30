@@ -485,14 +485,12 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
               consentReference: context.consentReference,
               termsText: _quote.terms,
               onSubmit: (signature) async {
-                try {
-                  created = await create(context: context, signature: signature);
-                  if (mounted) _rememberSignatureRequest(created!);
-                  return true;
-                } catch (error) {
-                  if (mounted) _notify('Unable to submit issuer signature: $error');
-                  return false;
-                }
+                created = await create(context: context, signature: signature);
+                 if (!created!.hasVerifiedBusinessSignature) {
+                   throw const SignApiException('The business signature could not be verified. Check View document status.');
+                 }
+                 if (mounted) _rememberSignatureRequest(created!);
+                 return true;
               },
             ),
           ),
@@ -506,6 +504,20 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
              confirmed.status != 'viewed')) {
           _notify('The business signature was submitted, but its verification '
               'is unavailable. Check View document status.');
+          return;
+        }
+        if (delivery == 'email' && !confirmed.tracking.sent && confirmed.status == 'ready') {
+          // Signature is stored; only email delivery failed. Never require a second signature.
+          _notify('Business signature saved. Email was not confirmed. Use Resend Request or Copy Link.');
+          await Sign2DigitalNavigation.push<void>(this.context, MaterialPageRoute<void>(
+            builder: (_) => SignatureRequestScreen(quote: _quote.copy(), tracking: confirmed.tracking),
+          ));
+          return;
+        }
+        if (delivery == 'link' && confirmed.tracking.secureUrl == null) {
+          await Sign2DigitalNavigation.push<void>(this.context, MaterialPageRoute<void>(
+            builder: (_) => SignatureRequestScreen(quote: _quote.copy(), tracking: confirmed.tracking),
+          ));
           return;
         }
         if (delivery == 'link') {
