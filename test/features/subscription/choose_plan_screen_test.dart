@@ -35,7 +35,7 @@ void main() {
     expect(find.byType(SubscriptionFeatureList), findsOneWidget);
     expect(find.byType(Sign2DigitalPrimaryButton), findsOneWidget);
     expect(find.text('Business Plan'), findsOneWidget);
-    expect(find.text('CHF 20 / month'), findsOneWidget);
+    expect(find.text('CHF 19 / month'), findsOneWidget);
     expect(find.text('Email support'), findsOneWidget);
     await _scrollTo(tester, const Key('choose-plan-demo-notice'));
     expect(find.byKey(const Key('choose-plan-demo-notice')), findsOneWidget);
@@ -47,8 +47,8 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: ChoosePlanScreen()));
     await tester.tap(find.byKey(const Key('details-tab-1')));
     await tester.pumpAndSettle();
-    expect(find.text('CHF 200 / year'), findsOneWidget);
-    expect(find.text('CHF 20 / month'), findsNothing);
+    expect(find.text('CHF 220 / year'), findsOneWidget);
+    expect(find.text('CHF 19 / month'), findsNothing);
     expect(find.text('Priority customer support'), findsOneWidget);
     expect(find.text('Advanced reports & analytics'), findsOneWidget);
     expect(find.text('Additional document storage'), findsOneWidget);
@@ -56,7 +56,7 @@ void main() {
     expect(find.text('Unlimited projects & job management'), findsOneWidget);
     await tester.tap(find.byKey(const Key('details-tab-0')));
     await tester.pumpAndSettle();
-    expect(find.text('CHF 20 / month'), findsOneWidget);
+    expect(find.text('CHF 19 / month'), findsOneWidget);
     expect(find.text('Priority customer support'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -79,7 +79,7 @@ void main() {
     await tester.tap(find.byKey(const Key('choose-plan-continue')));
     expect(continued?.id, 'business');
     expect(continued?.period, SubscriptionBillingPeriod.monthly);
-    expect(continued?.priceLabel, 'CHF 20 / month');
+    expect(continued?.priceLabel, 'CHF 19 / month');
     expect(continued?.featureLabels.length, SubscriptionFeature.values.length);
     expect(draft.selectedPlan?.id, 'business');
     expect(tester.takeException(), isNull);
@@ -98,7 +98,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(draft.selectedPlan?.period, SubscriptionBillingPeriod.yearly);
     await tester.tap(find.byKey(const Key('choose-plan-continue')));
-    expect(continued?.priceLabel, 'CHF 200 / year');
+    expect(continued?.priceLabel, 'CHF 220 / year');
     expect(continued?.featureLabels.length, SubscriptionFeature.values.length + 4);
     expect(continued?.featureLabels.last, 'Extended AI usage benefits');
     expect(tester.takeException(), isNull);
@@ -120,7 +120,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('subscription-manage-plan')));
     await tester.pumpAndSettle();
-    expect(find.text('CHF 200 / year'), findsOneWidget);
+    expect(find.text('CHF 220 / year'), findsOneWidget);
     await tester.tap(find.byKey(const Key('choose-plan-continue')));
     await tester.pump();
     expect(

@@ -38,15 +38,15 @@ Map<String, dynamic> _plans(int companyId) => {
   'plans': [
     {
       'code':'business', 'name':'Business',
-      'id':101, 'period':'monthly', 'price_label':'CHF 29.00 / month',
-      'amount_minor':2900, 'currency':'CHF', 'can_checkout':false,
+      'id':101, 'period':'monthly', 'price_label':'CHF 19.00 / month',
+      'amount_minor':1900, 'currency':'CHF', 'can_checkout':false,
       'description':'Business monthly billing',
       'feature_labels':['Invoices & deposits','Email support'],
     },
     {
       'code':'business', 'name':'Business',
-      'id':102, 'period':'yearly', 'price_label':'CHF 290.00 / year',
-      'amount_minor':29000, 'currency':'CHF', 'can_checkout':false,
+      'id':102, 'period':'yearly', 'price_label':'CHF 220.00 / year',
+      'amount_minor':22000, 'currency':'CHF', 'can_checkout':false,
       'description':'Business annual billing',
       'feature_labels':['Invoices & deposits','Email support'],
     },
@@ -112,9 +112,9 @@ void main() {
     expect(catalog.options, isEmpty);
     await catalog.load();
     expect(catalog.options.length, 2);
-    expect(catalog.options.first.priceLabel, 'CHF 29.00 / month');
-    expect(catalog.options.first.amountMinor, 2900);
-    expect(catalog.options.last.amountMinor, 29000);
+    expect(catalog.options.first.priceLabel, 'CHF 19.00 / month');
+    expect(catalog.options.first.amountMinor, 1900);
+    expect(catalog.options.last.amountMinor, 22000);
     expect(catalog.options.last.period, SubscriptionBillingPeriod.yearly);
     expect(catalog.options.first.demoOnly, isFalse);
     expect(catalog.options.first.featureLabels, contains('Email support'));
@@ -161,18 +161,18 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: ChoosePlanScreen(
       catalog:catalog)));
     await tester.pumpAndSettle();
-    expect(find.text('CHF 29.00 / month'),findsOneWidget);
+    expect(find.text('CHF 19.00 / month'),findsOneWidget);
     expect(find.byKey(const Key('choose-plan-demo-notice')),findsNothing);
     await tester.tap(find.byKey(const Key('details-tab-1')));
     await tester.pumpAndSettle();
-    expect(find.text('CHF 290.00 / year'),findsOneWidget);
+    expect(find.text('CHF 220.00 / year'),findsOneWidget);
     expect(find.text('Save CHF 58 per year'),findsOneWidget);
     await tester.tap(find.byKey(const Key('choose-plan-select')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('choose-plan-continue')));
     await tester.pumpAndSettle();
     expect(find.byType(SubscriptionPaymentDetailsScreen),findsOneWidget);
-    expect(find.text('CHF 290.00 / year'),findsOneWidget);
+    expect(find.text('CHF 220.00 / year'),findsOneWidget);
     expect(find.byKey(const Key('m23-stripe-disabled')),findsOneWidget);
     final checkout = tester.widget<FilledButton>(
       find.descendant(
@@ -192,7 +192,7 @@ void main() {
     expect(find.byKey(const Key('subscription-action-payment-method')),findsNothing);
     expect(find.byKey(const Key('subscription-action-billing-history')),findsNothing);
     expect(find.byKey(const Key('subscription-action-cancel')),findsNothing);
-    expect(find.text('CHF 49 / month'), findsNothing);
+    expect(find.text('CHF 19 / month'), findsNothing);
     expect(tester.takeException(),isNull);
   });
 

@@ -81,7 +81,7 @@ class DemoSubscriptionOverviewRepository
   Future<SubscriptionOverview> load() async => const SubscriptionOverview(
     planName: 'Professional',
     status: 'Active',
-    priceLabel: 'CHF 49 / month',
+    priceLabel: 'CHF 19 / month',
     billingDescription: 'Billed monthly · Renews on 15 Sep 2026',
     features: {
       SubscriptionFeature.unlimitedProjects,

@@ -56,7 +56,7 @@ class DemoSubscriptionPlanCatalog implements SubscriptionPlanCatalog {
       id: 'business',
       name: 'Business Plan',
       period: SubscriptionBillingPeriod.monthly,
-      priceLabel: 'CHF 20 / month',
+      priceLabel: 'CHF 19 / month',
       description: 'Perfect for you to getting started',
       featureLabels: [
         for (final feature in SubscriptionFeature.values) feature.label,
@@ -68,7 +68,7 @@ class DemoSubscriptionPlanCatalog implements SubscriptionPlanCatalog {
       name: 'Business Plan',
       period: SubscriptionBillingPeriod.yearly,
       // Isolated Figma preview data; replace with backend-configured price.
-      priceLabel: 'CHF 200 / year',
+      priceLabel: 'CHF 220 / year',
       description: 'Perfect for you to getting started',
       featureLabels: [
         for (final feature in SubscriptionFeature.values) feature.label,

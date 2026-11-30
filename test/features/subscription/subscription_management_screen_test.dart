@@ -52,7 +52,7 @@ void main() {
     expect(tester.widget<Sign2DigitalBottomNavigationBar>(
       find.byType(Sign2DigitalBottomNavigationBar)).selectedIndex, 4);
     expect(find.text('Professional'), findsOneWidget);
-    expect(find.text('CHF 49 / month'), findsOneWidget);
+    expect(find.text('CHF 19 / month'), findsOneWidget);
     expect(find.text('Active'), findsOneWidget);
     expect(find.byKey(const Key('subscription-demo-notice')), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -83,7 +83,7 @@ void main() {
       (tester) async {
     final repo = _StubRepository(const SubscriptionOverview(
       planName: 'Business Plan',
-      priceLabel: 'CHF 20 / month',
+      priceLabel: 'CHF 19 / month',
       status: 'Pending',
       billingDescription: 'Billed monthly · Renewal is not confirmed',
       usage: SubscriptionUsage(documents: 4, clients: 2, equipment: 1),
@@ -94,7 +94,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Business Plan'), findsOneWidget);
-    expect(find.text('CHF 20 / month'), findsOneWidget);
+    expect(find.text('CHF 19 / month'), findsOneWidget);
     expect(find.text('Pending'), findsOneWidget);
     expect(find.text('Active'), findsNothing);
     expect(find.text('Billed monthly'), findsOneWidget);
@@ -133,13 +133,13 @@ void main() {
     await tester.tap(find.byKey(const Key('choose-plan-select')));
     await tester.pumpAndSettle();
     expect(flow.selectedPlan?.period, SubscriptionBillingPeriod.yearly);
-    expect(flow.selectedPlan?.priceLabel, 'CHF 200 / year');
+    expect(flow.selectedPlan?.priceLabel, 'CHF 220 / year');
     await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
     await tester.pumpAndSettle();
     expect(find.byType(SubscriptionManagementScreen), findsOneWidget);
     await tester.tap(find.byKey(const Key('subscription-action-change-plan')));
     await tester.pumpAndSettle();
-    expect(find.text('CHF 200 / year'), findsOneWidget);
+    expect(find.text('CHF 220 / year'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
