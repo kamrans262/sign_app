@@ -88,7 +88,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const MaterialApp(home: CreateQuoteScreen()));
     expect(find.text('Create Quote'), findsOneWidget);
-    expect(find.text('Example Prompt'), findsNothing);
+    expect(find.text('Enter Prompt here'), findsNothing);
     final voice = tester.widget<Sign2DigitalQuoteInputMethodCard>(
       find.byKey(const Key('quote-method-voice')),
     );
@@ -112,7 +112,11 @@ void main() {
       isFalse,
     );
     expect(find.byKey(const Key('quote-text-input')), findsOneWidget);
-    expect(find.text('Example Prompt'), findsOneWidget);
+    expect(find.byKey(const Key('quote-text-input')), findsOneWidget);
+    expect(tester.getTopLeft(find.byKey(const Key('quote-text-input'))).dy,
+        greaterThan(tester.getBottomLeft(find.byKey(const Key('quote-method-text'))).dy));
+    expect(tester.getBottomLeft(find.byKey(const Key('quote-text-input'))).dy,
+        lessThan(tester.getTopLeft(find.byKey(const Key('quote-method-photo'))).dy));
     expect(find.text('Project Details'), findsNothing);
     expect(find.byType(TextField), findsOneWidget);
   });
@@ -203,8 +207,12 @@ void main() {
     await tester.tap(find.byKey(const Key('quote-method-photo')));
     await tester.pump();
     expect(find.byKey(const Key('quote-photo-upload')), findsOneWidget);
+    expect(tester.getTopLeft(find.byKey(const Key('quote-photo-upload'))).dy,
+        greaterThan(tester.getBottomLeft(find.byKey(const Key('quote-method-photo'))).dy));
+    expect(tester.getBottomLeft(find.byKey(const Key('quote-photo-upload'))).dy,
+        lessThanOrEqualTo(tester.getTopLeft(find.byKey(const Key('quote-method-manual'))).dy));
     expect(find.text('Upload Image'), findsOneWidget);
-    expect(find.text('Example Prompt'), findsNothing);
+    expect(find.text('Enter Prompt here'), findsNothing);
     expect(find.text('Project Details'), findsNothing);
     await tester.ensureVisible(find.byKey(const Key('quote-photo-upload')));
     await tester.tap(find.byKey(const Key('quote-photo-upload')));

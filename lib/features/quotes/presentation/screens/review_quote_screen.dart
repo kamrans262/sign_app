@@ -1,4 +1,10 @@
 import 'dart:convert';
+import '../../../../core/services/active_company_session.dart';
+import '../../../../core/widgets/sign2digital_selection_field.dart';
+import '../../../../core/widgets/sign2digital_selection_sheet.dart';
+import '../../../clients/data/client_repository.dart';
+import '../../../clients/data/remote_client_repository.dart';
+import '../../../clients/domain/client_profile.dart';
 import '../../../../core/widgets/sign2digital_input_field.dart';
 import '../../../../core/widgets/sign2digital_form_dialog.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
@@ -28,6 +34,7 @@ class ReviewQuoteScreen extends StatefulWidget {
   const ReviewQuoteScreen({
     super.key, required this.initialDraft,
     this.onSaved, this.onApproved, this.preferInitialDraft = false,
+    this.clientRepository,
   });
   final QuoteReviewDraft initialDraft;
   final ValueChanged<QuoteReviewDraft>? onSaved;
@@ -35,6 +42,7 @@ class ReviewQuoteScreen extends StatefulWidget {
   /// Document Details always supplies a fresh server quote, never a stale
   /// in-memory editing snapshot from another visit.
   final bool preferInitialDraft;
+  final ClientRepository? clientRepository;
 
   @override
   State<ReviewQuoteScreen> createState() => _ReviewQuoteScreenState();
@@ -45,6 +53,21 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   bool _termsExpanded = false;
   int _nextItemNumber = 0;
   bool _savingToServer = false;
+  bool _editingDetails = false;
+  Future<List<ClientProfile>?>? _clientsFuture;
+  int? _clientCompany;
+  ClientRepository? get _clientRepository => widget.clientRepository ??
+      (_remoteMode ? RemoteClientRepository.shared : null);
+
+  Future<List<ClientProfile>?> _loadClients(ClientRepository repository) async {
+    try {
+      final clients = await repository.listClients();
+      return clients;
+    } catch (_) {
+      // A failed directory request must never be replaced by demo clients.
+      return null;
+    }
+  }
 
   bool get _remoteMode => MobileAuthRepository.shared.isSignedIn && !_draft.isDemo;
 
@@ -56,6 +79,9 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
         : QuoteReviewSessionStore.load(widget.initialDraft.id) ??
             widget.initialDraft.copy();
     _nextItemNumber = _draft.items.length;
+    _clientCompany = ActiveCompanySession.companyId;
+    final repository = _clientRepository;
+    if (repository != null) _clientsFuture = _loadClients(repository);
   }
 
   void _updated() {
@@ -75,10 +101,41 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   /// Dialog fields manage their own TextFormField controllers. Avoid disposing
   /// externally-owned controllers before the closing route animation finishes.
   Future<void> _editDetails() async {
+    if (_editingDetails || _savingToServer) return;
+    _editingDetails = true;
+    try {
+      await _editDetailsDialog();
+    } finally {
+      _editingDetails = false;
+    }
+  }
+
+  Future<void> _editDetailsDialog() async {
+    final repository = _clientRepository;
+    final company = ActiveCompanySession.companyId;
+    if (repository != null && _clientCompany != company) {
+      _clientCompany = company;
+      _clientsFuture = _loadClients(repository);
+    }
+    var clients = repository == null ? null : await (_clientsFuture ??= _loadClients(repository));
+    if (!mounted || (repository != null && ActiveCompanySession.companyId != company)) return;
+    var selectedClientId = _draft.clientId;
+    var clientFieldsRevision = 0;
     var client = _draft.clientName;
     var address = _draft.billingAddress;
     var email = _draft.clientEmail;
     var phone = _draft.clientPhone;
+    // Preserve saved customer details, but hydrate missing values for an already-linked client.
+    if (clients != null && selectedClientId != null) {
+      for (final profile in clients) {
+        if (profile.id != selectedClientId) continue;
+        if (client.trim().isEmpty) client = profile.companyName;
+        if (address.trim().isEmpty) address = profile.address;
+        if (email.trim().isEmpty) email = profile.email;
+        if (phone.trim().isEmpty) phone = profile.phone;
+        break;
+      }
+    }
     var iban = _draft.payment?.iban ?? '';
     var accountHolder = _draft.payment?.accountHolder ?? '';
     var street = _draft.payment?.street ?? '';
@@ -103,16 +160,72 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
             children: [
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: Sign2DigitalInputField(
-                  key: const Key('quote-edit-client'), label: 'Client',
-                  hintText: 'Enter client',
-                  iconAsset: '', leadingIcon: Icons.person_outline,
-                  initialValue: client, onChanged: (value) => client = value,
-                ),
+                child: repository == null
+                    ? Sign2DigitalInputField(
+                        key: const Key('quote-edit-client'), label: 'Client',
+                        hintText: 'Enter client',
+                        iconAsset: '', leadingIcon: Icons.person_outline,
+                        initialValue: client, onChanged: (value) => client = value,
+                      )
+                    : Sign2DigitalSelectionField(
+                        key: const Key('quote-edit-client'), label: 'Client',
+                        hintText: 'Select client', iconAsset: '',
+                        leadingIcon: Icons.person_outline,
+                        trailing: const Icon(Icons.keyboard_arrow_down, color: AppColors.placeholder),
+                        value: client,
+                        onTap: () async {
+                          FocusManager.instance.primaryFocus?.unfocus();
+                          if (clients == null || clients!.isEmpty) {
+                            _clientsFuture = _loadClients(repository);
+                            clients = await _clientsFuture;
+                          }
+                          if (!context.mounted || !mounted ||
+                              ActiveCompanySession.companyId != company) return;
+                          final options = clients;
+                          if (options == null) {
+                            _notice('Unable to load clients. Please try again.');
+                            return;
+                          }
+                          final selected = await Sign2DigitalSelectionSheet.showCustom<ClientProfile>(
+                            context: context, title: 'Select Client',
+                            icon: Icons.person_outline_rounded,
+                            subtitle: 'Choose the client for this quote',
+                            builder: (sheet) => options.isEmpty
+                              ? const Padding(padding: EdgeInsets.all(20),
+                                  child: LocalizedUiText('No clients available'))
+                              : ListView.builder(
+                                  shrinkWrap: true, itemCount: options.length,
+                                  itemBuilder: (context, index) {
+                                    final profile = options[index];
+                                    return ListTile(
+                                      key: ValueKey('quote-client-${profile.id}'),
+                                      title: Text(profile.companyName),
+                                      subtitle: Text(profile.email.isEmpty ? profile.phone : profile.email),
+                                      selected: profile.id == selectedClientId,
+                                      trailing: profile.id == selectedClientId
+                                          ? const Icon(Icons.check_circle_rounded, color: AppColors.primary) : null,
+                                      onTap: () => Navigator.of(sheet).pop(profile),
+                                    );
+                                  },
+                                ),
+                          );
+                          if (selected == null || !context.mounted || !mounted ||
+                              ActiveCompanySession.companyId != company) return;
+                          updateDialog(() {
+                            selectedClientId = selected.id;
+                            client = selected.companyName;
+                            address = selected.address;
+                            email = selected.email;
+                            phone = selected.phone;
+                            clientFieldsRevision++;
+                          });
+                        },
+                      ),
               ),
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Sign2DigitalInputField(
+                  key: ValueKey('quote-client-address-$clientFieldsRevision'),
                   label: 'Billing Address',
                   hintText: 'Enter billing address',
                   iconAsset: '', leadingIcon: Icons.location_on_outlined,
@@ -123,6 +236,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Sign2DigitalInputField(
+                  key: ValueKey('quote-client-email-$clientFieldsRevision'),
                   label: 'Client Email',
                   hintText: 'Enter client email',
                   iconAsset: '', leadingIcon: Icons.email_outlined,
@@ -132,6 +246,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Sign2DigitalInputField(
+                  key: ValueKey('quote-client-phone-$clientFieldsRevision'),
                   label: 'Client Phone',
                   hintText: 'Enter client phone',
                   iconAsset: '', leadingIcon: Icons.phone_outlined,
@@ -289,13 +404,14 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
         ),
       ),
     );
-    if (saved != true || !mounted) {
+    if (saved != true || !mounted ||
+        (repository != null && ActiveCompanySession.companyId != company)) {
       return;
     }
     final vatBasisPoints = parseQuoteMinorUnits(vat.replaceAll(',', '.'));
     final depositBasisPoints = parseQuoteMinorUnits(deposit.replaceAll(',', '.'));
     final fixedMinor = fixedDeposit.trim().isEmpty ? null : parseQuoteMinorUnits(fixedDeposit.replaceAll(',', '.'));
-    if (vatBasisPoints == null || vatBasisPoints > 10000 ||
+    if ((vat.trim().isNotEmpty && (vatBasisPoints == null || vatBasisPoints > 10000)) ||
         (fixedMinor == null && (depositBasisPoints == null || depositBasisPoints > 10000))) {
       _notice('Enter VAT and deposit percentages between 0 and 100.');
       return;
@@ -304,13 +420,16 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       _notice('Enter a valid fixed deposit amount.');
       return;
     }
-    _draft.vatBasisPoints = vatBasisPoints;
-    _draft.vatConfirmed = true;
+    _draft.vatBasisPoints = vatBasisPoints ?? 0;
+    _draft.vatConfirmed = vat.trim().isNotEmpty;
     _draft.depositBasisPoints = fixedMinor == null ? depositBasisPoints! : 0;
     _draft.depositFixedMinor = fixedMinor;
     _draft.currency = chosenCurrency;
-    if (client.trim() != _draft.clientName.trim()) {
-      // An edited customer cannot remain associated with another client's job.
+    if (repository != null) {
+      // Keep an existing job association only for its original client ID.
+      if (selectedClientId != _draft.clientId) _draft.jobId = null;
+      _draft.clientId = selectedClientId;
+    } else if (client.trim() != _draft.clientName.trim()) {
       _draft.clientId = null;
       _draft.jobId = null;
     }

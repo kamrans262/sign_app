@@ -72,11 +72,6 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
   bool _voiceDialogOpen = false;
   bool _pickingImage = false;
 
-  static const _example =
-      '“Install 3 windows, each 1.2m x 1.5m, with white PVC frames and '
-      'standard glazing. Include removal of old windows and all labour. '
-      'Located at 12 Oak Road, London.”';
-
   @override
   void dispose() {
     _description.dispose();
@@ -377,6 +372,14 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                           selected: _method == QuoteInputMethod.voice,
                           onTap: () => _select(QuoteInputMethod.voice),
                         ),
+                        if (_method == QuoteInputMethod.voice &&
+                            _savedAudioPath != null) ...[
+                          const SizedBox(height: 14),
+                          const LocalizedUiText(
+                            'Voice recording saved locally',
+                            style: AppTextStyles.fieldHint,
+                          ),
+                        ],
                         const SizedBox(height: 20),
                         Sign2DigitalQuoteInputMethodCard(
                           key: const Key('quote-method-text'),
@@ -389,31 +392,9 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                           onTap: () => _select(QuoteInputMethod.text),
                         ),
                         const SizedBox(height: 20),
-                        Sign2DigitalQuoteInputMethodCard(
-                          key: const Key('quote-method-photo'),
-                          label: 'Photo of handwritten Notes',
-                          description:
-                              'Take a photo of sketches, measurements or notes',
-                          iconAsset: 'assets/icons/camera-outlined.svg',
-                          fallbackIcon: Icons.photo_camera_outlined,
-                          selected:
-                              _method == QuoteInputMethod.handwrittenPhoto,
-                          onTap: () =>
-                              _select(QuoteInputMethod.handwrittenPhoto),
-                        ),
-                        const SizedBox(height: 20),
-                        Sign2DigitalQuoteInputMethodCard(
-                          key: const Key('quote-method-manual'),
-                          label: 'Create Quote Manually',
-                          description: 'Enter work items and pricing without AI',
-                          iconAsset: 'assets/icons/description.svg',
-                          fallbackIcon: Icons.description_outlined,
-                          selected: false, onTap: _createManual,
-                        ),
-                        const SizedBox(height: 20),
                         if (_method == QuoteInputMethod.text) ...[
                           const LocalizedUiText(
-                            'Example Prompt',
+                            'Enter Prompt here',
                             style: TextStyle(
                               fontFamily: 'Inter',
                               fontSize: 16,
@@ -438,11 +419,11 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                               keyboardType: TextInputType.multiline,
                               textInputAction: TextInputAction.newline,
                               scrollPadding: const EdgeInsets.all(90),
-                              decoration: const InputDecoration(
+                              decoration: InputDecoration(
                                 border: InputBorder.none,
                                 isCollapsed: true,
-                                hintText: _example,
-                                hintStyle: TextStyle(
+                                hintText: AppStrings.of(context).tr('Enter Prompt here'),
+                                hintStyle: const TextStyle(
                                   fontFamily: 'Inter',
                                   fontSize: 14,
                                   color: AppColors.placeholder,
@@ -458,6 +439,20 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                             ),
                           ),
                         ],
+                        if (_method == QuoteInputMethod.text) const SizedBox(height: 20),
+                        Sign2DigitalQuoteInputMethodCard(
+                          key: const Key('quote-method-photo'),
+                          label: 'Photo of handwritten Notes',
+                          description:
+                              'Take a photo of sketches, measurements or notes',
+                          iconAsset: 'assets/icons/camera-outlined.svg',
+                          fallbackIcon: Icons.photo_camera_outlined,
+                          selected:
+                              _method == QuoteInputMethod.handwrittenPhoto,
+                          onTap: () =>
+                              _select(QuoteInputMethod.handwrittenPhoto),
+                        ),
+                        const SizedBox(height: 20),
                         if (_method == QuoteInputMethod.handwrittenPhoto) ...[
                           Sign2DigitalPhotoSourceCard(
                             key: const Key('quote-photo-upload'),
@@ -466,14 +461,6 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                             description: 'Take a photo or choose an image from your gallery',
                             iconAsset: 'assets/icons/camera-outlined.svg',
                             onTap: _choosePhoto,
-                          ),
-                        ],
-                        if (_method == QuoteInputMethod.voice &&
-                            _savedAudioPath != null) ...[
-                          const SizedBox(height: 14),
-                          const LocalizedUiText(
-                            'Voice recording saved locally',
-                            style: AppTextStyles.fieldHint,
                           ),
                         ],
                         if (_method == QuoteInputMethod.handwrittenPhoto &&
@@ -512,6 +499,16 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                             ],
                           ),
                         ],
+                        if (_method == QuoteInputMethod.handwrittenPhoto) const SizedBox(height: 20),
+                        Sign2DigitalQuoteInputMethodCard(
+                          key: const Key('quote-method-manual'),
+                          label: 'Create Quote Manually',
+                          description: 'Enter work items and pricing without AI',
+                          iconAsset: 'assets/icons/description.svg',
+                          fallbackIcon: Icons.description_outlined,
+                          selected: false, onTap: _createManual,
+                        ),
+                        const SizedBox(height: 20),
                       ],
                     ),
                   ),

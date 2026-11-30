@@ -1,6 +1,9 @@
 // Static UI templates only; interpolated business values are never translated.
 const stage2WorkflowStrings = <String, Map<String, String>>{
   'fr': {
+    "Enter Prompt here": "Saisissez votre demande ici",
+    "Choose the client for this quote": "Choisissez le client pour ce devis",
+    "Unable to load clients. Please try again.": "Impossible de charger les clients. Réessayez.",
     "Fixed deposit amount": "Montant fixe de l’acompte",
     "Leave empty to use percentage": "Laisser vide pour utiliser un pourcentage",
     "Enter a valid fixed deposit amount.": "Saisissez un montant d’acompte valide.",
@@ -62,6 +65,9 @@ const stage2WorkflowStrings = <String, Map<String, String>>{
     "VAT {rate}%": "TVA {rate} %",
   },
   'de': {
+    "Enter Prompt here": "Geben Sie hier Ihre Anfrage ein",
+    "Choose the client for this quote": "Wählen Sie den Kunden für dieses Angebot",
+    "Unable to load clients. Please try again.": "Kunden konnten nicht geladen werden. Versuchen Sie es erneut.",
     "Fixed deposit amount": "Fester Anzahlungsbetrag",
     "Leave empty to use percentage": "Leer lassen, um einen Prozentsatz zu verwenden",
     "Enter a valid fixed deposit amount.": "Geben Sie einen gültigen Anzahlungsbetrag ein.",
@@ -123,6 +129,9 @@ const stage2WorkflowStrings = <String, Map<String, String>>{
     "VAT {rate}%": "MwSt. {rate} %",
   },
   'it': {
+    "Enter Prompt here": "Inserisci qui la richiesta",
+    "Choose the client for this quote": "Scegli il cliente per questo preventivo",
+    "Unable to load clients. Please try again.": "Impossibile caricare i clienti. Riprova.",
     "Fixed deposit amount": "Importo fisso dell’acconto",
     "Leave empty to use percentage": "Lascia vuoto per utilizzare una percentuale",
     "Enter a valid fixed deposit amount.": "Inserisci un importo valido per l’acconto.",
