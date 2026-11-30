@@ -160,6 +160,58 @@ void main() {
     ]);
   });
 
+  test('issuer submission recovers matching persisted ink when email returns 502', () async {
+    final bytes = Uint8List.fromList([1,2,3]);
+    final context = BusinessSignatureContext(
+      quoteId:'22', documentId:'doc', signerId:'owner',
+      requestId:requestRecord()['request_id'] as String,
+      documentVersion:'2:verified-sha', consentReference:'consent',
+      authorization:'opaque-server-ticket',
+    );
+    final signature = QuoteSignatureDraft(
+      quoteId:context.quoteId, documentId:context.documentId,
+      requestId:context.requestId, signerId:context.signerId,
+      documentVersion:context.documentVersion,
+      consentReference:context.consentReference, method:QuoteSignatureMethod.draw,
+      pngBytes:bytes, capturedAt:DateTime.utc(2026,11,12),
+      consentAccepted:true,
+    );
+    for (final matching in [true, false]) {
+      var posts = 0;
+      final record = {...requestRecord(),
+        'business_signer_name':'Verified Owner',
+        'business_signed_at':'2026-11-15T09:45:00Z',
+        'business_signature_sha256':matching ? sha256.convert(bytes).toString() : 'a'*64,
+        'approved_revision':2,
+      };
+      final api = client(MockClient((request) async {
+        if (request.method == 'POST') {
+          posts++;
+          return http.Response(jsonEncode({'message':'Request created, but email was not delivered.'}),502);
+        }
+        if (request.url.path.endsWith('/signature-requests')) {
+          return http.Response(jsonEncode({'data':{'requests':[record]}}),200);
+        }
+        return http.Response(jsonEncode({'data':{'request':record,'events':[
+          {'id':'1','type':'signatureRequested','occurredAt':'2026-11-15T09:45:00Z'},
+        ]}}),200);
+      }));
+      final result = RemoteSignatureRequestRepository(api:api).create(
+        approvedSource(), signerName:'Signer Customer',
+        signerEmail:'signer@example.test',delivery:'email',
+        businessContext:context,businessSignature:signature,
+      );
+      if (matching) {
+        final recovered = await result;
+        expect(recovered.hasVerifiedBusinessSignature,isTrue);
+        expect(recovered.tracking.sent,isFalse);
+      } else {
+        await expectLater(result,throwsA(isA<SignApiException>()));
+      }
+      expect(posts,1);
+    }
+  });
+
   test('business preview accepts only persisted checksum-verified ink',
       () async {
     final png = Uint8List.fromList(
