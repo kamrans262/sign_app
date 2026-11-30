@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sign2digital/features/clients/presentation/screens/clients_screen.dart';
 import 'package:sign2digital/features/jobs/data/mock_jobs.dart';
+import 'package:sign2digital/features/jobs/presentation/screens/jobs_screen.dart';
+import 'package:sign2digital/features/clients/data/demo_client_repository.dart';
+import 'package:sign2digital/features/clients/presentation/screens/add_client_screen.dart';
 import 'package:sign2digital/features/jobs/domain/job_model.dart';
 import 'package:sign2digital/core/widgets/sign2digital_search_field.dart';
 import 'package:sign2digital/features/jobs/presentation/widgets/sign2digital_job_card.dart';
@@ -88,6 +91,45 @@ void main() {
     await pumpUi(tester);
     expect(find.byType(Sign2DigitalJobCard), findsWidgets);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Jobs prompts only on entry with no clients and offers a clickable empty state', (tester) async {
+    final repository = DemoClientRepository();
+    for (final client in await repository.listClients()) {
+      await repository.deleteClient(client.id);
+    }
+    Widget screen(bool active) => MaterialApp(home: Scaffold(body: JobsScreen(
+      clientRepository: repository, isActive: active, includeDemoJobs: false)));
+    await tester.pumpWidget(screen(false));
+    await tester.pumpAndSettle();
+    expect(find.text('Before creating a job, you need to add a client. Please create your first client to continue.'), findsNothing);
+    await tester.pumpWidget(screen(true));
+    await tester.pumpAndSettle();
+    expect(find.text('Before creating a job, you need to add a client. Please create your first client to continue.'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('No jobs found'), findsNothing);
+    final link = find.byKey(const Key('jobs-create-client-first'));
+    expect(link, findsOneWidget);
+    await tester.tap(link);
+    await tester.pumpAndSettle();
+    expect(find.byType(AddClientScreen), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).first, 'Marc Dupont');
+    await tester.tap(find.byKey(const Key('save-client-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('No jobs found'), findsOneWidget);
+    expect(link, findsNothing);
+    expect((await repository.listClients()).length, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Jobs with an existing client and no jobs does not show client prompt', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: JobsScreen(
+      clientRepository: DemoClientRepository(), includeDemoJobs: false))));
+    await tester.pumpAndSettle();
+    expect(find.text('No jobs found'), findsOneWidget);
+    expect(find.byKey(const Key('jobs-create-client-first')), findsNothing);
+    expect(find.text('Create a Client First'), findsNothing);
   });
 
   testWidgets('progress clamps invalid percentages', (tester) async {

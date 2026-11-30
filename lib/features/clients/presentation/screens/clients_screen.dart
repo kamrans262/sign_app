@@ -732,6 +732,9 @@ class _ClientsScreenState extends State<ClientsScreen> with WidgetsBindingObserv
                     onAction: _onHomeAction,
                   ),
                   ActiveCompanySession.canRead('jobs') ? JobsScreen(
+                    isActive: _selectedIndex == 1,
+                    clientRepository: _repository,
+                    onClientCreated: () { if (mounted) setState(() { _clientsRevision++; _homeRevision++; }); },
                     createdJobs: _dashboardJobs,
                     includeDemoJobs: !_usesRemoteJobs,
                     loading: _usesRemoteJobs && _jobsLoading,

@@ -9,10 +9,10 @@ import 'job_details_screen.dart';
 
 import 'create_job_screen.dart';
 import '../../../clients/data/remote_client_repository.dart';
+import '../../../clients/data/client_repository.dart';
 import '../../../clients/domain/client_draft.dart';
 import '../../../clients/presentation/screens/add_client_screen.dart';
 import '../../../../core/widgets/sign2digital_form_dialog.dart';
-import 'package:sign2digital/core/localization/app_strings.dart';
 import '../../domain/create_job_draft.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -37,6 +37,9 @@ class JobsScreen extends StatefulWidget {
     this.loading = false,
     this.errorMessage,
     this.onRetry,
+    this.isActive = true,
+    this.clientRepository,
+    this.onClientCreated,
   });
 
   final VoidCallback? onCreateJob;
@@ -49,6 +52,9 @@ class JobsScreen extends StatefulWidget {
   final bool loading;
   final String? errorMessage;
   final VoidCallback? onRetry;
+  final bool isActive;
+  final ClientRepository? clientRepository;
+  final VoidCallback? onClientCreated;
 
   @override
   State<JobsScreen> createState() => _JobsScreenState();
@@ -62,6 +68,15 @@ class _JobsScreenState extends State<JobsScreen> {
   String? _standaloneError;
   int _reloadSerial = 0;
   bool _checkingClients = false;
+  bool? _hasClients;
+  bool _clientCheckFailed = false;
+  int _clientCheckSerial = 0;
+
+  ClientRepository? get _clientRepository => widget.clientRepository ??
+      (MobileAuthRepository.shared.isSignedIn ? RemoteClientRepository.shared : null);
+
+  bool get _canCheckClients => _clientRepository != null && ActiveCompanySession.canRead('clients');
+  bool get _canCreateClient => ActiveCompanySession.canWrite('clients');
 
   bool get _liveStandalone =>
       MobileAuthRepository.shared.isSignedIn && widget.onCreateJob == null;
@@ -71,10 +86,40 @@ class _JobsScreenState extends State<JobsScreen> {
     super.initState();
     ActiveCompanySession.selected.addListener(_companyChanged);
     if (_liveStandalone) _loadStandalone();
+    _scheduleClientCheck();
+  }
+
+  @override
+  void didUpdateWidget(covariant JobsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.isActive && oldWidget.isActive) {
+      _clientCheckSerial++;
+      _hasClients = null;
+      _clientCheckFailed = false;
+    } else if (widget.isActive && (!oldWidget.isActive ||
+        oldWidget.clientRepository != widget.clientRepository)) {
+      _scheduleClientCheck();
+    }
+  }
+
+  void _scheduleClientCheck() {
+    if (!widget.isActive) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.isActive && !_checkingClients) {
+        _refreshClients(prompt: true);
+      }
+    });
   }
 
   void _companyChanged() {
-    if (_liveStandalone && mounted) _loadStandalone();
+    _clientCheckSerial++;
+    if (!mounted) return;
+    setState(() {
+      _hasClients = null;
+      _clientCheckFailed = false;
+    });
+    if (_liveStandalone) _loadStandalone();
+    _scheduleClientCheck();
   }
 
   Future<void> _loadStandalone() async {
@@ -127,43 +172,103 @@ class _JobsScreenState extends State<JobsScreen> {
     super.dispose();
   }
 
+  bool _stillHere(int? company) => mounted && widget.isActive &&
+      ActiveCompanySession.companyId == company;
+
+  Future<bool?> _refreshClients({bool prompt = false}) async {
+    final repository = _clientRepository;
+    if (repository == null || !_canCheckClients || !widget.isActive) return null;
+    final company = ActiveCompanySession.companyId;
+    final serial = ++_clientCheckSerial;
+    setState(() { _clientCheckFailed = false; });
+    try {
+      final clients = await repository.listClients();
+      if (!_stillHere(company) || serial != _clientCheckSerial ||
+          repository != _clientRepository) return null;
+      final hasClients = clients.isNotEmpty;
+      setState(() => _hasClients = hasClients);
+      if (prompt && !hasClients && _canCreateClient && !_checkingClients &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        _checkingClients = true;
+        try {
+          await _showClientPrompt(company);
+        } finally {
+          _checkingClients = false;
+        }
+      }
+      return hasClients;
+    } catch (_) {
+      if (_stillHere(company) && serial == _clientCheckSerial) {
+        setState(() { _hasClients = null; _clientCheckFailed = true; });
+      }
+      return null;
+    }
+  }
+
+  Future<bool> _showClientPrompt(int? company) async {
+    if (!_stillHere(company) || !_canCreateClient) return false;
+    final create = await showDialog<bool>(context: context, builder: (dialogContext) =>
+      Sign2DigitalFormDialog(
+        title: const LocalizedUiText('Create a Client First'),
+        content: const LocalizedUiText('Before creating a job, you need to add a client. Please create your first client to continue.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Create Client')),
+        ],
+      ));
+    if (create != true || !_stillHere(company)) return false;
+    return _addFirstClient(company);
+  }
+
+  Future<bool> _addFirstClient(int? company) async {
+    final repository = _clientRepository;
+    if (repository == null || !_stillHere(company) || !_canCreateClient) return false;
+    try {
+      final draft = await Sign2DigitalNavigation.push<ClientDraft>(context,
+        MaterialPageRoute<ClientDraft>(builder: (_) => const AddClientScreen()));
+      if (draft == null || !_stillHere(company) || repository != _clientRepository) return false;
+      if (!_canCreateClient) return false;
+      await repository.createClient(draft);
+      if (!_stillHere(company) || repository != _clientRepository) return false;
+      _clientCheckSerial++;
+      setState(() { _hasClients = true; _clientCheckFailed = false; });
+      widget.onClientCreated?.call();
+      return true;
+    } catch (_) {
+      if (_stillHere(company)) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: LocalizedUiText('Unable to load or save clients. Please try again.')));
+      return false;
+    }
+  }
+
+  Future<void> _createFirstClient() async {
+    if (_checkingClients || !_canCreateClient) return;
+    _checkingClients = true;
+    try {
+      await _addFirstClient(ActiveCompanySession.companyId);
+    } finally {
+      _checkingClients = false;
+    }
+  }
+
   Future<void> _handleCreateJob() async {
     if (_checkingClients) return;
-    if (MobileAuthRepository.shared.isSignedIn) {
-      final company = ActiveCompanySession.companyId;
-      _checkingClients = true;
-      try {
-        final clients = await RemoteClientRepository.shared.listClients();
-        if (!mounted || ActiveCompanySession.companyId != company) return;
-        if (clients.isEmpty) {
-          final create = await showDialog<bool>(context: context, builder: (dialogContext) => Sign2DigitalFormDialog(
-            title: const LocalizedUiText('Create a Client First'),
-            content: const LocalizedUiText('Before creating a job, you need to add a client. Please create your first client to continue.'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: Text(AppStrings.of(dialogContext).tr('Cancel'))),
-              TextButton(onPressed: () => Navigator.pop(dialogContext, true), child: Text(AppStrings.of(dialogContext).tr('Create Client'))),
-            ],
-          ));
-          if (create != true || !mounted || ActiveCompanySession.companyId != company) return;
-          final client = await Sign2DigitalNavigation.push<ClientDraft>(context,
-            MaterialPageRoute<ClientDraft>(builder: (_) => const AddClientScreen()));
-          if (client == null || !mounted || ActiveCompanySession.companyId != company) return;
-          await RemoteClientRepository.shared.createClient(client);
-          if (!mounted || ActiveCompanySession.companyId != company) return;
-        }
-      } catch (_) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: LocalizedUiText('Unable to load or save clients. Please try again.')));
-        return;
-      } finally {
-        _checkingClients = false;
+    final company = ActiveCompanySession.companyId;
+    _checkingClients = true;
+    try {
+      if (_canCheckClients) {
+        final hasClients = await _refreshClients();
+        if (!_stillHere(company) || hasClients == null) return;
+        if (!hasClients && !await _showClientPrompt(company)) return;
       }
-    }
-    if (!mounted) return;
-    if (widget.onCreateJob != null) {
-      widget.onCreateJob!();
-    } else {
-      await _openCreateJob();
+      if (!_stillHere(company)) return;
+      if (widget.onCreateJob != null) {
+        widget.onCreateJob!();
+      } else {
+        await _openCreateJob();
+      }
+    } finally {
+      _checkingClients = false;
     }
   }
 
@@ -171,7 +276,7 @@ class _JobsScreenState extends State<JobsScreen> {
     FocusManager.instance.primaryFocus?.unfocus();
     final draft = await Sign2DigitalNavigation.push<CreateJobDraft>(context,
       MaterialPageRoute<CreateJobDraft>(
-        builder: (_) => const CreateJobScreen(),
+        builder: (_) => CreateJobScreen(clientRepository: _clientRepository),
       ),
     );
     if (!mounted || draft == null) {
@@ -338,11 +443,28 @@ class _JobsScreenState extends State<JobsScreen> {
                 child: Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
-                    child: LocalizedUiText(
-                      'No jobs found',
-                      style: AppTextStyles.subtitle,
-                      textAlign: TextAlign.center,
-                    ),
+                    child: _canCheckClients && _hasClients == null
+                        ? (_clientCheckFailed
+                            ? TextButton(
+                                onPressed: () => _refreshClients(prompt: true),
+                                child: const LocalizedUiText('Unable to load or save clients. Please try again.'))
+                            : const CircularProgressIndicator(color: AppColors.primary))
+                        : _canCheckClients && _hasClients == false
+                            ? (_canCreateClient
+                                ? TextButton(
+                                    key: const Key('jobs-create-client-first'),
+                                    onPressed: _createFirstClient,
+                                    child: const LocalizedUiText('Create a Client First',
+                                      style: TextStyle(fontFamily: 'Inter',
+                                        color: AppColors.primary, fontSize: 14,
+                                        fontWeight: FontWeight.w500),
+                                      textAlign: TextAlign.center))
+                                : const LocalizedUiText('No clients yet',
+                                    style: AppTextStyles.subtitle,
+                                    textAlign: TextAlign.center))
+                            : const LocalizedUiText('No jobs found',
+                                style: AppTextStyles.subtitle,
+                                textAlign: TextAlign.center),
                   ),
                 ),
               )
