@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:sign2digital/core/localization/localized_ui_text.dart';
+import 'package:sign2digital/core/localization/app_strings.dart';
 import '../../../profile/data/app_settings_repository.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -221,6 +222,9 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
     }
     if (!mounted) {
       return;
+    }
+    if (!_showingDemo && _reviewDraft!.serverId == null && _reviewDraft!.terms.trim().isEmpty) {
+      _reviewDraft!.terms = AppStrings.of(context).tr('This quotation is valid until the stated date. Work begins upon acceptance and receipt of the agreed deposit, where applicable. Additional work requires customer approval and may incur extra charges. Estimated schedules may change due to unforeseen circumstances or material availability. Payment follows the agreed terms. Applicable taxes are shown in the quotation.');
     }
     widget.onReviewStarted?.call();
     Sign2DigitalNavigation.push<void>(context,MaterialPageRoute<void>(

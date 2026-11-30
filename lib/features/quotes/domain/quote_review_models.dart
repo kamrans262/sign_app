@@ -265,6 +265,10 @@ class QuoteReviewDraft {
         billingAddress: source?.clientAddress ?? '',
         date: DateTime.now(),
         currency: snapshot.currency ?? 'CHF',
+        vatBasisPoints: snapshot.vatBasisPoints ?? 0,
+        depositBasisPoints: snapshot.depositBasisPoints ?? 0,
+        validUntil: DateTime.now().add(Duration(days: snapshot.validityDays ?? 30)),
+        terms: snapshot.terms ?? '',
         items: [
           for (var i = 0; i < snapshot.items.length; i++)
             QuoteReviewWorkItem(
@@ -273,8 +277,8 @@ class QuoteReviewDraft {
               description: snapshot.items[i].description,
               quantity: snapshot.items[i].quantity?.toString() ?? '',
               dimensions: snapshot.items[i].dimensions,
-              // Never use AI-computed or invented prices.
-              unitPrice: '',
+              unitPrice: snapshot.items[i].unitPriceMinor == null ? '' :
+                  '${snapshot.items[i].unitPriceMinor! ~/ 100}.${(snapshot.items[i].unitPriceMinor! % 100).toString().padLeft(2, '0')}',
               otherFields: i == 0 ? Map<String, String>.from(additional) : null,
               unresolvedOtherFields: i == 0 ? additional.keys.toSet() : null,
             ),

@@ -31,19 +31,21 @@ class QuoteExtractedField {
   final IconData fallbackIcon;
 }
 
-/// An AI-suggested work item, never a priced or approved quote line.
+/// An AI-suggested work item; all extracted prices require user review.
 class QuotePreparedWorkItem {
   const QuotePreparedWorkItem({
     required this.title,
     required this.description,
     this.quantity,
     this.dimensions,
+    this.unitPriceMinor,
   });
 
   final String title;
   final String description;
   final int? quantity;
   final String? dimensions;
+  final int? unitPriceMinor;
 }
 
 /// Values and progress belong to the data source; neither is inferred by the UI.
@@ -55,6 +57,10 @@ class QuotePreparationSnapshot {
     this.fields = const [],
     this.items = const [],
     this.currency,
+    this.vatBasisPoints,
+    this.depositBasisPoints,
+    this.validityDays,
+    this.terms,
     this.clarificationQuestion,
     this.message,
     this.isDemo = false,
@@ -65,6 +71,10 @@ class QuotePreparationSnapshot {
   final List<QuoteExtractedField> fields;
   final List<QuotePreparedWorkItem> items;
   final String? currency;
+  final int? vatBasisPoints;
+  final int? depositBasisPoints;
+  final int? validityDays;
+  final String? terms;
   final String? clarificationQuestion;
   final String? message;
   final bool isDemo;

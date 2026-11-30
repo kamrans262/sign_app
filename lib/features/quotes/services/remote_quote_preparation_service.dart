@@ -95,6 +95,8 @@ class RemoteQuotePreparationService implements QuotePreparationService {
       final cleaned=raw.trim();
       return cleaned.isEmpty ? null : cleaned;
     }
+    int? boundedInt(Object? raw, int min, int max) =>
+        raw is int && raw >= min && raw <= max ? raw : null;
     final items=<QuotePreparedWorkItem>[];
     for(final raw in list) {
       if(raw is! Map<String,dynamic>) continue;
@@ -107,6 +109,7 @@ class RemoteQuotePreparationService implements QuotePreparationService {
         description:value(raw['description']) ?? '',
         quantity:qty,
         dimensions:value(raw['dimensions']),
+        unitPriceMinor:boundedInt(raw['unit_price_minor'],0,1000000000000),
       ));
     }
     if(items.isEmpty) {
@@ -120,6 +123,10 @@ class RemoteQuotePreparationService implements QuotePreparationService {
     yield QuotePreparationSnapshot(
       stage:QuotePreparationStage.completed,
       items:items,currency:verifiedCurrency,
+      vatBasisPoints:boundedInt(snapshot['vat_basis_points'],0,10000),
+      depositBasisPoints:boundedInt(snapshot['deposit_basis_points'],0,10000),
+      validityDays:boundedInt(snapshot['validity_days'],1,3650),
+      terms:value(snapshot['terms']),
       fields:[
         QuoteExtractedField(id:'ai-items',label:'Items',
           value:'${items.length} work ${items.length == 1 ? 'item' : 'items'}',
@@ -144,12 +151,13 @@ class RemoteQuotePreparationService implements QuotePreparationService {
           label:'Location',value:location,
           status:QuoteExtractionStatus.needsReview,
           fallbackIcon:Icons.location_on_outlined),
+        if (items.any((i)=>i.unitPriceMinor==null))
         const QuoteExtractedField(id:'ai-price-warning',label:'Pricing',
           value:'Enter and confirm unit prices',
           status:QuoteExtractionStatus.missing,
           fallbackIcon:Icons.description_outlined),
       ],
-      message:'Review these AI suggestions. Prices and VAT were not generated.',
+      message:'Review extracted work and financial values before approval.',
     );
   }
 }

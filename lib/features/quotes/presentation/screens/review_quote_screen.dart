@@ -20,6 +20,7 @@ import '../../../auth/data/mobile_auth_repository.dart';
 import '../widgets/sign2digital_quote_shadow_panel.dart';
 import '../widgets/sign2digital_quote_work_item_card.dart';
 import 'quote_preview_screen.dart';
+import 'send_quote_screen.dart';
 
 /// UI-only quote review and pricing. No invented AI values or server approval.
 class ReviewQuoteScreen extends StatefulWidget {
@@ -439,8 +440,9 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     widget.onApproved?.call(approvedSnapshot);
     if (!mounted) return;
     if (_remoteMode) {
-      await _showSavedDocumentConfirmation(
-        saved: approvedSnapshot, approved: true);
+      await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+        builder: (_) => SendQuoteScreen(quote: approvedSnapshot),
+      ));
       return;
     }
     // Retain the existing local/Figma preview flow for unsaved demo quotes.
@@ -643,8 +645,8 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
           ),
         );
         final approve = Sign2DigitalPrimaryButton(
-          key: const Key('quote-approve'), label: 'Approve Quote', onPressed: _approve);
-        if (constraints.maxWidth < 330) {
+          key: const Key('quote-approve'), label: 'Approve and Send to Customer', onPressed: _approve);
+        if (constraints.maxWidth < 680) {
           return Column(mainAxisSize: MainAxisSize.min, children: [
             SizedBox(width: double.infinity, child: save),
             const SizedBox(height: 10),

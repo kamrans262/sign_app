@@ -23,6 +23,9 @@ import '../../services/openai_quote_preparation_service.dart';
 import '../../services/remote_quote_preparation_service.dart';
 import '../../../auth/data/mobile_auth_repository.dart';
 import 'quote_ai_processing_screen.dart';
+import 'review_quote_screen.dart';
+import '../../domain/quote_review_models.dart';
+import '../../../profile/data/app_settings_repository.dart';
 import '../widgets/sign2digital_quote_input_method_card.dart';
 import '../widgets/sign2digital_temporary_ai_key_dialog.dart';
 
@@ -207,6 +210,25 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
   Future<String?> _requestTemporaryApiKey() =>
       Sign2DigitalTemporaryAiKeyDialog.request(context);
 
+  void _createManual() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final now = DateTime.now();
+    final draft = QuoteReviewDraft(
+      id: 'quote-${now.microsecondsSinceEpoch}', date: now,
+      clientId: widget.clientId, jobId: widget.jobId, companyId: widget.companyId,
+      clientName: widget.clientName ?? '', clientEmail: widget.clientEmail ?? '',
+      clientPhone: widget.clientPhone ?? '', billingAddress: widget.clientAddress ?? '',
+      currency: AppSettingsSession.current.value.currencyCode,
+      validUntil: now.add(const Duration(days: 30)),
+      terms: AppStrings.of(context).tr('This quotation is valid until the stated date. Work begins upon acceptance and receipt of the agreed deposit, where applicable. Additional work requires customer approval and may incur extra charges. Estimated schedules may change due to unforeseen circumstances or material availability. Payment follows the agreed terms. Applicable taxes are shown in the quotation.'),
+      items: [QuoteReviewWorkItem(id: 'manual-${now.microsecondsSinceEpoch}',
+        title: '', description: '', quantity: '1')],
+    );
+    Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+      builder: (_) => ReviewQuoteScreen(initialDraft: draft),
+    ));
+  }
+
   Future<void> _generate() async {
     FocusManager.instance.primaryFocus?.unfocus();
     if (_method == QuoteInputMethod.voice && _savedAudioPath == null) {
@@ -377,6 +399,15 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                               _method == QuoteInputMethod.handwrittenPhoto,
                           onTap: () =>
                               _select(QuoteInputMethod.handwrittenPhoto),
+                        ),
+                        const SizedBox(height: 20),
+                        Sign2DigitalQuoteInputMethodCard(
+                          key: const Key('quote-method-manual'),
+                          label: 'Create Quote Manually',
+                          description: 'Enter work items and pricing without AI',
+                          iconAsset: 'assets/icons/description.svg',
+                          fallbackIcon: Icons.description_outlined,
+                          selected: false, onTap: _createManual,
                         ),
                         const SizedBox(height: 20),
                         if (_method == QuoteInputMethod.text) ...[
