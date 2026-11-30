@@ -1,6 +1,10 @@
 // Static UI templates only; interpolated business values are never translated.
 const stage2WorkflowStrings = <String, Map<String, String>>{
   'fr': {
+    "Create a Client First": "Créer d’abord un client",
+    "Before creating a job, you need to add a client. Please create your first client to continue.": "Avant de créer une intervention, vous devez ajouter un client. Créez votre premier client pour continuer.",
+    "Create Client": "Créer un client",
+    "Unable to load or save clients. Please try again.": "Impossible de charger ou d’enregistrer les clients. Réessayez.",
     "Attached Photos": "Photos jointes",
     "A quotation supports up to 12 photos and 1.5 MB of images.": "Un devis accepte jusqu’à 12 photos et 1,5 Mo d’images.",
     "Use JPEG or PNG photos under 250 KB.": "Utilisez des photos JPEG ou PNG de moins de 250 Ko.",
@@ -52,6 +56,10 @@ const stage2WorkflowStrings = <String, Map<String, String>>{
     "VAT {rate}%": "TVA {rate} %",
   },
   'de': {
+    "Create a Client First": "Zuerst einen Kunden anlegen",
+    "Before creating a job, you need to add a client. Please create your first client to continue.": "Bevor Sie einen Auftrag erstellen, müssen Sie einen Kunden hinzufügen. Legen Sie zuerst einen Kunden an.",
+    "Create Client": "Kunden anlegen",
+    "Unable to load or save clients. Please try again.": "Kunden konnten nicht geladen oder gespeichert werden. Versuchen Sie es erneut.",
     "Attached Photos": "Beigefügte Fotos",
     "A quotation supports up to 12 photos and 1.5 MB of images.": "Ein Angebot unterstützt bis zu 12 Fotos und 1,5 MB Bilder.",
     "Use JPEG or PNG photos under 250 KB.": "Verwenden Sie JPEG- oder PNG-Fotos unter 250 KB.",
@@ -103,6 +111,10 @@ const stage2WorkflowStrings = <String, Map<String, String>>{
     "VAT {rate}%": "MwSt. {rate} %",
   },
   'it': {
+    "Create a Client First": "Crea prima un cliente",
+    "Before creating a job, you need to add a client. Please create your first client to continue.": "Prima di creare un lavoro, devi aggiungere un cliente. Crea il tuo primo cliente per continuare.",
+    "Create Client": "Crea cliente",
+    "Unable to load or save clients. Please try again.": "Impossibile caricare o salvare i clienti. Riprova.",
     "Attached Photos": "Foto allegate",
     "A quotation supports up to 12 photos and 1.5 MB of images.": "Un preventivo supporta fino a 12 foto e 1,5 MB di immagini.",
     "Use JPEG or PNG photos under 250 KB.": "Usa foto JPEG o PNG inferiori a 250 KB.",
