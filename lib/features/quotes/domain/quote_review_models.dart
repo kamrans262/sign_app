@@ -57,9 +57,11 @@ class QuoteReviewWorkItem {
     this.quantity = '',
     this.dimensions,
     this.unitPrice = '',
+    List<String>? photos,
     Map<String, String>? otherFields,
     Set<String>? unresolvedOtherFields,
-  }) : otherFields = otherFields ?? <String, String>{},
+  }) : photos = List<String>.of(photos ?? const []),
+       otherFields = otherFields ?? <String, String>{},
        unresolvedOtherFields = unresolvedOtherFields ?? <String>{};
 
   final String id;
@@ -68,6 +70,8 @@ class QuoteReviewWorkItem {
   String quantity;
   String? dimensions; // null means not applicable, empty means missing.
   String unitPrice;
+  /// Base64 JPEG/PNG bytes; persisted to private quote storage on save.
+  final List<String> photos;
   final Map<String, String> otherFields;
   final Set<String> unresolvedOtherFields;
 
@@ -88,7 +92,7 @@ class QuoteReviewWorkItem {
 
   QuoteReviewWorkItem copy() => QuoteReviewWorkItem(
     id: id, title: title, description: description, quantity: quantity,
-    dimensions: dimensions, unitPrice: unitPrice,
+    dimensions: dimensions, unitPrice: unitPrice, photos: photos,
     otherFields: Map<String, String>.from(otherFields),
     unresolvedOtherFields: Set<String>.from(unresolvedOtherFields),
   );
@@ -280,7 +284,8 @@ class QuoteReviewDraft {
               unitPrice: snapshot.items[i].unitPriceMinor == null ? '' :
                   '${snapshot.items[i].unitPriceMinor! ~/ 100}.${(snapshot.items[i].unitPriceMinor! % 100).toString().padLeft(2, '0')}',
               otherFields: i == 0 ? Map<String, String>.from(additional) : null,
-              unresolvedOtherFields: i == 0 ? additional.keys.toSet() : null,
+              // Source notes and location are already present, not missing values.
+              unresolvedOtherFields: null,
             ),
         ],
       );

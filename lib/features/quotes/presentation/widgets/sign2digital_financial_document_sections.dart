@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:sign2digital/core/localization/app_strings.dart';
 import 'package:sign2digital/core/localization/localized_ui_text.dart';
@@ -197,6 +198,25 @@ class Sign2DigitalFinancialDocumentSections {
             ),
           ),
         ),
+        if (document.items.any((item) => item.photos.isNotEmpty))
+          Padding(padding: const EdgeInsets.all(20), child: Builder(builder: (context) {
+            final photos = document.items.expand((item) => item.photos).toList();
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              LocalizedUiText('Attached Photos', style: _text(14, weight: FontWeight.w600)),
+              const SizedBox(height: 10),
+              for (var start = 0; start < photos.length; start += 3) ...[
+                Row(children: [
+                  for (var i = 0; i < 3; i++) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    Expanded(child: start + i < photos.length
+                        ? Image.memory(base64Decode(photos[start + i]), height: 100, fit: BoxFit.contain)
+                        : const SizedBox.shrink()),
+                  ],
+                ]),
+                const SizedBox(height: 8),
+              ],
+            ]);
+          })),
         if (!showSignature)
           const SizedBox(height: 25)
         else ...[

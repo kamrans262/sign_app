@@ -78,6 +78,7 @@ class RemoteQuoteRepository {
         'quantity':item.validQuantity,
         'dimensions':item.dimensions,
         'unit_price_minor':item.priceMinor,
+        'photos':List<String>.of(item.photos),
         'other_fields':Map<String,String>.from(item.otherFields),
         'unresolved_fields':item.unresolvedOtherFields.toList(),
       },
@@ -278,6 +279,8 @@ class RemoteQuoteRepository {
                   description:(line['description'] ?? '').toString(),
                   quantity:line['quantity']?.toString() ?? '',
                   unitPrice:fromMinor(line['unit_price_minor']),
+                  photos:line['photos'] is List
+                      ? (line['photos'] as List).whereType<String>().toList() : null,
                   dimensions:line['dimensions']?.toString(),
                   otherFields:line['other_fields'] is Map
                       ? (line['other_fields'] as Map)

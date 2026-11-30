@@ -1,6 +1,9 @@
 // Static UI templates only; interpolated business values are never translated.
 const stage2WorkflowStrings = <String, Map<String, String>>{
   'fr': {
+    "Attached Photos": "Photos jointes",
+    "A quotation supports up to 12 photos and 1.5 MB of images.": "Un devis accepte jusqu’à 12 photos et 1,5 Mo d’images.",
+    "Use JPEG or PNG photos under 250 KB.": "Utilisez des photos JPEG ou PNG de moins de 250 Ko.",
     "Approve and Send to Customer": "Approuver et envoyer au client",
     "Create Quote Manually": "Créer un devis manuellement",
     "Enter work items and pricing without AI": "Saisir les prestations et les prix sans IA",
@@ -49,6 +52,9 @@ const stage2WorkflowStrings = <String, Map<String, String>>{
     "VAT {rate}%": "TVA {rate} %",
   },
   'de': {
+    "Attached Photos": "Beigefügte Fotos",
+    "A quotation supports up to 12 photos and 1.5 MB of images.": "Ein Angebot unterstützt bis zu 12 Fotos und 1,5 MB Bilder.",
+    "Use JPEG or PNG photos under 250 KB.": "Verwenden Sie JPEG- oder PNG-Fotos unter 250 KB.",
     "Approve and Send to Customer": "Freigeben und an Kunden senden",
     "Create Quote Manually": "Angebot manuell erstellen",
     "Enter work items and pricing without AI": "Leistungen und Preise ohne KI eingeben",
@@ -97,6 +103,9 @@ const stage2WorkflowStrings = <String, Map<String, String>>{
     "VAT {rate}%": "MwSt. {rate} %",
   },
   'it': {
+    "Attached Photos": "Foto allegate",
+    "A quotation supports up to 12 photos and 1.5 MB of images.": "Un preventivo supporta fino a 12 foto e 1,5 MB di immagini.",
+    "Use JPEG or PNG photos under 250 KB.": "Usa foto JPEG o PNG inferiori a 250 KB.",
     "Approve and Send to Customer": "Approva e invia al cliente",
     "Create Quote Manually": "Crea preventivo manualmente",
     "Enter work items and pricing without AI": "Inserisci lavorazioni e prezzi senza IA",

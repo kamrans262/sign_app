@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -12,6 +13,7 @@ class Sign2DigitalQuotePdfBuilder {
 
   Future<Uint8List> build(QuoteReviewDraft source) async {
     final quote = source.copy();
+    final photos = quote.items.expand((item) => item.photos).toList();
     final language = QuotePdfLocale.selectedCode();
     String tr(String english) => QuotePdfLocale.tr(english, language);
     final logoData = await rootBundle.load('assets/header_logo.png');
@@ -165,6 +167,22 @@ class Sign2DigitalQuotePdfBuilder {
                 quoteMoney(quote.depositMinor, quote.currency)),
               lineAmount(tr('Remaining after deposit'),
                 quoteMoney(quote.remainingAfterDepositMinor, quote.currency)),
+        if (photos.isNotEmpty) ...[
+          pw.SizedBox(height: 12),
+          pw.Text(tr('Attached Photos'), style: style(12, bold: true)),
+          pw.SizedBox(height: 8),
+          for (var start = 0; start < photos.length; start += 3) ...[
+            pw.Row(children: [
+              for (var i = 0; i < 3; i++) ...[
+                if (i > 0) pw.SizedBox(width: 8),
+                pw.Expanded(child: start + i < photos.length
+                    ? pw.SizedBox(height: 95, child: pw.Image(pw.MemoryImage(base64Decode(photos[start + i])), fit: pw.BoxFit.contain))
+                    : pw.SizedBox(height: 95)),
+              ],
+            ]),
+            pw.SizedBox(height: 8),
+          ],
+        ],
         pw.SizedBox(height: 65),
         // The tiny link annotation marks only the signature row and page.
         // Align it to the left edge of the actual Customer Signature rule.

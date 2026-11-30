@@ -1,3 +1,4 @@
+import 'dart:convert';
 import '../../../../core/widgets/sign2digital_input_field.dart';
 import '../../../../core/widgets/sign2digital_form_dialog.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
@@ -553,6 +554,9 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                     key: ValueKey(_draft.items[i].id),
                     item: _draft.items[i], number: i + 1,
                     currency: _draft.currency, onChanged: _updated,
+                    remainingPhotoCount: 12 - _draft.items.fold<int>(0, (sum, item) => sum + item.photos.length),
+                    remainingPhotoBytes: 1500000 - _draft.items.expand((item) => item.photos)
+                        .fold<int>(0, (sum, encoded) => sum + base64Decode(encoded).length),
                   ),
                 ],
             ]),
