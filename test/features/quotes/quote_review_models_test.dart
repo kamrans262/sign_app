@@ -5,6 +5,45 @@ import 'package:sign2digital/features/quotes/domain/quote_extraction_models.dart
 void main() {
   setUp(QuoteReviewSessionStore.clear);
 
+  test('French fixed-price quotation maps explicit amount, deposit and validity', () {
+    final draft = QuoteReviewDraft.fromExtraction(
+      const QuotePreparationSnapshot(
+        stage: QuotePreparationStage.completed,
+        currency: 'CHF',
+        depositBasisPoints: 3000,
+        validityDays: 30,
+        terms: 'Durée : 10 jours ouvrables.',
+        items: [QuotePreparedWorkItem(title: 'Rénovation salle de bain',
+          description: 'Travaux complets', quantity: 1, dimensions: '12 m²',
+          unitPriceMinor: 850000)],
+      ), null);
+    expect(draft.items.single.priceMinor, 850000);
+    expect(draft.subtotalMinor, 850000);
+    expect(draft.depositMinor, 255000);
+    expect(draft.vatConfirmed, isFalse);
+    expect(draft.approvalIssues, contains('Confirm VAT before approval.'));
+    expect(draft.terms, contains('10 jours ouvrables'));
+    expect(draft.validUntil, isNotNull);
+  });
+
+  test('fixed deposit and per-item photos are preserved independently in copies', () {
+    final draft = QuoteReviewDraft.fromExtraction(
+      const QuotePreparationSnapshot(
+        stage: QuotePreparationStage.completed,
+        currency: 'CHF', vatBasisPoints: 0, depositFixedMinor: 1234,
+        items: [QuotePreparedWorkItem(title: 'Work', description: '',
+          quantity: 1, unitPriceMinor: 100000)],
+      ), null);
+    draft.items.single.photos.add('photo-data');
+    final copied = draft.copy();
+    draft.items.single.photos.clear();
+    draft.items.single.quantity = '2';
+    expect(copied.items.single.photos, ['photo-data']);
+    expect(copied.depositMinor, 1234);
+    expect(draft.depositMinor, 1234);
+  });
+
+
   test('money parses exactly to integer minor units', () {
     expect(parseQuoteMinorUnits('765.00'), 76500);
     expect(parseQuoteMinorUnits('£1,234.50'), 123450);
