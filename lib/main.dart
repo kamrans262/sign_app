@@ -54,8 +54,9 @@ Future<void> main() async {
       M20PushCoordinator.shared.attach(openInbox: () {
         final navigator = M20PushCoordinator.navigatorKey.currentState;
         if (navigator == null) return;
+        final notificationId = M20PushCoordinator.shared.takeOpenedNotificationId();
         navigator.push(MaterialPageRoute<void>(
-          builder: (_) => const NotificationInboxScreen(),
+          builder: (_) => NotificationInboxScreen(initialNotificationId: notificationId),
         ));
       });
     } catch (_) {

@@ -34,6 +34,14 @@ class M20PushCoordinator with WidgetsBindingObserver {
   bool _syncing = false;
   bool _syncAgain = false;
   int? _pendingOpenCompany;
+  int? _pendingNotificationId;
+  int? _openedNotificationId;
+
+  int? takeOpenedNotificationId() {
+    final id = _openedNotificationId;
+    _openedNotificationId = null;
+    return id;
+  }
 
   static bool get _supported => !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
@@ -76,17 +84,26 @@ class M20PushCoordinator with WidgetsBindingObserver {
     final company = int.tryParse(message.data['company_id'] ?? '');
     if (company == null || company < 1) { return; }
     _pendingOpenCompany = company;
+    _pendingNotificationId = int.tryParse(message.data['notification_id'] ?? '');
     _tryOpen();
   }
 
   void _tryOpen() {
     if (_pendingOpenCompany != ActiveCompanySession.companyId ||
         !MobileAuthRepository.shared.isSignedIn || _openInbox == null) { return; }
+    final company = _pendingOpenCompany;
+    final notificationId = _pendingNotificationId;
     _pendingOpenCompany = null;
-    // Navigate only to our authenticated inbox, never directly to an
-    // unvalidated record from a push data payload.
+    _pendingNotificationId = null;
+    // The inbox will independently load the authenticated user's records;
+    // never navigate directly to a document based on untrusted push data.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (navigatorKey.currentState != null) { _openInbox?.call(); }
+      if (navigatorKey.currentState != null &&
+          MobileAuthRepository.shared.isSignedIn &&
+          company == ActiveCompanySession.companyId) {
+        _openedNotificationId = notificationId;
+        _openInbox?.call();
+      }
     });
   }
 

@@ -60,7 +60,7 @@ class RemoteNotificationRepository {
     for (var page = 1; page <= 100; page++) {
       final response = await _api.get('/api/v1/notifications',
         companyScoped: true, queryParameters: {
-          'page': page.toString(), 'per_page': '100',
+          'page': page.toString(), 'per_page': '100', 'quote_links': '1',
         });
       _check(company);
       final data = _map(response['data']);
@@ -82,7 +82,7 @@ class RemoteNotificationRepository {
           throw const SignApiException('Invalid notification timestamp.');
         }
         final linkType = row['link_type']?.toString();
-        if (linkType != null && linkType != 'reminder') {
+        if (linkType != null && linkType != 'reminder' && linkType != 'signed_quote') {
           throw const SignApiException('Unsupported notification link type.');
         }
         records.add(InAppNotification(

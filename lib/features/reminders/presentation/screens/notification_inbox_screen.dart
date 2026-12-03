@@ -7,12 +7,16 @@ import '../../../../core/widgets/sign2digital_header.dart';
 import '../../data/remote_notification_repository.dart';
 import '../../services/m20_push_coordinator.dart';
 import 'reminders_screen.dart';
+import '../../../../core/services/active_company_session.dart';
+import '../../../documents/data/remote_document_repository.dart';
+import '../../../documents/presentation/screens/document_details_screen.dart';
 
 /// M20 inbox, using the existing Sign2Digital header/card dimensions and colors.
 /// Displays only real company-scoped Laravel notifications; permission is handled at startup.
 class NotificationInboxScreen extends StatefulWidget {
-  const NotificationInboxScreen({super.key, this.repository});
+  const NotificationInboxScreen({super.key, this.repository, this.initialNotificationId});
   final RemoteNotificationRepository? repository;
+  final int? initialNotificationId;
 
   @override
   State<NotificationInboxScreen> createState() => _NotificationInboxScreenState();
@@ -24,10 +28,13 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
   NotificationInboxSnapshot? _snapshot;
   bool _loading = true, _busy = false;
   String? _error;
+  int? _pendingOpenId;
+  bool _openingDocument = false;
 
   @override
   void initState() {
     super.initState();
+    _pendingOpenId = widget.initialNotificationId;
     _load();
     M20PushCoordinator.shared.inboxChanges.addListener(_onNewPush);
   }
@@ -49,6 +56,19 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
       final result = await _repository.list();
       if (mounted) {
         setState(() { _snapshot = result; _loading = false; });
+        final pending = _pendingOpenId;
+        _pendingOpenId = null;
+        if (pending != null) {
+          for (final item in result.records) {
+            if (item.id == pending && item.linkType == 'signed_quote' &&
+                item.companyId == ActiveCompanySession.companyId) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && ModalRoute.of(context)?.isCurrent == true) _open(item);
+              });
+              break;
+            }
+          }
+        }
       }
     } catch (_) {
       if (mounted) {
@@ -81,7 +101,32 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
     if (!item.isRead) {
       await _change(() => _repository.markRead(item.id));
     }
-    if (!mounted || item.linkType != 'reminder' || item.linkId == null) return;
+    if (!mounted || item.linkId == null ||
+        item.companyId != ActiveCompanySession.companyId) return;
+    if (item.linkType == 'signed_quote') {
+      if (_openingDocument || item.linkId! < 1) return;
+      _openingDocument = true;
+      try {
+        final id = 'signed-${item.linkId}';
+        final repository = RemoteDocumentRepository.shared;
+        final record = await repository.details(id);
+        if (!mounted || item.companyId != ActiveCompanySession.companyId) return;
+        if (record.id != id) return;
+        await Sign2DigitalNavigation.open<void>(context, DocumentDetailsScreen(
+          documentId: id, document: record, loadDocument: repository.details,
+          loadSignedPdf: repository.downloadPdf,
+        ));
+      } catch (_) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: LocalizedUiText('Unable to load document.')),
+        );
+      } finally {
+        _openingDocument = false;
+      }
+      if (mounted) _load();
+      return;
+    }
+    if (item.linkType != 'reminder') return;
     // The reminder destination independently checks the active company and
     // signed-in user's ownership; link metadata never grants authorization.
     await Sign2DigitalNavigation.push(context,MaterialPageRoute<void>(
