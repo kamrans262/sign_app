@@ -10,6 +10,7 @@ import 'package:sign2digital/features/jobs/data/mock_jobs.dart';
 import 'package:sign2digital/features/jobs/domain/job_model.dart';
 import 'package:sign2digital/features/quotes/domain/quote_tracking_home_session.dart';
 import 'package:sign2digital/features/quotes/presentation/screens/create_quote_screen.dart';
+import 'package:sign2digital/features/quotes/presentation/screens/review_quote_screen.dart';
 import 'package:sign2digital/features/reminders/data/demo_reminder_repository.dart';
 
 void main() {
@@ -74,7 +75,7 @@ void main() {
         matching: find.byType(Scrollable),
       ).first;
       for (final id in [
-        'create-quote','new-job','add-client','create-document',
+        'create-quote','create-quote-2','new-job','add-client','create-document',
         'add-expense','add-time',
       ]) {
         final action = find.byKey(Key('home-action-$id'));
@@ -140,6 +141,27 @@ void main() {
     await tester.tap(create);
     await tester.pumpAndSettle();
     expect(find.byType(CreateQuoteScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('Create Quote 2 opens the simplified manual quotation directly', (tester) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(home: ClientsScreen(initialTab: 0)));
+    await tester.pumpAndSettle();
+    final action = find.byKey(const Key('home-action-create-quote-2'));
+    await tester.scrollUntilVisible(action, 140, scrollable: find.descendant(
+      of: find.byKey(const Key('home-dashboard-scroll')),
+      matching: find.byType(Scrollable),
+    ).first, maxScrolls: 20);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    final screen = tester.widget<ReviewQuoteScreen>(find.byType(ReviewQuoteScreen));
+    expect(screen.simplifiedCreation, isTrue);
+    expect(find.text('Create Quote'), findsOneWidget);
+    expect(find.text('Quote Number'), findsNothing);
+    expect(find.byType(CreateQuoteScreen), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

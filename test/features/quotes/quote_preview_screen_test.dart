@@ -108,7 +108,7 @@ void main() {
     expect(find.text('Customer signature pending'),findsOneWidget);
     expect(find.text('Customer Signature'),findsOneWidget);
     expect(find.byKey(const Key('quote-preview-items-table')),findsOneWidget);
-    expect(find.text('Payment Details'),findsOneWidget);
+    expect(find.text('Payment Details'),findsNothing);
     expect(find.text('Approved terms'),findsOneWidget);
     expect(find.byKey(const Key('quote-preview-verified-signed-pdf')),
       findsNothing);
@@ -138,7 +138,7 @@ void main() {
     expect(find.byKey(const Key('quote-preview-items-table')),findsOneWidget);
     expect(find.textContaining('Kitchen Repairs'),findsWidgets);
     expect(find.text('Customer Signature'),findsOneWidget);
-    expect(find.text('Payment Details'),findsOneWidget);
+    expect(find.text('Payment Details'),findsNothing);
     expect(find.text('General Terms & Conditions'),findsOneWidget);
     expect(find.text('Saved approved terms stay visible'),findsOneWidget);
     expect(find.byKey(const Key('quote-preview-signed-evidence')),findsOneWidget);
@@ -193,6 +193,7 @@ void main() {
       currency: 'CHF', vatBasisPoints: 2000,
       depositBasisPoints: 3000,
       terms: 'Verified terms',
+      payment: QuotePaymentDetails(iban: 'CH9300762011623852957', accountHolder: 'Sample Company'),
       items: [
         QuoteReviewWorkItem(id: 'bricks', title: 'Bricks',
           description: 'Exterior repair',
@@ -207,6 +208,7 @@ void main() {
     expect(find.text('CHF 504.00'), findsOneWidget);
     expect(find.textContaining('Exterior repair'), findsOneWidget);
     expect(find.textContaining('Dimensions: 3 m x 4 m'), findsOneWidget);
+    expect(find.text('Payment Details'), findsOneWidget);
     expect(find.text('Payable amount'), findsOneWidget);
     expect(find.text('Currency'), findsOneWidget);
     // Unlike the previous fixed 76px labels, both dates start just after
