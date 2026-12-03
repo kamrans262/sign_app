@@ -28,13 +28,16 @@ import '../widgets/sign2digital_quote_shadow_panel.dart';
 import '../widgets/sign2digital_quote_work_item_card.dart';
 import 'quote_preview_screen.dart';
 import 'send_quote_screen.dart';
+import 'create_quote_screen.dart';
+import '../../../clients/presentation/screens/add_client_screen.dart';
+import '../../../clients/domain/client_draft.dart';
 
 /// UI-only quote review and pricing. No invented AI values or server approval.
 class ReviewQuoteScreen extends StatefulWidget {
   const ReviewQuoteScreen({
     super.key, required this.initialDraft,
     this.onSaved, this.onApproved, this.preferInitialDraft = false,
-    this.clientRepository,
+    this.clientRepository, this.simplifiedCreation = false,
   });
   final QuoteReviewDraft initialDraft;
   final ValueChanged<QuoteReviewDraft>? onSaved;
@@ -43,6 +46,7 @@ class ReviewQuoteScreen extends StatefulWidget {
   /// in-memory editing snapshot from another visit.
   final bool preferInitialDraft;
   final ClientRepository? clientRepository;
+  final bool simplifiedCreation;
 
   @override
   State<ReviewQuoteScreen> createState() => _ReviewQuoteScreenState();
@@ -54,6 +58,8 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   int _nextItemNumber = 0;
   bool _savingToServer = false;
   bool _editingDetails = false;
+  bool _pickingDirectClient = false;
+  bool _generatingAi = false;
   Future<List<ClientProfile>?>? _clientsFuture;
   int? _clientCompany;
   ClientRepository? get _clientRepository => widget.clientRepository ??
@@ -110,6 +116,142 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     }
   }
 
+  Future<void> _selectClientDirectly() async {
+    if (_pickingDirectClient || _savingToServer || _generatingAi) return;
+    final repository = _clientRepository;
+    final company = ActiveCompanySession.companyId;
+    if (repository == null || company != _clientCompany) return;
+    _pickingDirectClient = true;
+    try {
+      final clients = await _loadClients(repository);
+      if (!mounted || ActiveCompanySession.companyId != company) return;
+      if (clients == null) {
+        _notice('Unable to load clients. Please try again.');
+        return;
+      }
+      final selected = await Sign2DigitalSelectionSheet.showCustom<Object>(
+        context: context, title: 'Select Client',
+        icon: Icons.person_outline_rounded,
+        subtitle: 'Choose the client for this quote',
+        builder: (sheet) => ListView(
+          shrinkWrap: true,
+          children: [
+            if (ActiveCompanySession.canWrite('clients'))
+              ListTile(
+                key: const Key('quote-create-client'),
+                leading: const Icon(Icons.person_add_alt_1_outlined, color: AppColors.primary),
+                title: const LocalizedUiText('Create Client'),
+                onTap: () => Navigator.of(sheet).pop('create'),
+              ),
+            for (final profile in clients)
+              ListTile(
+                key: ValueKey('quote-client-${profile.id}'),
+                title: Text(profile.companyName),
+                subtitle: Text(profile.email.isEmpty ? profile.phone : profile.email),
+                selected: profile.id == _draft.clientId,
+                trailing: profile.id == _draft.clientId
+                    ? const Icon(Icons.check_circle_rounded, color: AppColors.primary) : null,
+                onTap: () => Navigator.of(sheet).pop(profile),
+              ),
+            if (clients.isEmpty && !ActiveCompanySession.canWrite('clients'))
+              const Padding(padding: EdgeInsets.all(20),
+                child: LocalizedUiText('No clients available')),
+          ],
+        ),
+      );
+      if (!mounted || ActiveCompanySession.companyId != company) return;
+      ClientProfile? profile;
+      if (selected is ClientProfile) {
+        profile = selected;
+      } else if (selected == 'create' && ActiveCompanySession.canWrite('clients')) {
+        final input = await Sign2DigitalNavigation.open<ClientDraft>(
+          context, const AddClientScreen());
+        if (input == null || !mounted || ActiveCompanySession.companyId != company) return;
+        profile = await repository.createClient(input);
+        if (!mounted || ActiveCompanySession.companyId != company) return;
+        _clientsFuture = _loadClients(repository);
+      }
+      if (profile == null) return;
+      if (_draft.clientId != profile.id) _draft.jobId = null;
+      _draft.clientId = profile.id;
+      _draft.clientName = profile.companyName;
+      _draft.billingAddress = profile.address;
+      _draft.clientEmail = profile.email;
+      _draft.clientPhone = profile.phone;
+      _updated();
+    } catch (_) {
+      if (mounted) _notice('Unable to save the client.');
+    } finally {
+      _pickingDirectClient = false;
+    }
+  }
+
+  Future<void> _selectCurrencyDirectly() async {
+    final selected = await Sign2DigitalSelectionSheet.show(context,
+      title: 'Currency', options: const ['CHF', 'GBP', 'EUR', 'USD'],
+      selected: _draft.currency, icon: Icons.currency_exchange_outlined);
+    if (selected != null && mounted) {
+      _draft.currency = selected;
+      _updated();
+    }
+  }
+
+  Future<void> _selectDateDirectly() async {
+    final selected = await showDatePicker(context: context,
+      initialDate: _draft.date, firstDate: DateTime(2000), lastDate: DateTime(2100));
+    if (selected != null && mounted) {
+      _draft.date = selected;
+      _updated();
+    }
+  }
+
+  Future<void> _openAiCreation() async {
+    if (_generatingAi || _savingToServer) return;
+    _generatingAi = true;
+    final company = ActiveCompanySession.companyId;
+    try {
+      final generated = await Sign2DigitalNavigation.open<QuoteReviewDraft>(context,
+        CreateQuoteScreen(
+          clientId: _draft.clientId, jobId: _draft.jobId, companyId: _draft.companyId,
+          clientName: _draft.clientName, clientEmail: _draft.clientEmail,
+          clientPhone: _draft.clientPhone, clientAddress: _draft.billingAddress,
+          aiOnly: true, fallbackCurrency: _draft.currency,
+        ));
+      if (generated == null || !mounted || ActiveCompanySession.companyId != company) return;
+      // Preserve real manual work and photographs. Only discard an empty starter row.
+      _draft.items.removeWhere((item) =>
+        item.title.trim().isEmpty && item.description.trim().isEmpty &&
+        item.unitPrice.trim().isEmpty && item.photos.isEmpty &&
+        (item.quantity.isEmpty || item.quantity == '1') &&
+        (item.dimensions?.trim().isEmpty ?? true) && item.otherFields.isEmpty);
+      for (final item in generated.items) {
+        _nextItemNumber++;
+        _draft.items.add(QuoteReviewWorkItem(
+          id: 'ai-${DateTime.now().microsecondsSinceEpoch}-$_nextItemNumber',
+          title: item.title, description: item.description,
+          quantity: item.quantity, dimensions: item.dimensions,
+          unitPrice: item.unitPrice, photos: item.photos,
+          otherFields: item.otherFields, unresolvedOtherFields: item.unresolvedOtherFields,
+        ));
+      }
+      _draft.currency = generated.currency;
+      if (generated.vatConfirmed) {
+        _draft.vatBasisPoints = generated.vatBasisPoints;
+        _draft.vatConfirmed = true;
+      }
+      if (generated.depositFixedMinor != null || generated.depositBasisPoints != 0) {
+        _draft.depositFixedMinor = generated.depositFixedMinor;
+        _draft.depositBasisPoints = generated.depositBasisPoints;
+      }
+      if (generated.validUntil != null) _draft.validUntil = generated.validUntil;
+      if (generated.terms.trim().isNotEmpty) _draft.terms = generated.terms;
+      _draft.sourceMethod = generated.sourceMethod;
+      _updated();
+    } finally {
+      _generatingAi = false;
+    }
+  }
+
   Future<void> _editDetailsDialog() async {
     final repository = _clientRepository;
     final company = ActiveCompanySession.companyId;
@@ -157,10 +299,11 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, updateDialog) => Sign2DigitalFormDialog(
-          title: const LocalizedUiText('Edit Quote Details'),
+          title: LocalizedUiText(widget.simplifiedCreation ? 'More Info' : 'Edit Quote Details'),
           content: SingleChildScrollView(child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (!widget.simplifiedCreation) ...[
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: repository == null
@@ -234,6 +377,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                         },
                       ),
               ),
+              ],
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Sign2DigitalInputField(
@@ -265,6 +409,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                   initialValue: phone, onChanged: (value) => phone = value,
                 ),
               ),
+              if (!widget.simplifiedCreation) ...[
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: ['CHF', 'GBP', 'EUR', 'USD'].contains(chosenCurrency)
@@ -280,6 +425,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                   }
                 },
               ),
+              ],
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Sign2DigitalInputField(
@@ -388,7 +534,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                   initialValue: country, onChanged: (value) => country = value,
                 ),
               ),
-              TextButton.icon(
+              if (!widget.simplifiedCreation) TextButton.icon(
                 key: const Key('quote-edit-date'),
                 onPressed: () async {
                   final result = await showDatePicker(
@@ -632,7 +778,8 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     action,
   ]);
 
-  Widget _detailRow(String label, String value, {bool divider = true}) => Column(children: [
+  Widget _detailRow(String label, String value, {bool divider = true, VoidCallback? onTap}) => Column(children: [
+    InkWell(onTap: onTap, child:
     Padding(padding: const EdgeInsets.symmetric(vertical: 15), child: Row(children: [
       Expanded(flex: 4, child: LocalizedUiText(label, style: const TextStyle(fontFamily: 'Inter',
           fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.placeholder))),
@@ -641,7 +788,8 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
           softWrap: true, style: TextStyle(fontFamily: 'Inter', fontSize: 14,
           fontWeight: FontWeight.w500,
           color: value.isEmpty ? const Color(0xFFE6A23C) : AppColors.dark))),
-    ])),
+      if (onTap != null) const Icon(Icons.keyboard_arrow_down, color: AppColors.placeholder),
+    ]))),
     if (divider) const Divider(height: 1, thickness: 1, color: AppColors.lightBorder),
   ]);
 
@@ -676,13 +824,19 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
             padding: const EdgeInsets.all(20),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _panelHeader('Quote Details', _outlineAction(
-                key: const Key('quote-edit-details'), label: 'Edit',
+                key: const Key('quote-edit-details'), label: widget.simplifiedCreation ? 'More Info' : 'Edit',
                 onTap: _editDetails)),
               const SizedBox(height: 15),
-              _detailRow('Client', _draft.clientName),
-              _detailRow('Quote Number', _draft.quoteNumber.trim().isEmpty
+              _detailRow('Client', widget.simplifiedCreation && _draft.clientName.isEmpty
+                  ? AppStrings.of(context).tr('Select client') : _draft.clientName,
+                  onTap: widget.simplifiedCreation ? _selectClientDirectly : null),
+              if (widget.simplifiedCreation)
+                _detailRow('Currency', _draft.currency, onTap: _selectCurrencyDirectly)
+              else
+                _detailRow('Quote Number', _draft.quoteNumber.trim().isEmpty
                   ? 'Assigned automatically on save' : _draft.quoteNumber),
-              _detailRow('Date', _dateText(_draft.date), divider: false),
+              _detailRow('Date', _dateText(_draft.date), divider: false,
+                  onTap: widget.simplifiedCreation ? _selectDateDirectly : null),
             ]),
           ),
           const SizedBox(height: 20),
@@ -819,7 +973,14 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppColors.white,
     body: SafeArea(child: Column(children: [
-      Sign2DigitalHeader(translateTitle: true, title: 'Review Quote',
+      Sign2DigitalHeader(translateTitle: true,
+        title: widget.simplifiedCreation ? 'Create Quote' : 'Review Quote',
+        trailing: widget.simplifiedCreation ? IconButton(
+          key: const Key('quote-create-ai'),
+          tooltip: AppStrings.of(context).tr('Generate Draft'),
+          icon: const Icon(Icons.auto_awesome, color: AppColors.primary),
+          onPressed: _openAiCreation,
+        ) : null,
         onBack: () => Navigator.of(context).maybePop()),
       Expanded(child: SingleChildScrollView(
         key: const Key('review-quote-scroll'),

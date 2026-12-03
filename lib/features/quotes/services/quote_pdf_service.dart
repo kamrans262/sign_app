@@ -209,6 +209,7 @@ class Sign2DigitalQuotePdfBuilder {
             ],
           ),
         ])),
+        if (quote.payment?.iban.trim().isNotEmpty == true) ...[
         pw.SizedBox(height: 20),
         pw.Container(
           padding: const pw.EdgeInsets.all(15),
@@ -274,6 +275,7 @@ class Sign2DigitalQuotePdfBuilder {
               ),
             ]),
         ),
+        ],
         pw.SizedBox(height: 20),
         pw.Text(tr('General Terms & Conditions'), style: style(15, bold: true)),
         pw.SizedBox(height: 12),

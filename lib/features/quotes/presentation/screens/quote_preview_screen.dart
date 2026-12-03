@@ -458,8 +458,10 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
                   style: _text(12, color: const Color(0xFFE6A23C)))),
               if (widget.customerView) _customerHeading(),
               _quoteDocument(),
-              const SizedBox(height: 20),
-              _paymentDetails(),
+              if (widget.quote.payment?.iban.trim().isNotEmpty == true) ...[
+                const SizedBox(height: 20),
+                _paymentDetails(),
+              ],
               const SizedBox(height: 20),
               _terms(),
               const SizedBox(height: 60),

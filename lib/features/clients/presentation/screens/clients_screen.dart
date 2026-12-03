@@ -15,6 +15,8 @@ import '../../../home/presentation/screens/home_dashboard_screen.dart';
 import '../../../documents/domain/document_record.dart';
 import '../../../documents/presentation/screens/generate_ai_document_screen.dart';
 import '../../../quotes/presentation/screens/create_quote_screen.dart';
+import '../../../quotes/presentation/screens/review_quote_screen.dart';
+import '../../../quotes/domain/quote_review_models.dart';
 import '../../../invoices/presentation/screens/invoices_screen.dart';
 import '../../../invoices/domain/invoice_record.dart';
 import '../../../expenses/presentation/screens/expenses_screen.dart';
@@ -510,6 +512,21 @@ class _ClientsScreenState extends State<ClientsScreen> with WidgetsBindingObserv
     if (mounted) setState(() => _homeRevision++);
   }
 
+  Future<void> _openSimplifiedQuote() async {
+    final now = DateTime.now();
+    final draft = QuoteReviewDraft(
+      id: 'quote-${now.microsecondsSinceEpoch}', date: now,
+      companyId: _selectedCompanyId, currency: 'CHF', vatConfirmed: false,
+      validUntil: now.add(const Duration(days: 30)),
+      terms: AppStrings.of(context).tr('This quotation is valid until the stated date. Work begins upon acceptance and receipt of the agreed deposit, where applicable. Additional work requires customer approval and may incur extra charges. Estimated schedules may change due to unforeseen circumstances or material availability. Payment follows the agreed terms. Applicable taxes are shown in the quotation.'),
+      items: [QuoteReviewWorkItem(id: 'manual-${now.microsecondsSinceEpoch}',
+        title: '', description: '', quantity: '1')],
+    );
+    await _openHomeRoute(ReviewQuoteScreen(initialDraft: draft,
+      simplifiedCreation: true, clientRepository: _repository));
+    if (mounted) setState(() { _clientsRevision++; _documentsRevision++; });
+  }
+
   Future<void> _openSelectedQuoteTracking() async {
     final quote = QuoteTrackingHomeSession.currentQuote;
     if (quote == null) return;
@@ -528,7 +545,7 @@ class _ClientsScreenState extends State<ClientsScreen> with WidgetsBindingObserv
     final required = switch (action) {
       HomeAction.jobs || HomeAction.newJob => 'jobs',
       HomeAction.addClient => 'clients',
-      HomeAction.quotes || HomeAction.createQuote ||
+      HomeAction.quotes || HomeAction.createQuote || HomeAction.createQuote2 ||
       HomeAction.signatureTracking => 'quotes',
       HomeAction.documents || HomeAction.createDocument => 'documents',
       HomeAction.invoices => 'invoices',
@@ -537,7 +554,7 @@ class _ClientsScreenState extends State<ClientsScreen> with WidgetsBindingObserv
       HomeAction.reminders => null,
     };
     if (required != null && !ActiveCompanySession.can(
-      required, const <HomeAction>{HomeAction.createQuote, HomeAction.newJob,
+      required, const <HomeAction>{HomeAction.createQuote, HomeAction.createQuote2, HomeAction.newJob,
       HomeAction.addClient, HomeAction.createDocument, HomeAction.addExpense,
       HomeAction.addTime}.contains(action) ? 'write' : 'read')) return;
     switch (action) {
@@ -567,6 +584,8 @@ class _ClientsScreenState extends State<ClientsScreen> with WidgetsBindingObserv
         ));
       case HomeAction.createQuote:
         _openHomeRoute(CreateQuoteScreen(companyId: _selectedCompanyId));
+      case HomeAction.createQuote2:
+        _openSimplifiedQuote();
       case HomeAction.newJob:
         _createJobFromHome();
       case HomeAction.addClient:

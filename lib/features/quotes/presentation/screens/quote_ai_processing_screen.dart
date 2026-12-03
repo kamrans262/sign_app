@@ -29,7 +29,7 @@ class QuoteAiProcessingScreen extends StatefulWidget {
     this.onReview,
     this.onStageChanged,
     this.onReviewStarted,
-    this.onQuoteApproved,
+    this.onQuoteApproved, this.returnDraft = false, this.fallbackCurrency,
   });
 
   /// The real source gathered on Create Quote.
@@ -45,6 +45,8 @@ class QuoteAiProcessingScreen extends StatefulWidget {
   final ValueChanged<QuotePreparationStage>? onStageChanged;
   final VoidCallback? onReviewStarted;
   final ValueChanged<QuoteReviewDraft>? onQuoteApproved;
+  final bool returnDraft;
+  final String? fallbackCurrency;
 
   @override
   State<QuoteAiProcessingScreen> createState() => _QuoteAiProcessingScreenState();
@@ -107,6 +109,11 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
           }
           setState(() => _snapshot = snapshot);
           widget.onStageChanged?.call(snapshot.stage);
+          if (widget.returnDraft && snapshot.stage == QuotePreparationStage.completed && snapshot.items.isNotEmpty) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && generation == _generation && ModalRoute.of(context)?.isCurrent == true) _openReview();
+            });
+          }
         },
         onError: (Object error, StackTrace trace) {
           if (!mounted || generation != _generation) {
@@ -218,9 +225,14 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
     // A selected default applies only to new quotes, unless the source
     // explicitly specified its currency. Do not convert existing amounts.
     if (!_showingDemo && _snapshot.currency == null) {
-      _reviewDraft!.currency = AppSettingsSession.current.value.currencyCode;
+      _reviewDraft!.currency = widget.fallbackCurrency ?? AppSettingsSession.current.value.currencyCode;
     }
     if (!mounted) {
+      return;
+    }
+    if (widget.returnDraft && !_showingDemo) {
+      if (_snapshot.validityDays == null) _reviewDraft!.validUntil = null;
+      Navigator.of(context).pop(_reviewDraft!);
       return;
     }
     if (!_showingDemo && _reviewDraft!.serverId == null && _reviewDraft!.terms.trim().isEmpty) {
