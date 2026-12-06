@@ -44,7 +44,7 @@ class CreateQuoteScreen extends StatefulWidget {
     this.voiceRecorderFactory,
     this.pickImage,
     this.onInputPrepared,
-    this.quotePreparationService, this.aiOnly = false, this.fallbackCurrency,
+    this.quotePreparationService,
   });
 
   final String? clientId;
@@ -58,8 +58,6 @@ class CreateQuoteScreen extends StatefulWidget {
   final Future<XFile?> Function(ImageSource source)? pickImage;
   final ValueChanged<QuoteDraftInput>? onInputPrepared;
   final QuotePreparationService? quotePreparationService;
-  final bool aiOnly;
-  final String? fallbackCurrency;
 
   @override
   State<CreateQuoteScreen> createState() => _CreateQuoteScreenState();
@@ -280,16 +278,14 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
     if (!mounted) {
       return;
     }
-    final result = await Sign2DigitalNavigation.push<QuoteReviewDraft>(context,
-      MaterialPageRoute<QuoteReviewDraft>(
+    await Sign2DigitalNavigation.push<void>(context,
+      MaterialPageRoute<void>(
         builder: (_) => QuoteAiProcessingScreen(
           input: prepared,
-          service: service, returnDraft: widget.aiOnly,
-          fallbackCurrency: widget.fallbackCurrency,
+          service: service,
         ),
       ),
     );
-    if (widget.aiOnly && result != null && mounted) Navigator.of(context).pop(result);
   }
 
   @override
@@ -504,7 +500,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                           ),
                         ],
                         if (_method == QuoteInputMethod.handwrittenPhoto) const SizedBox(height: 20),
-                        if (!widget.aiOnly) Sign2DigitalQuoteInputMethodCard(
+                        Sign2DigitalQuoteInputMethodCard(
                           key: const Key('quote-method-manual'),
                           label: 'Create Quote Manually',
                           description: 'Enter work items and pricing without AI',
