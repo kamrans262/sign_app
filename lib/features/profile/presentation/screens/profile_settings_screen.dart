@@ -268,7 +268,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                   if (MobileAuthRepository.shared.isSignedIn) ...[
                     const SizedBox(height: 20),
                     ProfileSettingsActionCard(key: const Key('profile-action-my-signature'),
-                      icon: Icons.draw_outlined, title: tr('My Signature'),
+                      icon: Icons.draw_outlined, title: tr('Signatures'),
                       subtitle: tr('View and manage your saved signature'),
                       onTap: () => _open(const MySignatureScreen())),
                     if (ActiveCompanySession.companyId != null) ...[

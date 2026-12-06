@@ -1,4 +1,5 @@
 import '../../../profile/data/document_preferences_repository.dart';
+import '../../../../core/widgets/sign2digital_selection_sheet.dart';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -318,10 +319,23 @@ class _AddSignatureScreenState extends State<AddSignatureScreen> {
     if (_loadingSaved || _submitting || !widget.allowSavedSignature) return;
     setState(() => _loadingSaved = true);
     try {
-      final bytes = await DocumentPreferencesRepository.shared.signature();
+      final rows = await DocumentPreferencesRepository.shared.signatures();
       if (!mounted) return;
-      if (bytes == null) { _message('No saved signature.'); return; }
-      setState(() => _savedChoice = bytes);
+      if (rows.isEmpty) { _message('No saved signature.'); return; }
+      final selected = rows.length == 1 ? rows.first :
+        await Sign2DigitalSelectionSheet.showCustom<SavedSignature>(
+          context: context, title: 'Select Signature', icon: Icons.draw_outlined,
+          builder: (sheet) => ListView(shrinkWrap: true, children: [
+            for (final row in rows)
+              ListTile(
+                leading: SizedBox(width: 76, height: 48, child: Image.memory(row.png, fit: BoxFit.contain)),
+                title: const LocalizedUiText('Signature'),
+                subtitle: row.isDefault ? const LocalizedUiText('Default') : null,
+                onTap: () => Navigator.of(sheet).pop(row),
+              ),
+          ]));
+      if (!mounted || selected == null) return;
+      setState(() => _savedChoice = selected.png);
     } catch (_) {
       _message('Unable to load saved signature.');
     } finally {

@@ -32,6 +32,23 @@ class DocumentPreferences {
   static const quoteShort = 'Hi {client},\n\nPlease find your quote {number} attached.\n\nBest regards,\nSign2Digital';
 }
 
+class SavedSignature {
+  const SavedSignature({required this.id, required this.png, required this.isDefault});
+  final int id;
+  final Uint8List png;
+  final bool isDefault;
+
+  factory SavedSignature.fromJson(Map<String, dynamic> data) {
+    final id = data['id'];
+    if (id is! int || id <= 0 || data['is_default'] is! bool || data['png'] is! String) {
+      throw const FormatException('Invalid saved signature');
+    }
+    final bytes = base64Decode(data['png'] as String);
+    if (bytes.isEmpty || bytes.length > 1048576) throw const FormatException('Invalid saved signature');
+    return SavedSignature(id: id, png: bytes, isDefault: data['is_default'] as bool);
+  }
+}
+
 class DocumentPreferencesRepository {
   const DocumentPreferencesRepository();
   static const shared = DocumentPreferencesRepository();
@@ -66,6 +83,30 @@ class DocumentPreferencesRepository {
     }
     return DocumentPreferences.fromJson(result);
   }
+
+  List<SavedSignature> _library(Map<String, dynamic> response) {
+    final rows = _data(response)['signatures'];
+    if (rows is! List) throw const FormatException('Invalid signature list');
+    final result = rows.map((row) => SavedSignature.fromJson(
+      Map<String, dynamic>.from(row as Map))).toList(growable: false);
+    if (result.map((item) => item.id).toSet().length != result.length ||
+        (result.isNotEmpty && result.where((item) => item.isDefault).length != 1)) {
+      throw const FormatException('Invalid signature list');
+    }
+    return result;
+  }
+
+  Future<List<SavedSignature>> signatures() async =>
+    _library(await _api.get('/api/v1/me/signatures'));
+
+  Future<List<SavedSignature>> addSignature(Uint8List png) async =>
+    _library(await _api.post('/api/v1/me/signatures', data: {'png': base64Encode(png)}));
+
+  Future<List<SavedSignature>> makeDefault(int id) async =>
+    _library(await _api.request('PATCH', '/api/v1/me/signatures/$id/default'));
+
+  Future<List<SavedSignature>> removeSignature(int id) async =>
+    _library(await _api.delete('/api/v1/me/signatures/$id'));
 
   Uint8List? _signature(Map<String, dynamic> response) {
     final png = _data(response)['png'];
