@@ -1,3 +1,4 @@
+import '../../../profile/data/document_preferences_repository.dart';
 import '../../../support/presentation/widgets/support_ai_prompt_hint.dart';
 import '../../../../core/widgets/sign2digital_selection_sheet.dart';
 import 'package:flutter/material.dart';
@@ -90,11 +91,15 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   int? _sourceQuoteId;
   List<int> _sourceAddendaIds=[];
   int? _sourceVatBasisPoints;
+  int? _defaultVatBasisPoints;
+  String _invoiceTerms = '';
+  bool _loadingDefaults = false;
+  bool _defaultsFailed = false;
   String? _error, _voiceJobHint;
 
   List<JobModel> get _jobs => widget.jobs ?? LabourDemoJobs.all;
   int get _vatBasisPoints => _sourceVatBasisPoints ??
-      widget.initialInvoice?.vatBasisPoints ?? widget.vatBasisPoints;
+      widget.initialInvoice?.vatBasisPoints ?? _defaultVatBasisPoints ?? widget.vatBasisPoints;
   int? get _subtotalMinor => _items.isEmpty ||
       _items.any((item) => !item.valid || item.totalMinor == null)
       ? null : _items.fold<int>(0, (sum, item) => sum + item.totalMinor!);
@@ -138,6 +143,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         (_repository is RemoteInvoiceRepository
             ? RemoteDepositRepository.shared:const DemoDepositRepository());
     final initial = widget.initialInvoice;
+    _invoiceTerms = initial?.terms ?? '';
+    if (initial == null && DocumentPreferencesRepository.shared.available) _loadDefaults();
     _draftId=initial?.id ??
         'local-invoice-${DateTime.now().microsecondsSinceEpoch}';
     _invoiceType=initial?.invoiceType??'final';
@@ -169,6 +176,23 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         }
       }
       if (_job == null) { _voiceJobHint = initial.project; }
+    }
+  }
+
+  Future<void> _loadDefaults() async {
+    if (_loadingDefaults) return;
+    setState(() { _loadingDefaults = true; _defaultsFailed = false; });
+    try {
+      final prefs = await DocumentPreferencesRepository.shared.load();
+      if (!mounted) return;
+      setState(() {
+        _defaultVatBasisPoints = prefs.vatBasisPoints;
+        _invoiceTerms = prefs.texts['invoice_terms'] ?? '';
+      });
+    } catch (_) {
+      if (mounted) setState(() => _defaultsFailed = true);
+    } finally {
+      if (mounted) setState(() => _loadingDefaults = false);
     }
   }
 
@@ -732,7 +756,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   }
 
   Future<void> _save() async {
-    if (_saving) { return; }
+    if (_saving || _loadingDefaults) { return; }
+    if (_defaultsFailed) { await _loadDefaults(); if (!mounted || _defaultsFailed) return; }
     FocusManager.instance.primaryFocus?.unfocus();
     final job = _job, issued = _issueDate, due = _dueDate;
     final subtotal = _subtotalMinor;
@@ -767,6 +792,10 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
             (_repository is! RemoteInvoiceRepository),
         iban: _iban.text.trim(),
         notes: _notes.text.trim(),
+         terms: DocumentPreferences.render(_invoiceTerms, {
+           'client': _client.text.trim(), 'date': DocumentPreferences.date(due),
+           'amount': quoteMoney(total, widget.currency),
+         }),
         currency: widget.currency,
         vatBasisPoints: _vatBasisPoints,
         depositPaidMinor: _appliedDepositMinor,
@@ -878,7 +907,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
             label: 'Subtotal', value: _money(_subtotalMinor)),
           const SizedBox(height: 15),
           Sign2DigitalDocumentAmountRow(
-            label: 'VAT (${(_vatBasisPoints / 100).toStringAsFixed(0)}%)',
+            label: 'VAT (${quotePercentText(_vatBasisPoints)}%)',
             value: _money(_vatMinor)),
           const SizedBox(height: 15),
           Sign2DigitalDocumentAmountRow(
@@ -969,6 +998,13 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
               controller: _notes,
               minLines: 2, maxLines: null,
               textCapitalization: TextCapitalization.sentences),
+             const SizedBox(height: 20),
+             if (_loadingDefaults) const Center(child: CircularProgressIndicator())
+             else if (_defaultsFailed) TextButton(onPressed: _loadDefaults, child: const LocalizedUiText('Tap to retry.'))
+             else Sign2DigitalInputField(key: const Key('invoice-terms'), label: 'Terms & Conditions',
+               hintText: 'Terms & Conditions', iconAsset: '', leadingIcon: Icons.description_outlined,
+               initialValue: _invoiceTerms, onChanged: (value) => _invoiceTerms = value,
+               minLines: 2, maxLines: null),
             if (_error != null) ...[
               const SizedBox(height: 10),
               Text(_error!, key: const Key('invoice-create-error'),

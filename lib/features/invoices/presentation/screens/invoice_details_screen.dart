@@ -1,3 +1,5 @@
+import '../../../profile/data/document_preferences_repository.dart';
+import '../../../../core/widgets/sign2digital_input_field.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
 import '../../../../core/services/active_company_session.dart';
 import '../../../../core/widgets/sign2digital_subscription_gate.dart';
@@ -362,15 +364,27 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
   bool get _isDraft => _record.lifecycleStatus == 'draft' &&
       (!_record.demoOnly || _record.status == InvoiceStatus.draft);
 
+  String? _deliveryMessage;
+
   Future<bool> _confirmLiveSend() async {
+    _deliveryMessage = null;
     if (_record.clientEmail.trim().isEmpty) {
       _notice('Add a customer email address before sending the invoice.');
       return false;
     }
+    final company = ActiveCompanySession.companyId;
+    final preferences = await DocumentPreferencesRepository.shared.load();
+    if (!mounted || company != ActiveCompanySession.companyId) return false;
+    final template = preferences.texts['invoice_email_message'];
+    _deliveryMessage = template == null ? null : DocumentPreferences.render(template, {
+      'client': _record.clientName, 'number': _record.number,
+      'date': DocumentPreferences.date(_record.dueDate),
+      'amount': quoteMoney(_record.totalMinor, _record.currency),
+    });
     return await showSign2DigitalBottomSheet<bool>(
-      context:context,showDragHandle:true,
-      builder:(sheetContext)=>SafeArea(child:Padding(
-        padding:const EdgeInsets.all(20),
+      context:context,showDragHandle:true,isScrollControlled:true,
+      builder:(sheetContext)=>SafeArea(child:SingleChildScrollView(child:Padding(
+        padding:EdgeInsets.fromLTRB(20,20,20,20 + MediaQuery.viewInsetsOf(sheetContext).bottom),
         child:Column(mainAxisSize:MainAxisSize.min,
           crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           const LocalizedUiText('Send Invoice',style:TextStyle(
@@ -381,11 +395,15 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
             style:const TextStyle(fontFamily:'Inter',fontSize:14,
               color:AppColors.dark)),
           const SizedBox(height:20),
+          Sign2DigitalInputField(label: 'Message', hintText: 'Message', iconAsset: '',
+            leadingIcon: Icons.email_outlined, initialValue: _deliveryMessage ?? '',
+            minLines: 2, maxLines: 4, maxLength: 2000, onChanged: (v) => _deliveryMessage = v),
+          const SizedBox(height:20),
           Sign2DigitalPrimaryButton(label:'Confirm Send',
-            onPressed:()=>Navigator.of(sheetContext).pop(true)),
+            onPressed:()=>Navigator.of(sheetContext).pop(company == ActiveCompanySession.companyId)),
           const SizedBox(height:8),
         ]),
-      )),
+      ))),
     )??false;
   }
 
@@ -395,7 +413,10 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       _notice('Approve the invoice before sending or downloading its PDF.');
       return;
     }
-    if (!_record.demoOnly && share && !await _confirmLiveSend())return;
+    if (!_record.demoOnly && share) {
+      try { if (!await _confirmLiveSend() || !mounted) return; }
+      catch (_) { _notice('Unable to load default texts.'); return; }
+    }
     setState(() => _busy = true);
     try {
       final invoice = _record;
@@ -406,7 +427,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
         final remote=widget.repository as RemoteInvoiceRepository;
         if(share){
           await remote.sendIssuedInvoice(invoice.id,
-            recipientEmail:invoice.clientEmail,mode:'pdf');
+            recipientEmail:invoice.clientEmail,mode:'pdf',message:_deliveryMessage);
           final updated=await remote.invoiceDetail(invoice.id);
           if(mounted)setState(()=>_record=updated);
           _notice('Invoice email delivery confirmed.');

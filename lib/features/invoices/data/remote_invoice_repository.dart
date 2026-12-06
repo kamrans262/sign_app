@@ -159,7 +159,7 @@ class RemoteInvoiceRepository extends InvoiceRepository {
   }
 
   Future<void> sendIssuedInvoice(String identifier,{
-    required String recipientEmail,String mode='pdf',
+    required String recipientEmail,String mode='pdf', String? message,
   }) async {
     final company=_company(),id=_id(identifier);
     final email=recipientEmail.trim();
@@ -172,6 +172,7 @@ class RemoteInvoiceRepository extends InvoiceRepository {
     final data=_data(await _api.post('/api/v1/invoices/$id/send',
       companyScoped:true,data:{
         'recipient_email':email,'mode':mode,'request_key':key,
+        if (message != null) 'message':message,
       }));
     _check(company);
     if(data['delivered']!=true ||
