@@ -566,7 +566,9 @@ class _ClientsScreenState extends State<ClientsScreen> with WidgetsBindingObserv
           onNotificationTap: _openNotifications,
         ));
       case HomeAction.createQuote:
-        _openHomeRoute(CreateQuoteScreen(companyId: _selectedCompanyId));
+        CreateQuoteScreen.openReview(context, companyId: _selectedCompanyId, repository: _repository).then((_) {
+          if (mounted) setState(() { _homeRevision++; _clientsRevision++; _documentsRevision++; });
+        });
       case HomeAction.newJob:
         _createJobFromHome();
       case HomeAction.addClient:

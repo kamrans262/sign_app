@@ -30,6 +30,7 @@ class QuoteAiProcessingScreen extends StatefulWidget {
     this.onStageChanged,
     this.onReviewStarted,
     this.onQuoteApproved,
+    this.returnDraft = false,
   });
 
   /// The real source gathered on Create Quote.
@@ -45,6 +46,7 @@ class QuoteAiProcessingScreen extends StatefulWidget {
   final ValueChanged<QuotePreparationStage>? onStageChanged;
   final VoidCallback? onReviewStarted;
   final ValueChanged<QuoteReviewDraft>? onQuoteApproved;
+  final bool returnDraft;
 
   @override
   State<QuoteAiProcessingScreen> createState() => _QuoteAiProcessingScreenState();
@@ -221,6 +223,11 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
       _reviewDraft!.currency = AppSettingsSession.current.value.currencyCode;
     }
     if (!mounted) {
+      return;
+    }
+    if (widget.returnDraft && !_showingDemo) {
+      if (_snapshot.validityDays == null) _reviewDraft!.validUntil = null;
+      Navigator.of(context).pop(_reviewDraft!);
       return;
     }
     if (!_showingDemo && _reviewDraft!.serverId == null && _reviewDraft!.terms.trim().isEmpty) {

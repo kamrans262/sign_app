@@ -302,8 +302,7 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
           ));
         }
       }
-      await Sign2DigitalNavigation.push<void>(context,MaterialPageRoute<void>(
-        builder: (_) => CreateQuoteScreen(
+      await CreateQuoteScreen.openReview(context,
           jobId: job.id,
           clientId: job.clientId,
           clientName: client?.id == job.clientId
@@ -312,8 +311,7 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
           clientPhone: client?.id == job.clientId ? client!.phone : null,
           clientAddress: client?.id == job.clientId ? client!.address : null,
           companyId: companyId,
-        ),
-      ));
+      );
       return;
     }
     if (section == JobSection.documents) {

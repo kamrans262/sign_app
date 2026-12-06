@@ -1,6 +1,14 @@
 import '../../../support/presentation/widgets/support_ai_prompt_hint.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
 import 'dart:typed_data';
+import '../../../../core/services/active_company_session.dart';
+import '../../../../core/widgets/sign2digital_selection_sheet.dart';
+import '../../../clients/data/client_repository.dart';
+import '../../../clients/data/remote_client_repository.dart';
+import '../../../clients/data/demo_client_repository.dart';
+import '../../../clients/domain/client_profile.dart';
+import '../../../clients/domain/client_draft.dart';
+import '../../../clients/presentation/screens/add_client_screen.dart';
 
 import 'package:flutter/material.dart';
 import 'package:sign2digital/core/localization/app_strings.dart';
@@ -45,6 +53,7 @@ class CreateQuoteScreen extends StatefulWidget {
     this.pickImage,
     this.onInputPrepared,
     this.quotePreparationService,
+    this.returnToReview = false,
   });
 
   final String? clientId;
@@ -58,6 +67,72 @@ class CreateQuoteScreen extends StatefulWidget {
   final Future<XFile?> Function(ImageSource source)? pickImage;
   final ValueChanged<QuoteDraftInput>? onInputPrepared;
   final QuotePreparationService? quotePreparationService;
+  final bool returnToReview;
+
+  /// Production entry: choose a client before editing the existing quote.
+  static Future<void> openReview(BuildContext context, {
+    String? clientId, String? jobId, String? companyId,
+    String? clientName, String? clientEmail, String? clientPhone, String? clientAddress,
+    ClientRepository? repository,
+  }) async {
+    await Sign2DigitalNavigation.runOnce<void>(context, 'create-quote-entry', () async {
+      final company = ActiveCompanySession.companyId;
+      final remote = MobileAuthRepository.shared.isSignedIn;
+      final repo = repository ?? (remote ? RemoteClientRepository.shared : DemoClientRepository());
+      bool valid() => context.mounted && ActiveCompanySession.companyId == company;
+      if (!valid() || !ActiveCompanySession.canWrite('quotes')) return;
+      try {
+        ClientProfile? selected;
+        if (clientId == null || clientId!.isEmpty) {
+          final clients = await repo.listClients();
+          if (!valid()) return;
+          final result = await Sign2DigitalSelectionSheet.showCustom<Object>(
+            context: context, title: 'Select Client', icon: Icons.person_outline,
+            subtitle: 'Choose the client for this quote',
+            builder: (sheet) => ListView(shrinkWrap: true, children: [
+              if (ActiveCompanySession.canWrite('clients'))
+                ListTile(leading: const Icon(Icons.person_add_alt_1_outlined, color: AppColors.primary),
+                  title: const LocalizedUiText('Create Client'),
+                  onTap: () => Navigator.of(sheet).pop('create')),
+              for (final client in clients)
+                ListTile(title: Text(client.companyName), subtitle: Text(client.email),
+                  onTap: () => Navigator.of(sheet).pop(client)),
+              if (clients.isEmpty && !ActiveCompanySession.canWrite('clients'))
+                const ListTile(title: LocalizedUiText('No clients available')),
+            ]),
+          );
+          if (!valid() || result == null) return;
+          if (result is ClientProfile) {
+            selected = result;
+          } else if (result == 'create' && ActiveCompanySession.canWrite('clients')) {
+            final input = await Sign2DigitalNavigation.open<ClientDraft>(context, const AddClientScreen());
+            if (!valid() || input == null) return;
+            selected = await repo.createClient(input);
+          }
+          if (!valid() || selected == null) return;
+        }
+        final now = DateTime.now();
+        final draft = QuoteReviewDraft(
+          id: 'quote-${now.microsecondsSinceEpoch}', date: now,
+          companyId: companyId ?? company?.toString(),
+          clientId: selected?.id ?? clientId, jobId: jobId,
+          clientName: selected?.companyName ?? clientName ?? '',
+          clientEmail: selected?.email ?? clientEmail ?? '',
+          clientPhone: selected?.phone ?? clientPhone ?? '',
+          billingAddress: selected?.address ?? clientAddress ?? '',
+          currency: AppSettingsSession.current.value.currencyCode,
+          vatConfirmed: false, validUntil: now.add(const Duration(days: 30)),
+          terms: AppStrings.of(context).tr('This quotation is valid until the stated date. Work begins upon acceptance and receipt of the agreed deposit, where applicable. Additional work requires customer approval and may incur extra charges. Estimated schedules may change due to unforeseen circumstances or material availability. Payment follows the agreed terms. Applicable taxes are shown in the quotation.'),
+          items: [QuoteReviewWorkItem(id: 'manual-${now.microsecondsSinceEpoch}', title: '', description: '', quantity: '1')],
+        );
+        await Sign2DigitalNavigation.open<void>(context,
+          ReviewQuoteScreen(initialDraft: draft, clientRepository: repo, allowAiCreation: true));
+      } catch (_) {
+        if (valid()) ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).tr('Unable to load clients. Please try again.'))));
+      }
+    });
+  }
 
   @override
   State<CreateQuoteScreen> createState() => _CreateQuoteScreenState();
@@ -278,14 +353,14 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
     if (!mounted) {
       return;
     }
-    await Sign2DigitalNavigation.push<void>(context,
-      MaterialPageRoute<void>(
+    final result = await Sign2DigitalNavigation.push<QuoteReviewDraft>(context,
+      MaterialPageRoute<QuoteReviewDraft>(
         builder: (_) => QuoteAiProcessingScreen(
-          input: prepared,
-          service: service,
+          input: prepared, service: service, returnDraft: widget.returnToReview,
         ),
       ),
     );
+    if (widget.returnToReview && result != null && mounted) Navigator.of(context).pop(result);
   }
 
   @override
@@ -500,7 +575,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                           ),
                         ],
                         if (_method == QuoteInputMethod.handwrittenPhoto) const SizedBox(height: 20),
-                        Sign2DigitalQuoteInputMethodCard(
+                        if (!widget.returnToReview) Sign2DigitalQuoteInputMethodCard(
                           key: const Key('quote-method-manual'),
                           label: 'Create Quote Manually',
                           description: 'Enter work items and pricing without AI',

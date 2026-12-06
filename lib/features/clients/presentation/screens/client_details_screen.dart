@@ -475,17 +475,13 @@ class _ClientDetailsScreenState extends State<ClientDetailsScreen> {
             fallbackIcon: Icons.request_quote_outlined,
             onTap: () => widget.onNewQuote != null
                 ? widget.onNewQuote!(_client)
-                : Sign2DigitalNavigation.push<void>(context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => CreateQuoteScreen(
+                : CreateQuoteScreen.openReview(context,
                         clientId: _client.id,
                         clientName: _client.companyName,
                         clientEmail: _client.email,
                         clientPhone: _client.phone,
                         clientAddress: _client.address,
                         companyId: widget.companyId,
-                      ),
-                    ),
                   ),
           ),
         ),

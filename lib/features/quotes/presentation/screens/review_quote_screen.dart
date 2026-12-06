@@ -28,6 +28,7 @@ import '../widgets/sign2digital_quote_shadow_panel.dart';
 import '../widgets/sign2digital_quote_work_item_card.dart';
 import 'quote_preview_screen.dart';
 import 'send_quote_screen.dart';
+import 'create_quote_screen.dart';
 
 /// UI-only quote review and pricing. No invented AI values or server approval.
 class ReviewQuoteScreen extends StatefulWidget {
@@ -35,6 +36,7 @@ class ReviewQuoteScreen extends StatefulWidget {
     super.key, required this.initialDraft,
     this.onSaved, this.onApproved, this.preferInitialDraft = false,
     this.clientRepository,
+    this.allowAiCreation = false,
   });
   final QuoteReviewDraft initialDraft;
   final ValueChanged<QuoteReviewDraft>? onSaved;
@@ -43,6 +45,7 @@ class ReviewQuoteScreen extends StatefulWidget {
   /// in-memory editing snapshot from another visit.
   final bool preferInitialDraft;
   final ClientRepository? clientRepository;
+  final bool allowAiCreation;
 
   @override
   State<ReviewQuoteScreen> createState() => _ReviewQuoteScreenState();
@@ -56,6 +59,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   int _nextItemNumber = 0;
   bool _savingToServer = false;
   bool _editingDetails = false;
+  bool _generatingAi = false;
   Future<List<ClientProfile>?>? _clientsFuture;
   int? _clientCompany;
   ClientRepository? get _clientRepository => widget.clientRepository ??
@@ -233,6 +237,13 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                         },
                       ),
               ),
+              if (repository != null) Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Sign2DigitalInputField(
+                  key: ValueKey('quote-client-name-$clientFieldsRevision'),
+                  label: 'Client Name', hintText: 'Enter client',
+                  iconAsset: '', leadingIcon: Icons.person_outline,
+                  initialValue: client, onChanged: (value) => client = value)),
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Sign2DigitalInputField(
@@ -431,7 +442,44 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     _updated();
   }
 
+  Future<void> _openAiCreation() async {
+    if (_generatingAi || _savingToServer) return;
+    _generatingAi = true;
+    final company = ActiveCompanySession.companyId;
+    try {
+      final generated = await Sign2DigitalNavigation.open<QuoteReviewDraft>(context,
+        CreateQuoteScreen(returnToReview: true, clientId: _draft.clientId,
+          jobId: _draft.jobId, companyId: _draft.companyId, clientName: _draft.clientName,
+          clientEmail: _draft.clientEmail, clientPhone: _draft.clientPhone,
+          clientAddress: _draft.billingAddress));
+      if (!mounted || generated == null || company != ActiveCompanySession.companyId) return;
+      _draft.items.removeWhere((item) => item.title.trim().isEmpty &&
+        item.description.trim().isEmpty && item.unitPrice.trim().isEmpty &&
+        item.photos.isEmpty && item.otherFields.isEmpty &&
+        (item.dimensions?.trim().isEmpty ?? true) &&
+        (item.quantity == '1' || item.quantity.isEmpty));
+      for (final item in generated.items) {
+        _nextItemNumber++;
+        _draft.items.add(QuoteReviewWorkItem(
+          id: 'ai-${DateTime.now().microsecondsSinceEpoch}-$_nextItemNumber',
+          title: item.title, description: item.description, quantity: item.quantity,
+          dimensions: item.dimensions, unitPrice: item.unitPrice, photos: item.photos,
+          otherFields: item.otherFields, unresolvedOtherFields: item.unresolvedOtherFields));
+      }
+      if (generated.vatConfirmed) {
+        _draft.vatBasisPoints = generated.vatBasisPoints;
+        _draft.vatConfirmed = true;
+      }
+      if (generated.validUntil != null) _draft.validUntil = generated.validUntil;
+      if (generated.terms.trim().isNotEmpty) _draft.terms = generated.terms;
+      _draft.sourceMethod = generated.sourceMethod;
+      _itemsExpanded = true;
+      _updated();
+    } finally { _generatingAi = false; }
+  }
+
   void _addItem() {
+    _itemsExpanded = true;
     _nextItemNumber++;
     _draft.items.add(QuoteReviewWorkItem(
       id: 'manual-${DateTime.now().microsecondsSinceEpoch}-$_nextItemNumber',
@@ -778,7 +826,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
           ),
         );
         final approve = Sign2DigitalPrimaryButton(
-          key: const Key('quote-approve'), label: 'Send to Customer', compactLabel: true, onPressed: _approve);
+          key: const Key('quote-approve'), label: 'Send to Customer', onPressed: _approve);
         if (constraints.maxWidth < 680) {
           return Column(mainAxisSize: MainAxisSize.min, children: [
             SizedBox(width: double.infinity, child: save),
@@ -800,6 +848,8 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     backgroundColor: AppColors.white,
     body: SafeArea(child: Column(children: [
       Sign2DigitalHeader(translateTitle: true, title: 'Review Quote',
+        trailing: widget.allowAiCreation ? IconButton(icon: const Icon(Icons.auto_awesome, color: AppColors.primary),
+          tooltip: AppStrings.of(context).tr('Generate Draft'), onPressed: _openAiCreation) : null,
         onBack: () => Navigator.of(context).maybePop()),
       Expanded(child: SingleChildScrollView(
         key: const Key('review-quote-scroll'),
