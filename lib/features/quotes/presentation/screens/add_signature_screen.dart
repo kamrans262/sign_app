@@ -1,3 +1,4 @@
+import '../../../profile/data/document_preferences_repository.dart';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -33,6 +34,7 @@ class AddSignatureScreen extends StatefulWidget {
     required this.consentReference,
     required this.termsText,
     this.onSubmit,
+    this.allowSavedSignature = false,
     this.showBusinessNavigation = false,
     this.selectedBottomTab = 0,
     this.onTabSelected,
@@ -46,6 +48,7 @@ class AddSignatureScreen extends StatefulWidget {
   final String consentReference;
   final String termsText;
   final Future<bool> Function(QuoteSignatureDraft draft)? onSubmit;
+  final bool allowSavedSignature;
   final bool showBusinessNavigation;
   final int selectedBottomTab;
   final ValueChanged<int>? onTabSelected;
@@ -67,6 +70,8 @@ class _AddSignatureScreenState extends State<AddSignatureScreen> {
   bool _submitting = false;
   bool _uploading = false;
   bool _successfullySubmitted = false;
+  Uint8List? _savedChoice;
+  bool _loadingSaved = false;
   String? _error;
 
   String get _cacheKey => QuoteSignatureDraftSession.key(
@@ -295,22 +300,58 @@ class _AddSignatureScreenState extends State<AddSignatureScreen> {
     onSelected: (index) => _select(QuoteSignatureMethod.values[index]),
   );
 
-  bool get _validSignature => switch (_draft.method) {
+  bool get _validSignature => _savedChoice != null || (switch (_draft.method) {
     QuoteSignatureMethod.draw => _draft.strokes.any((stroke) =>
       stroke.length > 1 && _distance(stroke.first, stroke.last) > 0.003 ||
       stroke.length > 2),
     QuoteSignatureMethod.type => _name.text.trim().isNotEmpty,
     QuoteSignatureMethod.upload => _draft.uploadBytes != null &&
       _draft.uploadBytes!.isNotEmpty,
-  };
+  });
 
   double _distance(Offset a, Offset b) => (a - b).distance;
 
   Future<bool> _confirmConsent() =>
       showSign2DigitalSignatureConsent(context, widget.termsText);
 
+  Future<void> _chooseSaved() async {
+    if (_loadingSaved || _submitting || !widget.allowSavedSignature) return;
+    setState(() => _loadingSaved = true);
+    try {
+      final bytes = await DocumentPreferencesRepository.shared.signature();
+      if (!mounted) return;
+      if (bytes == null) { _message('No saved signature.'); return; }
+      setState(() => _savedChoice = bytes);
+    } catch (_) {
+      _message('Unable to load saved signature.');
+    } finally {
+      if (mounted) setState(() => _loadingSaved = false);
+    }
+  }
+
+  Future<Uint8List> _captureSignature() async {
+    final saved = _savedChoice;
+    if (saved != null) return saved;
+    final captureKey = switch (_draft.method) {
+      QuoteSignatureMethod.draw => _drawCaptureKey,
+      QuoteSignatureMethod.type => _typeCaptureKey,
+      QuoteSignatureMethod.upload => _uploadCaptureKey,
+    };
+    final boundary = captureKey.currentContext?.findRenderObject();
+    if (boundary is! RenderRepaintBoundary || !boundary.attached) {
+      throw const FormatException('The signature preview is not ready.');
+    }
+    final image = await boundary.toImage(pixelRatio: 2);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    if (data == null || data.lengthInBytes == 0) {
+      throw const FormatException('Unable to export signature.');
+    }
+    return data.buffer.asUint8List();
+  }
+
   Future<void> _confirm() async {
-    if (_submitting) return;
+    if (_submitting || _loadingSaved) return;
     if (widget.quoteId.trim().isEmpty || widget.documentId.trim().isEmpty ||
         widget.requestId.trim().isEmpty || widget.signerId.trim().isEmpty ||
         widget.documentVersion.trim().isEmpty ||
@@ -325,21 +366,8 @@ class _AddSignatureScreenState extends State<AddSignatureScreen> {
     if (!await _confirmConsent() || !mounted) return;
     setState(() => _submitting = true);
     try {
-      final captureKey = switch (_draft.method) {
-        QuoteSignatureMethod.draw => _drawCaptureKey,
-        QuoteSignatureMethod.type => _typeCaptureKey,
-        QuoteSignatureMethod.upload => _uploadCaptureKey,
-      };
-      final boundary = captureKey.currentContext?.findRenderObject();
-      if (boundary is! RenderRepaintBoundary || !boundary.attached) {
-        throw const FormatException('The signature preview is not ready.');
-      }
-      final image = await boundary.toImage(pixelRatio: 2);
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
-      if (data == null || data.lengthInBytes == 0) {
-        throw const FormatException('Unable to export signature.');
-      }
+      final usingSaved = _savedChoice != null;
+      final png = await _captureSignature();
       final submission = QuoteSignatureDraft(
         quoteId: widget.quoteId,
         documentId: widget.documentId,
@@ -347,13 +375,13 @@ class _AddSignatureScreenState extends State<AddSignatureScreen> {
         signerId: widget.signerId,
         documentVersion: widget.documentVersion,
         consentReference: widget.consentReference,
-        method: _draft.method,
-        pngBytes: data.buffer.asUint8List(),
+        method: usingSaved ? QuoteSignatureMethod.upload : _draft.method,
+        pngBytes: png,
         capturedAt: DateTime.now().toUtc(),
         consentAccepted: true,
-        typedName: _draft.method == QuoteSignatureMethod.type
+        typedName: !usingSaved && _draft.method == QuoteSignatureMethod.type
           ? _name.text.trim() : null,
-        normalizedStrokes: _draft.method == QuoteSignatureMethod.draw
+        normalizedStrokes: !usingSaved && _draft.method == QuoteSignatureMethod.draw
           ? _draft.strokes.map((stroke) => List<Offset>.unmodifiable(stroke)).toList()
           : const [],
       );
@@ -402,9 +430,19 @@ class _AddSignatureScreenState extends State<AddSignatureScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  _tabs(),
-                  const SizedBox(height: 25),
-                  _inputPanel(),
+                  if (widget.allowSavedSignature) ...[
+                    TextButton(onPressed: _loadingSaved || _submitting ? null : _chooseSaved,
+                      child: const LocalizedUiText('Use saved signature')),
+                  ],
+                  if (_savedChoice != null) ...[
+                    Sign2DigitalSignatureDisplay(signaturePng: _savedChoice),
+                    TextButton(onPressed: _submitting ? null : () => setState(() => _savedChoice = null),
+                      child: const LocalizedUiText('Clear')),
+                  ] else ...[
+                    _tabs(),
+                    const SizedBox(height: 25),
+                    _inputPanel(),
+                  ],
                   const SizedBox(height: 20),
                   Sign2DigitalInfoBanner(
                     iconAsset: 'assets/icons_2/fingerprint.svg',

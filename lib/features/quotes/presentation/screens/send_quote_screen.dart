@@ -1,3 +1,4 @@
+import '../../../profile/data/document_preferences_repository.dart';
 import '../../../../core/widgets/sign2digital_input_field.dart';
 import '../../../../core/widgets/sign2digital_form_dialog.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
@@ -115,6 +116,8 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
   bool _preparing = false;
   bool _busy = false;
   bool _messageEdited = false;
+  bool _templateChosen = false;
+  Map<String, String> _customTexts = const {};
   String? _pdfError;
   String? _serverSecureLink;
   DateTime? _serverLinkExpiresAt;
@@ -128,7 +131,8 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
   @override
   void initState() {
     super.initState();
-    _sendDraft = QuoteSendSessionStore.load(_quote.id) ?? QuoteSendDraft(
+    final existingDraft = QuoteSendSessionStore.load(_quote.id);
+    _sendDraft = existingDraft ?? QuoteSendDraft(
       name: _quote.clientName,
       email: _quote.clientEmail,
       phone: _quote.clientPhone,
@@ -145,6 +149,7 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
     _messageController = TextEditingController(text: _sendDraft.message);
     _messageEdited = _sendDraft.message != _templateText('professional');
     if (_sendDraft.pdfAttached) { _preparePdf(); }
+    _loadDefaultTexts(existingDraft == null);
     // A server-approved quote should already have its protected view link
     // before the customer chooses Email or Secure Link.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -175,7 +180,33 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
     return 'Sign2Digital_Quote_$cleaned.pdf';
   }
 
+  Future<void> _loadDefaultTexts(bool prefill) async {
+    if (_quote.isDemo || !DocumentPreferencesRepository.shared.available) return;
+    try {
+      final preferences = await DocumentPreferencesRepository.shared.load();
+      if (!mounted) return;
+      setState(() => _customTexts = preferences.texts);
+      if (prefill && !_messageEdited && !_templateChosen && !_busy) {
+        _messageController.text = _templateText('professional');
+        _saveSession();
+      }
+    } catch (_) {
+      if (mounted) _notify('Unable to load default texts.');
+    }
+  }
+
   String _templateText(String kind) {
+    final key = switch (kind) {
+      'short' => 'quote_short_message',
+      'professional' => 'quote_email_message',
+      _ => '',
+    };
+    final custom = _customTexts[key];
+    if (custom != null) return DocumentPreferences.render(custom, {
+      'client': _quote.clientName, 'number': _quote.quoteNumber,
+      'date': DocumentPreferences.date(_quote.validUntil),
+      'amount': quoteMoney(_quote.totalMinor, _quote.currency),
+    });
     final firstName = _quote.clientName.trim().split(RegExp(r'\s+')).first;
     final greeting = firstName.isEmpty ? 'there' : firstName;
     return switch (kind) {
@@ -408,6 +439,7 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
       if (!mounted || replace != true) { return; }
     }
     setState(() {
+      _templateChosen = true;
       _messageController.text = _templateText(choice);
       _messageEdited = false;
     });
@@ -477,6 +509,7 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
           this.context,
           MaterialPageRoute<QuoteSignatureDraft>(
             builder: (_) => AddSignatureScreen(
+              allowSavedSignature: true,
               quoteId: context.quoteId,
               documentId: context.documentId,
               requestId: context.requestId,
