@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sign2digital/core/widgets/sign2digital_header.dart';
 import 'package:sign2digital/features/clients/data/client_repository.dart';
 import 'package:sign2digital/features/clients/domain/client_draft.dart';
 import 'package:sign2digital/features/clients/domain/client_profile.dart';
@@ -29,6 +30,36 @@ class _QuoteClientDirectory extends ClientRepository {
 
 void main() {
   setUp(QuoteReviewSessionStore.clear);
+
+  testWidgets('inline AI support belongs to header and actions remain at bottom', (tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    final draft = QuoteReviewDraft(id: 'inline-footer-layout', date: DateTime(2026, 12, 6),
+      clientName: 'Anne Example', items: []);
+    await tester.pumpWidget(MaterialApp(home: ReviewQuoteScreen(
+      initialDraft: draft, allowAiCreation: true)));
+    await tester.pumpAndSettle();
+    final send = find.byKey(const Key('quote-approve'));
+    expect(tester.getBottomLeft(send).dy, greaterThan(780));
+    final manualBottom = tester.getBottomLeft(send).dy;
+    await tester.tap(find.byKey(const Key('details-tab-1')));
+    await tester.pumpAndSettle();
+    final support = find.byKey(const Key('ai-support-sample-quotes'));
+    expect(find.descendant(of: find.byType(Sign2DigitalHeader), matching: support), findsOneWidget);
+    expect(find.byType(ReviewQuoteScreen), findsOneWidget);
+    final generate = find.byKey(const Key('quote-generate-draft'));
+    expect(tester.getBottomLeft(generate).dy, closeTo(manualBottom, 1));
+    await tester.tap(find.byKey(const Key('quote-method-text')));
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(generate).dy, closeTo(manualBottom, 1));
+    await tester.tap(find.byKey(const Key('details-tab-0')));
+    await tester.pumpAndSettle();
+    expect(find.text('Anne Example'), findsOneWidget);
+    expect(tester.getBottomLeft(send).dy, closeTo(manualBottom, 1));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('processing demo navigates to clearly labelled review demo', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: QuoteAiProcessingScreen(

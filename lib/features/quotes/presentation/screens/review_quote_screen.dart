@@ -31,6 +31,7 @@ import '../widgets/sign2digital_quote_work_item_card.dart';
 import 'quote_preview_screen.dart';
 import 'send_quote_screen.dart';
 import 'create_quote_screen.dart';
+import '../../../support/presentation/widgets/support_ai_prompt_hint.dart';
 
 /// UI-only quote review and pricing. No invented AI values or server approval.
 class ReviewQuoteScreen extends StatefulWidget {
@@ -712,20 +713,6 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
               child: const Text('FIGMA DEMO — sample content only. Not an AI-generated quote.',
                   style: TextStyle(fontFamily: 'Inter', color: AppColors.dark))),
           ],
-          if (widget.allowAiCreation) ...[
-            Sign2DigitalDetailsTabs(key: const Key('quote-creation-mode'),
-              labels: const ['Manual', 'AI'], selectedIndex: _aiSelected ? 1 : 0,
-              expandToWidth: true, filledSelection: true, onSelected: _selectCreationMode),
-            const SizedBox(height: 20),
-          ],
-          if (_aiSelected)
-            CreateQuoteScreen(key: const Key('quote-inline-ai'), embedded: true,
-              returnToReview: true, onDraftReady: _applyAiDraft,
-              clientId: _draft.clientId, jobId: _draft.jobId, companyId: _draft.companyId,
-              clientName: _draft.clientName, clientEmail: _draft.clientEmail,
-              clientPhone: _draft.clientPhone, clientAddress: _draft.billingAddress),
-          Offstage(offstage: _aiSelected, child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Sign2DigitalOutlinedContainer(
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -831,14 +818,13 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
               ),
             ]),
           ),
-          ])),
         ]),
       ),
     ),
   );
 
   Widget _bottomButtons() => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 36, 20, 24),
+    padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
     child: Center(child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 900),
       child: LayoutBuilder(builder: (context, constraints) {
@@ -877,15 +863,41 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     backgroundColor: AppColors.white,
     body: SafeArea(child: Column(children: [
       Sign2DigitalHeader(translateTitle: true, title: 'Review Quote',
+        trailing: widget.allowAiCreation && _aiSelected
+          ? const SupportAiPromptHint(module: 'quotes') : null,
         onBack: () => Navigator.of(context).maybePop()),
-      Expanded(child: SingleChildScrollView(
-        key: const Key('review-quote-scroll'),
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          _body(),
-          if (!_aiSelected) _bottomButtons(),
-        ]),
-      )),
+      if (widget.allowAiCreation)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Center(child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 900),
+            child: Sign2DigitalDetailsTabs(key: const Key('quote-creation-mode'),
+              labels: const ['Manual', 'AI'], selectedIndex: _aiSelected ? 1 : 0,
+              expandToWidth: true, filledSelection: true, onSelected: _selectCreationMode),
+          )),
+        ),
+      Expanded(child: Stack(fit: StackFit.expand, children: [
+        Offstage(offstage: _aiSelected, child: TickerMode(enabled: !_aiSelected,
+          child: ExcludeFocus(excluding: _aiSelected, child: SingleChildScrollView(
+            key: const Key('review-quote-scroll'),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _body(),
+          )),
+        )),
+        if (_aiSelected)
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Center(child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 900),
+              child: CreateQuoteScreen(key: const Key('quote-inline-ai'), embedded: true,
+                returnToReview: true, onDraftReady: _applyAiDraft,
+                clientId: _draft.clientId, jobId: _draft.jobId, companyId: _draft.companyId,
+                clientName: _draft.clientName, clientEmail: _draft.clientEmail,
+                clientPhone: _draft.clientPhone, clientAddress: _draft.billingAddress),
+            )),
+          ),
+      ])),
+      if (!_aiSelected) _bottomButtons(),
     ])),
   );
 }

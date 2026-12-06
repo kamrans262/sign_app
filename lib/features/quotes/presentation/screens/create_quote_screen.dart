@@ -576,19 +576,21 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
   Widget build(BuildContext context) {
     if (widget.embedded) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (_inlineInput == null) ...[
-          Align(alignment: Alignment.centerRight,
-            child: const SupportAiPromptHint(module: 'quotes')),
-          _inputContent(),
-          _generateButton(),
-        ] else ...[
-          QuoteAiProcessingScreen(input: _inlineInput, service: _inlineService,
-            embedded: true, returnDraft: true, onDraftReady: widget.onDraftReady),
-          const SizedBox(height: 12),
-          TextButton(onPressed: () => setState(() {
-            _inlineInput = null; _inlineService = null;
-          }), child: const LocalizedUiText('Back')),
-        ],
+        Expanded(child: SingleChildScrollView(
+          key: ValueKey(_inlineInput == null ? 'quote-inline-input-scroll' : 'quote-inline-processing-scroll'),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.only(bottom: 12),
+          child: _inlineInput == null ? _inputContent() :
+            QuoteAiProcessingScreen(input: _inlineInput, service: _inlineService,
+              embedded: true, returnDraft: true, onDraftReady: widget.onDraftReady),
+        )),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(0, 12, 0, 24),
+          child: _inlineInput == null ? _generateButton() :
+            TextButton(onPressed: () => setState(() {
+              _inlineInput = null; _inlineService = null;
+            }), child: const LocalizedUiText('Back')),
+        ),
       ]);
     }
     return Scaffold(
