@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../../profile/data/document_preferences_repository.dart';
 import '../../../../core/services/active_company_session.dart';
 import '../../../../core/widgets/sign2digital_selection_field.dart';
 import '../../../../core/widgets/sign2digital_selection_sheet.dart';
@@ -588,7 +589,13 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     if (_remoteMode) {
       setState(() => _savingToServer = true);
       try {
-        final approved = await RemoteQuoteRepository.shared.approveForSending(_draft);
+        final approvalDraft = _draft.copy();
+        approvalDraft.terms = DocumentPreferences.render(approvalDraft.terms, {
+          'client': approvalDraft.clientName,
+          'date': DocumentPreferences.date(approvalDraft.validUntil),
+          'amount': quoteMoney(approvalDraft.totalMinor, approvalDraft.currency),
+        });
+        final approved = await RemoteQuoteRepository.shared.approveForSending(approvalDraft);
         if (!mounted) return;
         setState(() => _draft = approved);
       } catch (error) {

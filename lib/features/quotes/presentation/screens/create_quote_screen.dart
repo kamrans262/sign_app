@@ -34,6 +34,7 @@ import 'quote_ai_processing_screen.dart';
 import 'review_quote_screen.dart';
 import '../../domain/quote_review_models.dart';
 import '../../../profile/data/app_settings_repository.dart';
+import '../../../profile/data/document_preferences_repository.dart';
 import '../widgets/sign2digital_quote_input_method_card.dart';
 import '../widgets/sign2digital_temporary_ai_key_dialog.dart';
 
@@ -111,6 +112,8 @@ class CreateQuoteScreen extends StatefulWidget {
           }
           if (!valid() || selected == null) return;
         }
+        final preferences = await DocumentPreferencesRepository.shared.load();
+        if (!valid()) return;
         final now = DateTime.now();
         final draft = QuoteReviewDraft(
           id: 'quote-${now.microsecondsSinceEpoch}', date: now,
@@ -121,8 +124,9 @@ class CreateQuoteScreen extends StatefulWidget {
           clientPhone: selected?.phone ?? clientPhone ?? '',
           billingAddress: selected?.address ?? clientAddress ?? '',
           currency: AppSettingsSession.current.value.currencyCode,
-          vatConfirmed: false, validUntil: now.add(const Duration(days: 30)),
-          terms: AppStrings.of(context).tr('This quotation is valid until the stated date. Work begins upon acceptance and receipt of the agreed deposit, where applicable. Additional work requires customer approval and may incur extra charges. Estimated schedules may change due to unforeseen circumstances or material availability. Payment follows the agreed terms. Applicable taxes are shown in the quotation.'),
+          vatBasisPoints: preferences.vatBasisPoints ?? 0,
+          vatConfirmed: preferences.vatBasisPoints != null, validUntil: now.add(const Duration(days: 30)),
+          terms: preferences.texts['quote_terms'] ?? AppStrings.of(context).tr('This quotation is valid until the stated date. Work begins upon acceptance and receipt of the agreed deposit, where applicable. Additional work requires customer approval and may incur extra charges. Estimated schedules may change due to unforeseen circumstances or material availability. Payment follows the agreed terms. Applicable taxes are shown in the quotation.'),
           items: [QuoteReviewWorkItem(id: 'manual-${now.microsecondsSinceEpoch}', title: '', description: '', quantity: '1')],
         );
         await Sign2DigitalNavigation.open<void>(context,

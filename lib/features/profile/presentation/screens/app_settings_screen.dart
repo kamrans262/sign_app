@@ -10,6 +10,8 @@ import '../../../../core/widgets/sign2digital_header.dart';
 import '../../../../core/widgets/sign2digital_selection_field.dart';
 import '../../../../core/widgets/sign2digital_selection_sheet.dart';
 import '../../data/app_settings_repository.dart';
+import '../../data/document_preferences_repository.dart';
+import 'document_preferences_screen.dart';
 import '../widgets/profile_notification_row.dart';
 
 /// Settings uses the existing Preferences form surfaces and compact toggles.
@@ -278,6 +280,10 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 options: _currencies,
                 update: (v) => _settings.copyWith(currency: v),
               ),
+              if (DocumentPreferencesRepository.shared.available) ...[
+                const SizedBox(height: 20),
+                const DefaultVatField(),
+              ],
               const SizedBox(height: 8),
               const Text(
                 'Your choice is saved as the default for new quotations. '
