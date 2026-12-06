@@ -25,7 +25,8 @@ import '../../../../core/widgets/sign2digital_primary_button.dart';
 import '../../domain/quote_review_models.dart';
 import '../../data/remote_quote_repository.dart';
 import '../../../auth/data/mobile_auth_repository.dart';
-import '../widgets/sign2digital_quote_shadow_panel.dart';
+import '../../../../core/widgets/sign2digital_outlined_container.dart';
+import '../../../clients/presentation/widgets/sign2digital_details_tabs.dart';
 import '../widgets/sign2digital_quote_work_item_card.dart';
 import 'quote_preview_screen.dart';
 import 'send_quote_screen.dart';
@@ -445,7 +446,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
 
   Future<void> _openAiCreation() async {
     if (_generatingAi || _savingToServer) return;
-    _generatingAi = true;
+    setState(() => _generatingAi = true);
     final company = ActiveCompanySession.companyId;
     try {
       final generated = await Sign2DigitalNavigation.open<QuoteReviewDraft>(context,
@@ -476,7 +477,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       _draft.sourceMethod = generated.sourceMethod;
       _itemsExpanded = true;
       _updated();
-    } finally { _generatingAi = false; }
+    } finally { if (mounted) setState(() => _generatingAi = false); }
   }
 
   void _addItem() {
@@ -641,7 +642,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       onPressed: onTap,
       icon: Icon(icon ?? Icons.edit_outlined, size: 18),
       label: LocalizedUiText(label, maxLines: 1, style: const TextStyle(fontFamily: 'Inter',
-          fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.primary)),
+          fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.primary)),
       style: OutlinedButton.styleFrom(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         minimumSize: const Size(0, 40),
@@ -651,14 +652,26 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     );
   }
 
-  Widget _panelHeader(String heading, Widget action, {required bool expanded, required VoidCallback onToggle}) => Row(children: [
-    Expanded(child: InkWell(onTap: onToggle, child: Row(children: [
-      Expanded(child: LocalizedUiText(heading, style: const TextStyle(fontFamily: 'Inter',
-        fontSize: 18, fontWeight: FontWeight.w600, color: AppColors.dark))),
-      Icon(expanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down, color: AppColors.dark),
-    ]))),
-    const SizedBox(width: 8),
-    action,
+  Widget _panelHeader(String heading, Widget? action, {
+    required bool expanded, required VoidCallback onToggle, Key? toggleKey,
+  }) => Row(children: [
+    Expanded(child: InkWell(
+      key: toggleKey, onTap: onToggle, borderRadius: BorderRadius.circular(10),
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 12),
+        child: LocalizedUiText(heading, style: const TextStyle(fontFamily: 'Inter',
+          fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.dark))),
+    )),
+    if (action != null) ...[const SizedBox(width: 8), action],
+    const SizedBox(width: 4),
+    IconButton(
+      tooltip: AppStrings.of(context).tr(expanded ? 'Collapse' : 'Expand'),
+      onPressed: onToggle,
+      icon: AnimatedRotation(turns: expanded ? 0.5 : 0, duration: const Duration(milliseconds: 180),
+        child: const Icon(Icons.keyboard_arrow_down_rounded, size: 24, color: AppColors.secondaryText)),
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
+    ),
   ]);
 
   Widget _detailRow(String label, String value, {bool divider = true}) => Column(children: [
@@ -701,15 +714,22 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
               child: const Text('FIGMA DEMO — sample content only. Not an AI-generated quote.',
                   style: TextStyle(fontFamily: 'Inter', color: AppColors.dark))),
           ],
-          Sign2DigitalQuoteShadowPanel(
-            padding: const EdgeInsets.all(20),
+          if (widget.allowAiCreation) ...[
+            Sign2DigitalDetailsTabs(key: const Key('quote-creation-mode'),
+              labels: const ['Manual', 'AI'], selectedIndex: _generatingAi ? 1 : 0,
+              expandToWidth: true, onSelected: (index) { if (index == 1) _openAiCreation(); }),
+            const SizedBox(height: 20),
+          ],
+          Sign2DigitalOutlinedContainer(
+            padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _panelHeader('Quote Details', _outlineAction(
                 key: const Key('quote-edit-details'), label: 'Edit',
                 onTap: _editDetails), expanded: _detailsExpanded,
-                onToggle: () => setState(() => _detailsExpanded = !_detailsExpanded)),
+                toggleKey: const Key('quote-details-toggle'),
+                onToggle: () { FocusManager.instance.primaryFocus?.unfocus(); setState(() => _detailsExpanded = !_detailsExpanded); }),
               if (_detailsExpanded) ...[
-                const SizedBox(height: 15),
+                const Divider(height: 16, thickness: 1, color: AppColors.lightBorder),
                 _detailRow('Client', _draft.clientName),
                 _detailRow('Quote Number', _draft.quoteNumber.trim().isEmpty
                     ? 'Assigned automatically on save' : _draft.quoteNumber),
@@ -718,17 +738,24 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
             ]),
           ),
           const SizedBox(height: 20),
-          Sign2DigitalQuoteShadowPanel(
-            padding: const EdgeInsets.all(20),
+          Sign2DigitalOutlinedContainer(
+            padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _panelHeader('Work Items', _outlineAction(
                 key: const Key('quote-add-items'), label: 'Add Items',
                 icon: Icons.add, onTap: _addItem), expanded: _itemsExpanded,
-                onToggle: () => setState(() => _itemsExpanded = !_itemsExpanded)),
+                toggleKey: const Key('quote-items-toggle'),
+                onToggle: () { FocusManager.instance.primaryFocus?.unfocus(); setState(() => _itemsExpanded = !_itemsExpanded); }),
               if (!_itemsExpanded)
-                Padding(padding: const EdgeInsets.only(top: 12), child: Text('${_draft.items.length} · ${quoteMoney(_draft.subtotalMinor, _draft.currency)}')),
+                Padding(padding: const EdgeInsets.only(top: 4), child: Row(children: [
+                  Expanded(child: Text('${_draft.items.length} ${AppStrings.of(context).tr('Work Items')}',
+                    style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.secondaryText))),
+                  Text(quoteMoney(_draft.validSubtotalMinor, _draft.currency),
+                    style: const TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.dark)),
+                ])),
               Offstage(offstage: !_itemsExpanded, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const SizedBox(height: 20),
+              const Divider(height: 16, thickness: 1, color: AppColors.lightBorder),
+              const SizedBox(height: 4),
               if (_draft.items.isEmpty)
                 const LocalizedUiText('No work items yet. Add an item to continue.',
                   style: TextStyle(color: AppColors.placeholder))
@@ -775,26 +802,14 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                   color: Color(0xFFE6A23C))),
           ],
           const SizedBox(height: 25),
-          Container(
-            decoration: BoxDecoration(
-              color: AppColors.white,
-              border: Border.all(color: AppColors.lightBorder),
-              borderRadius: BorderRadius.circular(10),
-            ),
+          Sign2DigitalOutlinedContainer(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              InkWell(
-                key: const Key('quote-terms-toggle'),
-                onTap: () => setState(() => _termsExpanded = !_termsExpanded),
-                child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
-                  const Expanded(child: LocalizedUiText('Terms & Conditions', style: TextStyle(
-                      fontFamily: 'Inter', fontSize: 14,
-                      fontWeight: FontWeight.w500, color: AppColors.dark))),
-                  Icon(_termsExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
-                      color: AppColors.dark),
-                ])),
-              ),
+              _panelHeader('Terms & Conditions', null, expanded: _termsExpanded,
+                toggleKey: const Key('quote-terms-toggle'),
+                onToggle: () { FocusManager.instance.primaryFocus?.unfocus(); setState(() => _termsExpanded = !_termsExpanded); }),
               if (_termsExpanded) Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                padding: const EdgeInsets.only(bottom: 12),
                 child: TextFormField(
                   key: const Key('quote-terms-edit'),
                   initialValue: _draft.terms,
@@ -829,11 +844,11 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
             child: const LocalizedUiText('Save Draft', textAlign: TextAlign.center,
                 style: TextStyle(fontFamily: 'Inter', fontSize: 16,
-                fontWeight: FontWeight.w500, color: AppColors.primary)),
+                fontWeight: FontWeight.w600, color: AppColors.primary)),
           ),
         );
         final approve = Sign2DigitalPrimaryButton(
-          key: const Key('quote-approve'), label: 'Send to Customer', onPressed: _approve);
+          key: const Key('quote-approve'), label: 'Send to Customer', labelWeight: FontWeight.w600, onPressed: _approve);
         if (constraints.maxWidth < 680) {
           return Column(mainAxisSize: MainAxisSize.min, children: [
             SizedBox(width: double.infinity, child: save),
@@ -855,8 +870,6 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     backgroundColor: AppColors.white,
     body: SafeArea(child: Column(children: [
       Sign2DigitalHeader(translateTitle: true, title: 'Review Quote',
-        trailing: widget.allowAiCreation ? IconButton(icon: const Icon(Icons.auto_awesome, color: AppColors.primary),
-          tooltip: AppStrings.of(context).tr('Generate Draft'), onPressed: _openAiCreation) : null,
         onBack: () => Navigator.of(context).maybePop()),
       Expanded(child: SingleChildScrollView(
         key: const Key('review-quote-scroll'),

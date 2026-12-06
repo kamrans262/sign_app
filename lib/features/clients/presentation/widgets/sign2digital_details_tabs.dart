@@ -10,19 +10,18 @@ class Sign2DigitalDetailsTabs extends StatelessWidget {
     required this.selectedIndex,
     required this.onSelected,
     this.horizontalPadding = 11,
+    this.expandToWidth = false,
   });
 
   final List<String> labels;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final double horizontalPadding;
+  final bool expandToWidth;
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: List.generate(labels.length, (index) {
+    final tabs = List<Widget>.generate(labels.length, (index) {
           final active = selectedIndex == index;
           return InkWell(
             key: Key('details-tab-$index'),
@@ -39,6 +38,7 @@ class Sign2DigitalDetailsTabs extends StatelessWidget {
               ),
               child: Text(
                 AppStrings.of(context).tr(labels[index]),
+                textAlign: expandToWidth ? TextAlign.center : TextAlign.start,
                 style: TextStyle(
                   fontFamily: 'Inter',
                   fontSize: 14,
@@ -49,8 +49,11 @@ class Sign2DigitalDetailsTabs extends StatelessWidget {
               ),
             ),
           );
-        }),
-      ),
-    );
+        });
+    if (expandToWidth) {
+      return Row(children: [for (final tab in tabs) Expanded(child: tab)]);
+    }
+    return SingleChildScrollView(scrollDirection: Axis.horizontal,
+      child: Row(children: tabs));
   }
 }

@@ -15,6 +15,7 @@ class Sign2DigitalPrimaryButton extends StatelessWidget {
     this.height = 48,
     this.leading,
     this.compactLabel = false,
+    this.labelWeight,
     super.key,
   });
 
@@ -26,6 +27,7 @@ class Sign2DigitalPrimaryButton extends StatelessWidget {
   final Widget? leading;
   /// Keep long labels to one line on constrained confirmation dialogs.
   final bool compactLabel;
+  final FontWeight? labelWeight;
 
   @override
   Widget build(BuildContext context) {
@@ -60,15 +62,15 @@ class Sign2DigitalPrimaryButton extends StatelessWidget {
                         child: Text(AppStrings.of(context).tr(label),
                           maxLines: 1, softWrap: false,
                           style: AppTextStyles.primaryButton.copyWith(
-                            fontSize: 14)),
+                            fontSize: 14, fontWeight: labelWeight)),
                       )
-                    : Text(AppStrings.of(context).tr(label), style: AppTextStyles.primaryButton)
+                    : Text(AppStrings.of(context).tr(label), style: AppTextStyles.primaryButton.copyWith(fontWeight: labelWeight))
                 : Row(mainAxisSize: MainAxisSize.min, children: [
                     leading!,
                     const SizedBox(width: 10),
                     Flexible(child: Text(AppStrings.of(context).tr(label),
                       maxLines: 2, textAlign: TextAlign.center,
-                      style: AppTextStyles.primaryButton)),
+                      style: AppTextStyles.primaryButton.copyWith(fontWeight: labelWeight))),
                   ]),
       ),
     );
