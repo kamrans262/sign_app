@@ -61,7 +61,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   int _nextItemNumber = 0;
   bool _savingToServer = false;
   bool _editingDetails = false;
-  bool _generatingAi = false;
+  bool _aiSelected = false;
   Future<List<ClientProfile>?>? _clientsFuture;
   int? _clientCompany;
   ClientRepository? get _clientRepository => widget.clientRepository ??
@@ -444,17 +444,15 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     _updated();
   }
 
-  Future<void> _openAiCreation() async {
-    if (_generatingAi || _savingToServer) return;
-    setState(() => _generatingAi = true);
-    final company = ActiveCompanySession.companyId;
-    try {
-      final generated = await Sign2DigitalNavigation.open<QuoteReviewDraft>(context,
-        CreateQuoteScreen(returnToReview: true, clientId: _draft.clientId,
-          jobId: _draft.jobId, companyId: _draft.companyId, clientName: _draft.clientName,
-          clientEmail: _draft.clientEmail, clientPhone: _draft.clientPhone,
-          clientAddress: _draft.billingAddress));
-      if (!mounted || generated == null || company != ActiveCompanySession.companyId) return;
+  void _selectCreationMode(int index) {
+    if (_savingToServer || _aiSelected == (index == 1)) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _aiSelected = index == 1);
+  }
+
+  void _applyAiDraft(QuoteReviewDraft generated) {
+    if (!mounted || !_aiSelected || _savingToServer ||
+        _clientCompany != ActiveCompanySession.companyId) return;
       _draft.items.removeWhere((item) => item.title.trim().isEmpty &&
         item.description.trim().isEmpty && item.unitPrice.trim().isEmpty &&
         item.photos.isEmpty && item.otherFields.isEmpty &&
@@ -477,7 +475,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       _draft.sourceMethod = generated.sourceMethod;
       _itemsExpanded = true;
       _updated();
-    } finally { if (mounted) setState(() => _generatingAi = false); }
+    setState(() => _aiSelected = false);
   }
 
   void _addItem() {
@@ -716,10 +714,18 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
           ],
           if (widget.allowAiCreation) ...[
             Sign2DigitalDetailsTabs(key: const Key('quote-creation-mode'),
-              labels: const ['Manual', 'AI'], selectedIndex: _generatingAi ? 1 : 0,
-              expandToWidth: true, onSelected: (index) { if (index == 1) _openAiCreation(); }),
+              labels: const ['Manual', 'AI'], selectedIndex: _aiSelected ? 1 : 0,
+              expandToWidth: true, filledSelection: true, onSelected: _selectCreationMode),
             const SizedBox(height: 20),
           ],
+          if (_aiSelected)
+            CreateQuoteScreen(key: const Key('quote-inline-ai'), embedded: true,
+              returnToReview: true, onDraftReady: _applyAiDraft,
+              clientId: _draft.clientId, jobId: _draft.jobId, companyId: _draft.companyId,
+              clientName: _draft.clientName, clientEmail: _draft.clientEmail,
+              clientPhone: _draft.clientPhone, clientAddress: _draft.billingAddress),
+          Offstage(offstage: _aiSelected, child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Sign2DigitalOutlinedContainer(
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -825,6 +831,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
               ),
             ]),
           ),
+          ])),
         ]),
       ),
     ),
@@ -876,7 +883,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           _body(),
-          _bottomButtons(),
+          if (!_aiSelected) _bottomButtons(),
         ]),
       )),
     ])),

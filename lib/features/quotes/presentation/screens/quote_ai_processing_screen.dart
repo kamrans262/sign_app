@@ -31,6 +31,8 @@ class QuoteAiProcessingScreen extends StatefulWidget {
     this.onReviewStarted,
     this.onQuoteApproved,
     this.returnDraft = false,
+    this.embedded = false,
+    this.onDraftReady,
   });
 
   /// The real source gathered on Create Quote.
@@ -47,6 +49,8 @@ class QuoteAiProcessingScreen extends StatefulWidget {
   final VoidCallback? onReviewStarted;
   final ValueChanged<QuoteReviewDraft>? onQuoteApproved;
   final bool returnDraft;
+  final bool embedded;
+  final ValueChanged<QuoteReviewDraft>? onDraftReady;
 
   @override
   State<QuoteAiProcessingScreen> createState() => _QuoteAiProcessingScreenState();
@@ -227,7 +231,11 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
     }
     if (widget.returnDraft && !_showingDemo) {
       if (_snapshot.validityDays == null) _reviewDraft!.validUntil = null;
-      Navigator.of(context).pop(_reviewDraft!);
+      if (widget.embedded) {
+        widget.onDraftReady?.call(_reviewDraft!);
+      } else {
+        Navigator.of(context).pop(_reviewDraft!);
+      }
       return;
     }
     if (!_showingDemo && _reviewDraft!.serverId == null && _reviewDraft!.terms.trim().isEmpty) {
@@ -266,18 +274,7 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
     final canReview = !_showingDemo &&
         _snapshot.stage == QuotePreparationStage.completed;
 
-    return Scaffold(
-      backgroundColor: AppColors.white,
-      body: SafeArea(child: Column(children: [
-        Sign2DigitalHeader(translateTitle: true, title: 'Create Quote', onBack: _back),
-        Expanded(child: SingleChildScrollView(
-          key: const Key('quote-preparation-scroll'),
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 36),
-          child: LayoutBuilder(builder: (context, constraints) {
-            return Center(child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: constraints.maxWidth > 1024
-                  ? 960 : constraints.maxWidth),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch,
+    final content = Column(crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 8),
                   Center(child: Image.asset(
@@ -465,7 +462,21 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
                     ),
                   ],
                 ],
-              ),
+              );
+    if (widget.embedded) return content;
+
+    return Scaffold(
+      backgroundColor: AppColors.white,
+      body: SafeArea(child: Column(children: [
+        Sign2DigitalHeader(translateTitle: true, title: 'Create Quote', onBack: _back),
+        Expanded(child: SingleChildScrollView(
+          key: const Key('quote-preparation-scroll'),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 36),
+          child: LayoutBuilder(builder: (context, constraints) {
+            return Center(child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth > 1024
+                  ? 960 : constraints.maxWidth),
+              child: content,
             ));
           }),
         )),

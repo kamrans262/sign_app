@@ -55,6 +55,8 @@ class CreateQuoteScreen extends StatefulWidget {
     this.onInputPrepared,
     this.quotePreparationService,
     this.returnToReview = false,
+    this.embedded = false,
+    this.onDraftReady,
   });
 
   final String? clientId;
@@ -69,6 +71,8 @@ class CreateQuoteScreen extends StatefulWidget {
   final ValueChanged<QuoteDraftInput>? onInputPrepared;
   final QuotePreparationService? quotePreparationService;
   final bool returnToReview;
+  final bool embedded;
+  final ValueChanged<QuoteReviewDraft>? onDraftReady;
 
   /// Production entry: choose a client before editing the existing quote.
   static Future<void> openReview(BuildContext context, {
@@ -150,6 +154,9 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
   Uint8List? _selectedImageBytes;
   bool _voiceDialogOpen = false;
   bool _pickingImage = false;
+  bool _startingGeneration = false;
+  QuoteDraftInput? _inlineInput;
+  QuotePreparationService? _inlineService;
 
   @override
   void dispose() {
@@ -305,6 +312,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
   }
 
   Future<void> _generate() async {
+    if (_startingGeneration || _inlineInput != null) return;
     FocusManager.instance.primaryFocus?.unfocus();
     if (_method == QuoteInputMethod.voice && _savedAudioPath == null) {
       await _openVoice();
@@ -341,6 +349,8 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
       widget.onInputPrepared!(prepared);
       return;
     }
+    _startingGeneration = true;
+    try {
     QuotePreparationService service;
     if (widget.quotePreparationService != null) {
       service = widget.quotePreparationService!;
@@ -357,6 +367,10 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
     if (!mounted) {
       return;
     }
+    if (widget.embedded) {
+      setState(() { _inlineInput = prepared; _inlineService = service; });
+      return;
+    }
     final result = await Sign2DigitalNavigation.push<QuoteReviewDraft>(context,
       MaterialPageRoute<QuoteReviewDraft>(
         builder: (_) => QuoteAiProcessingScreen(
@@ -365,22 +379,10 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
       ),
     );
     if (widget.returnToReview && result != null && mounted) Navigator.of(context).pop(result);
+    } finally { _startingGeneration = false; }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.white,
-      // This action remains usable on short screens and above the keyboard.
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Center(
-          heightFactor: 1,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-              child: Stack(
+  Widget _generateButton() => Stack(
                 alignment: Alignment.center,
                 children: [
                   Sign2DigitalPrimaryButton(
@@ -416,30 +418,9 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                     ),
                   ),
                 ],
-              ),
-            ),
-          ),
-        ),
-      ),
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            Sign2DigitalHeader(
-              translateTitle: true, title: 'Create Quote',
-              onBack: () => Navigator.of(context).maybePop(),
-              trailing: const SupportAiPromptHint(module: 'quotes'),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                key: const Key('create-quote-scroll'),
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 680),
-                    child: Column(
+              );
+
+  Widget _inputContent() => Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Sign2DigitalQuoteInputMethodCard(
@@ -589,7 +570,62 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                         ),
                         const SizedBox(height: 20),
                       ],
-                    ),
+                    );
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.embedded) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (_inlineInput == null) ...[
+          Align(alignment: Alignment.centerRight,
+            child: const SupportAiPromptHint(module: 'quotes')),
+          _inputContent(),
+          _generateButton(),
+        ] else ...[
+          QuoteAiProcessingScreen(input: _inlineInput, service: _inlineService,
+            embedded: true, returnDraft: true, onDraftReady: widget.onDraftReady),
+          const SizedBox(height: 12),
+          TextButton(onPressed: () => setState(() {
+            _inlineInput = null; _inlineService = null;
+          }), child: const LocalizedUiText('Back')),
+        ],
+      ]);
+    }
+    return Scaffold(
+      backgroundColor: AppColors.white,
+      // This action remains usable on short screens and above the keyboard.
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              child: _generateButton(),
+            ),
+          ),
+        ),
+      ),
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            Sign2DigitalHeader(
+              translateTitle: true, title: 'Create Quote',
+              onBack: () => Navigator.of(context).maybePop(),
+              trailing: const SupportAiPromptHint(module: 'quotes'),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                key: const Key('create-quote-scroll'),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 680),
+                    child: _inputContent(),
                   ),
                 ),
               ),
