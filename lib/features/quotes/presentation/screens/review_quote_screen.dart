@@ -51,6 +51,8 @@ class ReviewQuoteScreen extends StatefulWidget {
 class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   late QuoteReviewDraft _draft;
   bool _termsExpanded = false;
+  bool _detailsExpanded = true;
+  bool _itemsExpanded = true;
   int _nextItemNumber = 0;
   bool _savingToServer = false;
   bool _editingDetails = false;
@@ -147,9 +149,6 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     var city = _draft.payment?.city ?? '';
     var country = _draft.payment?.country ?? 'CH';
     var vat = _draft.vatConfirmed ? quotePercentText(_draft.vatBasisPoints) : '';
-    var deposit = quotePercentText(_draft.depositBasisPoints);
-    var fixedDeposit = _draft.depositFixedMinor == null ? '' :
-        '${_draft.depositFixedMinor! ~/ 100}.${(_draft.depositFixedMinor! % 100).toString().padLeft(2, '0')}';
     var chosenCurrency = _draft.currency;
     var chosenDate = _draft.date;
     DateTime? validUntil = _draft.validUntil;
@@ -290,25 +289,6 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Sign2DigitalInputField(
-                  label: 'Deposit %',
-                  hintText: 'Enter deposit %',
-                  iconAsset: '', leadingIcon: Icons.payments_outlined,
-                  initialValue: deposit, onChanged: (value) => deposit = value,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Sign2DigitalInputField(
-                  label: 'Fixed deposit amount', hintText: 'Leave empty to use percentage',
-                  iconAsset: '', leadingIcon: Icons.payments_outlined,
-                  initialValue: fixedDeposit, onChanged: (value) => fixedDeposit = value,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                ),
-              ),
               const SizedBox(height: 12),
               TextButton.icon(
                 key: const Key('quote-edit-valid-until'),
@@ -421,21 +401,12 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       return;
     }
     final vatBasisPoints = parseQuoteMinorUnits(vat.replaceAll(',', '.'));
-    final depositBasisPoints = parseQuoteMinorUnits(deposit.replaceAll(',', '.'));
-    final fixedMinor = fixedDeposit.trim().isEmpty ? null : parseQuoteMinorUnits(fixedDeposit.replaceAll(',', '.'));
-    if ((vat.trim().isNotEmpty && (vatBasisPoints == null || vatBasisPoints > 10000)) ||
-        (fixedMinor == null && (depositBasisPoints == null || depositBasisPoints > 10000))) {
-      _notice('Enter VAT and deposit percentages between 0 and 100.');
-      return;
-    }
-    if (fixedDeposit.trim().isNotEmpty && fixedMinor == null) {
-      _notice('Enter a valid fixed deposit amount.');
+    if (vat.trim().isNotEmpty && (vatBasisPoints == null || vatBasisPoints > 10000)) {
+      _notice('Enter VAT percentage between 0 and 100.');
       return;
     }
     _draft.vatBasisPoints = vatBasisPoints ?? 0;
     _draft.vatConfirmed = vat.trim().isNotEmpty;
-    _draft.depositBasisPoints = fixedMinor == null ? depositBasisPoints! : 0;
-    _draft.depositFixedMinor = fixedMinor;
     _draft.currency = chosenCurrency;
     if (repository != null) {
       // Keep an existing job association only for its original client ID.
@@ -625,9 +596,12 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     );
   }
 
-  Widget _panelHeader(String heading, Widget action) => Row(children: [
-    Expanded(child: LocalizedUiText(heading, style: const TextStyle(fontFamily: 'Inter',
-      fontSize: 18, fontWeight: FontWeight.w600, color: AppColors.dark))),
+  Widget _panelHeader(String heading, Widget action, {required bool expanded, required VoidCallback onToggle}) => Row(children: [
+    Expanded(child: InkWell(onTap: onToggle, child: Row(children: [
+      Expanded(child: LocalizedUiText(heading, style: const TextStyle(fontFamily: 'Inter',
+        fontSize: 18, fontWeight: FontWeight.w600, color: AppColors.dark))),
+      Icon(expanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down, color: AppColors.dark),
+    ]))),
     const SizedBox(width: 8),
     action,
   ]);
@@ -677,12 +651,15 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _panelHeader('Quote Details', _outlineAction(
                 key: const Key('quote-edit-details'), label: 'Edit',
-                onTap: _editDetails)),
-              const SizedBox(height: 15),
-              _detailRow('Client', _draft.clientName),
-              _detailRow('Quote Number', _draft.quoteNumber.trim().isEmpty
-                  ? 'Assigned automatically on save' : _draft.quoteNumber),
-              _detailRow('Date', _dateText(_draft.date), divider: false),
+                onTap: _editDetails), expanded: _detailsExpanded,
+                onToggle: () => setState(() => _detailsExpanded = !_detailsExpanded)),
+              if (_detailsExpanded) ...[
+                const SizedBox(height: 15),
+                _detailRow('Client', _draft.clientName),
+                _detailRow('Quote Number', _draft.quoteNumber.trim().isEmpty
+                    ? 'Assigned automatically on save' : _draft.quoteNumber),
+                _detailRow('Date', _dateText(_draft.date), divider: false),
+              ],
             ]),
           ),
           const SizedBox(height: 20),
@@ -691,7 +668,11 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _panelHeader('Work Items', _outlineAction(
                 key: const Key('quote-add-items'), label: 'Add Items',
-                icon: Icons.add, onTap: _addItem)),
+                icon: Icons.add, onTap: _addItem), expanded: _itemsExpanded,
+                onToggle: () => setState(() => _itemsExpanded = !_itemsExpanded)),
+              if (!_itemsExpanded)
+                Padding(padding: const EdgeInsets.only(top: 12), child: Text('${_draft.items.length} · ${quoteMoney(_draft.subtotalMinor, _draft.currency)}')),
+              Offstage(offstage: !_itemsExpanded, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const SizedBox(height: 20),
               if (_draft.items.isEmpty)
                 const LocalizedUiText('No work items yet. Add an item to continue.',
@@ -708,6 +689,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                         .fold<int>(0, (sum, encoded) => sum + base64Decode(encoded).length),
                   ),
                 ],
+              ])),
             ]),
           ),
           const SizedBox(height: 20),
@@ -716,8 +698,6 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
               : quoteMoney(_draft.subtotalMinor, _draft.currency)),
           _pricingRow(_draft.vatConfirmed ? AppStrings.of(context).format('VAT ({rate}%)', {'rate': quotePercentText(_draft.vatBasisPoints)}) : 'VAT not specified — confirm rate',
               quoteMoney(_draft.vatMinor, _draft.currency)),
-          _pricingRow(_draft.depositFixedMinor == null ? AppStrings.of(context).format('Deposit ({rate}%)', {'rate': quotePercentText(_draft.depositBasisPoints)}) : 'Deposit due',
-              quoteMoney(_draft.depositMinor, _draft.currency)),
           Container(
             key: const Key('quote-grand-total'),
             color: const Color(0xFFEAF4FF),
@@ -798,7 +778,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
           ),
         );
         final approve = Sign2DigitalPrimaryButton(
-          key: const Key('quote-approve'), label: 'Approve and Send to Customer', compactLabel: true, onPressed: _approve);
+          key: const Key('quote-approve'), label: 'Send to Customer', compactLabel: true, onPressed: _approve);
         if (constraints.maxWidth < 680) {
           return Column(mainAxisSize: MainAxisSize.min, children: [
             SizedBox(width: double.infinity, child: save),
