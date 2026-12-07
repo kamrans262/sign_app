@@ -66,19 +66,19 @@ void main() {
     )));
     await tester.tap(find.text('Open signing result'));
     await tester.pumpAndSettle();
-    expect(find.text('Business Signature Added!'),findsOneWidget);
+    expect(find.text('Quote Created!'),findsOneWidget);
     expect(find.text('Document Signed!'),findsNothing);
     expect(find.text('Business Signed By:'),findsOneWidget);
     expect(find.text('Your signature has been saved. '
         'The customer signature is still pending.'),findsOneWidget);
-    await tester.ensureVisible(find.text('Preview Quote'));
-    await tester.tap(find.text('Preview Quote'));
+    await tester.ensureVisible(find.text('Preview'));
+    await tester.tap(find.text('Preview'));
     expect(previews,1);
     await tester.ensureVisible(find.text('Close'));
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     expect(find.text('Open signing result'),findsOneWidget);
-    expect(find.text('Business Signature Added!'),findsNothing);
+    expect(find.text('Quote Created!'),findsNothing);
   });
 
   testWidgets('quotation sent reuses success screen with only Done', (tester) async {
@@ -90,10 +90,10 @@ void main() {
       onClose: () => closed++,
     )));
     await tester.pumpAndSettle();
-    expect(find.text('Quotation Sent!'), findsOneWidget);
+    expect(find.text('Quote Created!'), findsOneWidget);
     expect(find.text('The quotation has been sent to the customer for signature.'), findsOneWidget);
     expect(find.text('Document Signed!'), findsNothing);
-    expect(find.text('Preview Quote'), findsNothing);
+    expect(find.text('Preview'), findsNothing);
     expect(find.text('Close'), findsNothing);
     final done = find.byKey(const Key('quotation-sent-done'));
     await tester.ensureVisible(done);
@@ -101,6 +101,21 @@ void main() {
     expect(closed, 1);
     expect(tester.takeException(), isNull);
   });
+
+  for (final label in ['Addendum', 'Invoice']) {
+    testWidgets('$label creation success has no signature claims', (tester) async {
+      await tester.pumpWidget(MaterialApp(home: DocumentSignedSuccessScreen.created(
+        title: '$label Created!', documentLabel: label, number: '001', projectName: 'Roof repair',
+      )));
+      await tester.pumpAndSettle();
+      expect(find.text('$label Created!'), findsOneWidget);
+      expect(find.text('$label # 001'), findsOneWidget);
+      expect(find.text('Business Signed By:'), findsNothing);
+      expect(find.text('Signed By:'), findsNothing);
+      expect(find.byKey(const Key('document-created-done')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('manual quote tour exposes the quote flow', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: QuoteUiDemoScreen()));

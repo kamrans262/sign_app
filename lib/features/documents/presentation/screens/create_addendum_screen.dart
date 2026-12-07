@@ -31,6 +31,7 @@ import '../../domain/addendum_signature_request.dart';
 import '../../domain/document_record.dart';
 import '../../services/addendum_voice_extraction_service.dart';
 import 'document_details_screen.dart';
+import '../../../quotes/presentation/screens/document_signed_success_screen.dart';
 
 /// Flutter-only addendum editing. Neither "Create" nor AI asserts server approval.
 class CreateAddendumScreen extends StatefulWidget {
@@ -529,9 +530,17 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
         final details = await RemoteDocumentRepository.shared
             .details(saved.id);
         if (!mounted) return;
-        _notice(_editMode
-            ? 'Addendum saved to your company. Review before approving.'
-            : 'Addendum draft saved to the company; review before approving.');
+        if (!_editMode) {
+          await Navigator.of(context).push<void>(MaterialPageRoute<void>(
+            builder: (_) => DocumentSignedSuccessScreen.created(
+              title: 'Addendum Created!', documentLabel: 'Addendum',
+              number: saved.number, projectName: original.project,
+            ),
+          ));
+          if (!mounted) return;
+        } else {
+          _notice('Addendum saved to your company. Review before approving.');
+        }
         unawaited(Navigator.of(context).pushReplacement<void, void>(
           MaterialPageRoute(builder: (_) => DocumentDetailsScreen(
             documentId: details.id,
@@ -664,7 +673,7 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
           enabled: !_creating && !_loadingExisting && !_loadingVat, primaryOutline: true, compactLabel: true)),
         const SizedBox(width: 10),
         Expanded(child: Sign2DigitalOutlinedButton(
-          key: const Key('addendum-review'), label: 'View Draft', onPressed: _reviewAddendum,
+          key: const Key('addendum-review'), label: 'Preview', onPressed: _reviewAddendum,
           enabled: !_creating && !_loadingExisting && !_loadingVat, primaryOutline: true, compactLabel: true)),
       ]),
       const SizedBox(height: 10),

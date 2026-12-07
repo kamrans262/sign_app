@@ -28,6 +28,7 @@ import '../../../jobs/services/voice_job_extraction_service.dart';
 import '../../../jobs/services/voice_recorder_service.dart';
 import '../../../labour/data/demo_labour_repository.dart';
 import '../../../quotes/domain/quote_review_models.dart';
+import '../../../quotes/presentation/screens/document_signed_success_screen.dart';
 import '../../../quotes/presentation/widgets/sign2digital_document_items_table.dart';
 import '../../data/demo_invoice_repository.dart';
 import '../../data/remote_invoice_repository.dart';
@@ -810,6 +811,13 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         if (_repository is RemoteInvoiceRepository) {
           final created = await _repository
               .createInvoice(draft);
+          if (!mounted) return;
+          await Navigator.of(context).push<void>(MaterialPageRoute<void>(
+            builder: (_) => DocumentSignedSuccessScreen.created(
+              title: 'Invoice Created!', documentLabel: 'Invoice',
+              number: created.number, projectName: created.project,
+            ),
+          ));
           if (mounted) { Navigator.of(context).pop(created); }
         } else {
           await _repository.saveDraft(draft);

@@ -68,6 +68,10 @@ class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {
 
 const _translations = <String, Map<String, String>>{
   'fr': {
+    'Quote Created!': 'Devis créé !',
+    'Addendum Created!': 'Avenant créé !',
+    'Invoice Created!': 'Facture créée !',
+    'Your document has been created successfully.': 'Votre document a été créé avec succès.',
     'Quotation approved. Tap Send to Customer to continue signing or retry email.': 'Devis approuvé. Appuyez sur Envoyer au client pour poursuivre la signature ou réessayer l’envoi.',
     'Business signature saved. Email was not confirmed. Tap Send to Customer to retry.': 'Signature de l’entreprise enregistrée. Envoi non confirmé. Appuyez sur Envoyer au client pour réessayer.',
     'Quotation Sent!': 'Devis envoyé !',
@@ -1762,6 +1766,10 @@ const _translations = <String, Map<String, String>>{
     'Record {amount} as already refunded? This does not initiate a bank transfer.': 'Enregistrer {amount} comme déjà remboursé ? Aucun virement bancaire ne sera initié.',
   },
   'de': {
+    'Quote Created!': 'Offerte erstellt!',
+    'Addendum Created!': 'Nachtrag erstellt!',
+    'Invoice Created!': 'Rechnung erstellt!',
+    'Your document has been created successfully.': 'Ihr Dokument wurde erfolgreich erstellt.',
     'Quotation approved. Tap Send to Customer to continue signing or retry email.': 'Offerte genehmigt. Tippen Sie auf An Kunden senden, um die Unterschrift oder den Versand fortzusetzen.',
     'Business signature saved. Email was not confirmed. Tap Send to Customer to retry.': 'Firmenunterschrift gespeichert. E-Mail-Versand nicht bestätigt. Tippen Sie auf An Kunden senden.',
     'Quotation Sent!': 'Offerte gesendet!',
@@ -3456,6 +3464,10 @@ const _translations = <String, Map<String, String>>{
     'Record {amount} as already refunded? This does not initiate a bank transfer.': '{amount} als bereits erstattet erfassen? Dadurch wird keine Banküberweisung ausgelöst.',
   },
   'it': {
+    'Quote Created!': 'Preventivo creato!',
+    'Addendum Created!': 'Appendice creata!',
+    'Invoice Created!': 'Fattura creata!',
+    'Your document has been created successfully.': 'Il documento è stato creato con successo.',
     'Quotation approved. Tap Send to Customer to continue signing or retry email.': 'Preventivo approvato. Tocca Invia al cliente per continuare la firma o riprovare l’invio.',
     'Business signature saved. Email was not confirmed. Tap Send to Customer to retry.': 'Firma aziendale salvata. Invio non confermato. Tocca Invia al cliente per riprovare.',
     'Quotation Sent!': 'Preventivo inviato!',

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:sign2digital/core/localization/localized_ui_text.dart';
+import 'package:sign2digital/core/localization/app_strings.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
 import 'package:printing/printing.dart';
 
@@ -15,15 +16,31 @@ import '../widgets/sign2digital_quote_summary_card.dart';
 class DocumentSignedSuccessScreen extends StatelessWidget {
   const DocumentSignedSuccessScreen({
     super.key,
-    required this.data,
+    required QuoteSignedDisplayData data,
     this.onViewSignedDocument,
     this.onClose,
     this.businessSignaturePending = false,
     this.quotationSent = false,
     this.onPreviewQuote,
-  });
+  }) : _signedData = data, _createdTitle = null, _createdNumber = null,
+       _createdProject = null, _createdLabel = null;
 
-  final QuoteSignedDisplayData data;
+  /// Confirmed creation only, without fabricating signature or delivery data.
+  const DocumentSignedSuccessScreen.created({
+    super.key,
+    required String title,
+    required String documentLabel,
+    required String number,
+    required String projectName,
+  }) : _signedData = null, _createdTitle = title, _createdNumber = number,
+       _createdProject = projectName, _createdLabel = documentLabel,
+       businessSignaturePending = false, quotationSent = false,
+       onViewSignedDocument = null, onClose = null, onPreviewQuote = null;
+
+  final QuoteSignedDisplayData? _signedData;
+  QuoteSignedDisplayData get data => _signedData!;
+  final String? _createdTitle, _createdNumber, _createdProject, _createdLabel;
+  bool get _creationOnly => _createdTitle != null;
   final VoidCallback? onViewSignedDocument;
   final VoidCallback? onClose;
   /// The business has signed, but the customer has not yet done so.
@@ -134,14 +151,14 @@ class DocumentSignedSuccessScreen extends StatelessWidget {
                     children: [
                       const Center(child: Sign2DigitalAnimatedSuccess()),
                       const SizedBox(height: 20),
-                      LocalizedUiText(quotationSent ? 'Quotation Sent!' : businessSignaturePending
-                          ? 'Business Signature Added!' : 'Document Signed!',
+                      LocalizedUiText(_createdTitle ?? ((quotationSent || businessSignaturePending)
+                          ? 'Quote Created!' : 'Document Signed!'),
                         textAlign: TextAlign.center,
                         style: TextStyle(fontFamily: 'Inter', fontSize: 24,
                           fontWeight: FontWeight.w700, color: AppColors.dark)),
                       const SizedBox(height: 10),
                       LocalizedUiText(
-                        quotationSent ? 'The quotation has been sent to the customer for signature.' : businessSignaturePending
+                        _creationOnly ? 'Your document has been created successfully.' : quotationSent ? 'The quotation has been sent to the customer for signature.' : businessSignaturePending
                           ? 'Your signature has been saved. '
                             'The customer signature is still pending.'
                           : 'Thank you. Your signatures have been successfully added to the document',
@@ -150,7 +167,7 @@ class DocumentSignedSuccessScreen extends StatelessWidget {
                           fontWeight: FontWeight.w500,
                           color: AppColors.secondaryText),
                       ),
-                      if (data.demoOnly) ...[
+                      if (!_creationOnly && data.demoOnly) ...[
                         const SizedBox(height: 12),
                         const LocalizedUiText(
                           'UI DEMO ONLY — no document has actually been signed.',
@@ -162,15 +179,29 @@ class DocumentSignedSuccessScreen extends StatelessWidget {
                         ),
                       ],
                       const SizedBox(height: 20),
-                      _quoteCard(),
-                      const SizedBox(height: 20),
-                      _detailsCard(),
+                      if (_creationOnly)
+                        Sign2DigitalQuoteSummaryCard(
+                          quoteNumber: _createdNumber!, projectName: _createdProject!,
+                          titleOverride: '${AppStrings.of(context).tr(_createdLabel!)} # $_createdNumber',
+                          linkedStyle: true,
+                        )
+                      else ...[
+                        _quoteCard(),
+                        const SizedBox(height: 20),
+                        _detailsCard(),
+                      ],
                       const Spacer(),
                       const SizedBox(height: 40),
-                      if (quotationSent)
+                      if (_creationOnly)
+                        Sign2DigitalPrimaryButton(
+                          key: const Key('document-created-done'), label: 'Done',
+                          labelWeight: FontWeight.w600,
+                          onPressed: () => Navigator.of(context).pop(),
+                        )
+                      else if (quotationSent)
                         Sign2DigitalPrimaryButton(
                           key: const Key('quotation-sent-done'),
-                          label: 'Done',
+                          label: 'Done', labelWeight: FontWeight.w600,
                           onPressed: onClose ?? () {
                             if (!Sign2DigitalNavigation.selectDashboardTab(context, 0)) {
                               Navigator.of(context).popUntil((route) => route.isFirst);
@@ -180,7 +211,8 @@ class DocumentSignedSuccessScreen extends StatelessWidget {
                       else ...[
                       Sign2DigitalPrimaryButton(
                         label: businessSignaturePending
-                            ? 'Preview Quote' : 'View Signed Document',
+                            ? 'Preview' : 'View Signed Document',
+                        labelWeight: FontWeight.w600,
                         enabled: !businessSignaturePending ||
                             onPreviewQuote != null,
                         onPressed: businessSignaturePending
@@ -211,7 +243,7 @@ class DocumentSignedSuccessScreen extends StatelessWidget {
                           ),
                           child: const LocalizedUiText('Close', style: TextStyle(
                             fontFamily: 'Inter', fontSize: 16,
-                            fontWeight: FontWeight.w500,
+                            fontWeight: FontWeight.w600,
                           )),
                         ),
                       ),

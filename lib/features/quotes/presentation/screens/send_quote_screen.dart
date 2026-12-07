@@ -1025,6 +1025,7 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
                             padding: const EdgeInsets.only(top: 20),
                             child: Sign2DigitalPrimaryButton(
                               key: const Key('send-quote-submit'),
+                              labelWeight: FontWeight.w600,
                               label: _liveSigning && _linkMode
                                   ? (_currentRequest?.hasVerifiedBusinessSignature == true
                                     ? 'Generate New Link' : 'Generate Signing Link')

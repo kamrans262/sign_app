@@ -216,7 +216,7 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10)),
       ),
-      child: LocalizedUiText('Review and Sign', style: _text(16, color: Colors.white)),
+      child: LocalizedUiText('Review and Sign', style: _text(16, weight: FontWeight.w600, color: Colors.white)),
     ),
   );
 
@@ -418,7 +418,7 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
         side: const BorderSide(color: AppColors.primary),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
       child: LocalizedUiText('Download PDF', textAlign: TextAlign.center,
-        style: _text(16, color: AppColors.primary)),
+        style: _text(16, weight: FontWeight.w600, color: AppColors.primary)),
     ));
     final send = SizedBox(height: 48, child: FilledButton(
       key: const Key('quote-preview-share'),
@@ -426,7 +426,7 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
       style: FilledButton.styleFrom(backgroundColor: AppColors.primary,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
       child: LocalizedUiText('Send to Customer', textAlign: TextAlign.center,
-        style: _text(16, color: Colors.white)),
+        style: _text(16, weight: FontWeight.w600, color: Colors.white)),
     ));
     if (widget.verifiedSignedPdf != null) {
       return SizedBox(width: double.infinity, child: save);

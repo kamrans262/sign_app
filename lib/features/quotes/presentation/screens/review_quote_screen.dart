@@ -854,7 +854,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       onPressed: _savingToServer ? null : _addItem,
       icon: const Icon(Icons.add, size: 22, color: AppColors.primary),
       label: const LocalizedUiText('Add Item', style: TextStyle(
-        fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w600,
+        fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w600,
         color: AppColors.primary)),
       style: OutlinedButton.styleFrom(
         side: const BorderSide(color: AppColors.primary),
@@ -1067,7 +1067,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
           Expanded(child: _draftAction('Save Draft',
             const Key('quote-save-draft'), _saveDraft)),
           const SizedBox(width: 10),
-          Expanded(child: _draftAction('View Draft',
+          Expanded(child: _draftAction('Preview',
             const Key('quote-view-draft'), _viewDraft)),
         ]),
         const SizedBox(height: 10),

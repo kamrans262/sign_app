@@ -409,9 +409,9 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                               ),
                         ),
                         const SizedBox(width: 10),
-                        const LocalizedUiText(
+                        LocalizedUiText(
                           'Generate Draft',
-                          style: AppTextStyles.primaryButton,
+                          style: AppTextStyles.primaryButton.copyWith(fontWeight: FontWeight.w600),
                         ),
                       ],
                     ),

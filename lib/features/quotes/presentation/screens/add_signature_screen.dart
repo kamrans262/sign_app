@@ -474,7 +474,7 @@ class _AddSignatureScreenState extends State<AddSignatureScreen> {
                   ]),
                   const SizedBox(height: 40),
                   Sign2DigitalPrimaryButton(
-                    label: 'Confirm Signature',
+                    label: 'Confirm Signature', labelWeight: FontWeight.w600,
                     onPressed: _confirm,
                     loading: _submitting,
                   ),
