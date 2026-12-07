@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import '../../../core/services/active_company_session.dart';
 import '../../../core/services/sign_api_client.dart';
 import '../../auth/data/mobile_auth_repository.dart';
@@ -30,6 +31,7 @@ class RemoteNotificationRepository {
       : _api = api ?? MobileAuthRepository.shared.api;
 
   static final shared = RemoteNotificationRepository();
+  static final changes = ValueNotifier<int>(0);
   final SignApiClient _api;
 
   int _company() {
@@ -53,6 +55,22 @@ class RemoteNotificationRepository {
 
   static int _int(Object? raw) =>
       raw is num ? raw.toInt() : int.tryParse(raw.toString()) ?? 0;
+
+  /// Read the authoritative unread total without downloading the entire inbox.
+  Future<int> unreadCount() async {
+    final company = _company();
+    final response = await _api.get('/api/v1/notifications',
+      companyScoped: true, queryParameters: {
+        'page': '1', 'per_page': '1', 'unread_only': '1', 'quote_links': '1',
+      });
+    _check(company);
+    final raw = _map(response['data'])['unread_count'];
+    final count = raw is int ? raw : int.tryParse(raw.toString());
+    if (count == null || count < 0) {
+      throw const SignApiException('Invalid unread notification count.');
+    }
+    return count;
+  }
 
   Future<NotificationInboxSnapshot> list() async {
     final company = _company(), records = <InAppNotification>[];
@@ -108,12 +126,14 @@ class RemoteNotificationRepository {
     await _api.post('/api/v1/notifications/$id/read',
       companyScoped: true);
     _check(company);
+    changes.value++;
   }
 
   Future<void> markAllRead() async {
     final company = _company();
     await _api.post('/api/v1/notifications/read-all', companyScoped: true);
     _check(company);
+    changes.value++;
   }
 
   Future<void> dismiss(int id) async {
@@ -122,5 +142,6 @@ class RemoteNotificationRepository {
     await _api.delete('/api/v1/notifications/$id',
       companyScoped: true);
     _check(company);
+    changes.value++;
   }
 }

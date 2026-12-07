@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../../core/services/active_company_session.dart';
@@ -24,6 +25,8 @@ class M20PushCoordinator with WidgetsBindingObserver {
   static const _permissionRequestedKey = 's2d.m20.push.permission.requested.v1';
   final M20PushApi _api;
   final ValueNotifier<int> inboxChanges = ValueNotifier<int>(0);
+  static const _androidAlerts = MethodChannel('sign2digital/notification_alerts');
+  final Set<String> _foregroundIds = <String>{};
 
   StreamSubscription<String>? _refreshSubscription;
   StreamSubscription<RemoteMessage>? _messageSubscription;
@@ -68,8 +71,21 @@ class M20PushCoordinator with WidgetsBindingObserver {
       (fid) { unawaited(_registerIfEnabled(fid)); },
       onError: (Object _) {},
     );
-    _messageSubscription = FirebaseMessaging.onMessage.listen((_) {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      _androidAlerts.setMethodCallHandler((call) async {
+        if (call.method == 'open' && call.arguments is Map) {
+          _onOpenedData(Map<String, dynamic>.from(call.arguments as Map));
+        }
+      });
+      unawaited(_androidAlerts.invokeMapMethod<String, dynamic>('takeInitial')
+          .then<void>((data) { if (data != null) _onOpenedData(data); })
+          .catchError((Object _) {}));
+    }
+    _messageSubscription = FirebaseMessaging.onMessage.listen((message) {
       inboxChanges.value++;
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        unawaited(_showAndroidForeground(message));
+      }
     });
     _openedSubscription = FirebaseMessaging.onMessageOpenedApp.listen((message) {
       _onOpened(message);
@@ -80,11 +96,34 @@ class M20PushCoordinator with WidgetsBindingObserver {
     _companyChanged();
   }
 
-  void _onOpened(RemoteMessage message) {
-    final company = int.tryParse(message.data['company_id'] ?? '');
+  Future<void> _showAndroidForeground(RemoteMessage message) async {
+    final company = int.tryParse(message.data['company_id']?.toString() ?? '');
+    final id = int.tryParse(message.data['notification_id']?.toString() ?? '');
+    final notification = message.notification;
+    if (!MobileAuthRepository.shared.isSignedIn || company == null ||
+        company != ActiveCompanySession.companyId || id == null || id < 1 ||
+        notification == null) return;
+    final key = '$company:$id';
+    if (!_foregroundIds.add(key)) return;
+    if (_foregroundIds.length > 200) _foregroundIds.remove(_foregroundIds.first);
+    try {
+      await _androidAlerts.invokeMethod<void>('show', {
+        'company_id': company.toString(), 'notification_id': id.toString(),
+        'title': notification.title ?? 'Sign2Digital',
+        'body': notification.body ?? '',
+      });
+    } catch (_) {
+      // Native notifications are best effort, and must respect OS settings.
+    }
+  }
+
+  void _onOpened(RemoteMessage message) => _onOpenedData(message.data);
+
+  void _onOpenedData(Map<String, dynamic> data) {
+    final company = int.tryParse(data['company_id']?.toString() ?? '');
     if (company == null || company < 1) { return; }
     _pendingOpenCompany = company;
-    _pendingNotificationId = int.tryParse(message.data['notification_id'] ?? '');
+    _pendingNotificationId = int.tryParse(data['notification_id']?.toString() ?? '');
     _tryOpen();
   }
 
@@ -108,6 +147,7 @@ class M20PushCoordinator with WidgetsBindingObserver {
   }
 
   void _companyChanged() {
+    _foregroundIds.clear();
     if (!MobileAuthRepository.shared.isSignedIn ||
         ActiveCompanySession.companyId == null) { return; }
     _tryOpen();
@@ -124,6 +164,7 @@ class M20PushCoordinator with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      inboxChanges.value++;
       unawaited(syncRegistration());
     }
   }
@@ -293,6 +334,10 @@ class M20PushCoordinator with WidgetsBindingObserver {
     _refreshSubscription?.cancel();
     _messageSubscription?.cancel();
     _openedSubscription?.cancel();
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      _androidAlerts.setMethodCallHandler(null);
+    }
+    _foregroundIds.clear();
     _started = false;
   }
 }
