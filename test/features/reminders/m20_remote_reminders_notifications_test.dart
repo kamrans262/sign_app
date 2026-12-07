@@ -75,6 +75,28 @@ void main() {
     client.dispose();
   });
 
+  test('dashboard count uses one row and the authoritative unread total', () async {
+    final client = api((request) async {
+      expect(request.headers['X-Company-Id'], '7');
+      expect(request.url.path, '/api/v1/notifications');
+      expect(request.url.queryParameters['per_page'], '1');
+      expect(request.url.queryParameters['unread_only'], '1');
+      return http.Response(jsonEncode({'data': {'records': [], 'unread_count': 127}}), 200);
+    });
+    expect(await RemoteNotificationRepository(api: client).unreadCount(), 127);
+    client.dispose();
+  });
+
+  test('dashboard count rejects responses from a previous company', () async {
+    final client = api((request) async {
+      ActiveCompanySession.set(8);
+      return http.Response(jsonEncode({'data': {'unread_count': 10}}), 200);
+    });
+    await expectLater(RemoteNotificationRepository(api: client).unreadCount(),
+      throwsA(isA<SignApiException>()));
+    client.dispose();
+  });
+
   test('M20 inbox is real, unread scoped, and action endpoints authenticated', () async {
     final calls=<String>[];
     final client=api((request) async {
@@ -97,9 +119,11 @@ void main() {
     final snapshot=await inbox.list();
     expect(snapshot.unreadCount,1);
     expect(snapshot.records.single.title,'Client-provided title');
+    final revision = RemoteNotificationRepository.changes.value;
     await inbox.markRead(54);
     await inbox.markAllRead();
     await inbox.dismiss(54);
+    expect(RemoteNotificationRepository.changes.value, revision + 3);
     expect(calls,[
       'GET /api/v1/notifications',
       'POST /api/v1/notifications/54/read',
