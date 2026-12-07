@@ -508,7 +508,7 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
 
   Future<void> _sendForSignature() async {
     if (_busy || _loadingSecureLink) return;
-    final recipient = _sendDraft.email.trim();
+    final recipient = (_linkMode ? _quote.clientEmail : _sendDraft.email).trim();
     if (recipient.isEmpty ||
         recipient.toLowerCase() != _quote.clientEmail.trim().toLowerCase()) {
       _notify('Signature requests must use the email on the approved customer record.');
@@ -538,9 +538,9 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
             final ok = await _confirmSigningChange('Resend signature request?',
               'Email another signing request? The previous link will stop working.', 'Resend Request');
             if (!mounted || !ok) return;
+            setState(() => _serverSecureLink = null);
             final result = await service.resend(_quote, existing.id);
             if (!mounted) return;
-            setState(() => _serverSecureLink = null);
             _rememberSignatureRequest(result);
             _notify('Customer signing request sent by email.');
           } else if (_usableLink == null) {
@@ -926,18 +926,20 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
         const SizedBox(width: 10),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(link != null ? 'Secure document link' :
+            LocalizedUiText(link != null ? 'Secure document link' :
                 _alreadySigned ? 'Quotation Signed' :
                 _loadingSecureLink ? 'Preparing secure document link' :
                 'Secure document link unavailable',
                 style: _style(14, weight: FontWeight.w600)),
             const SizedBox(height: 4),
-            Text(link?.toString() ??
+            LocalizedUiText(link?.toString() ??
                 (_loadingSecureLink
                     ? 'Generating a protected link for this approved quote…'
                     : _secureLinkError ?? (_liveSigning
                       ? (_alreadySigned ? 'Open Documents to view the final PDF.'
-                        : 'Add your business signature to generate a customer signing link.')
+                        : _currentRequest?.hasVerifiedBusinessSignature == true
+                          ? 'Generate a new link to share this signed-by-business quotation.'
+                          : 'Add your business signature to generate a customer signing link.')
                       : 'A protected link is available for approved saved quotes.')),
               softWrap: true, style: _style(12, color: _hint)),
             if (_liveSigning && _secureLinkError != null && !_loadingSecureLink)
@@ -1018,7 +1020,7 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _content(),
-                        if (!_linkMode || (!_alreadySigned && _usableLink == null))
+                        if (!_alreadySigned && (!_linkMode || _usableLink == null))
                           Padding(
                             padding: const EdgeInsets.only(top: 20),
                             child: Sign2DigitalPrimaryButton(

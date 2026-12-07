@@ -20,6 +20,7 @@ import 'document_signed_success_screen.dart';
 import '../widgets/sign2digital_document_status_timeline.dart';
 import '../widgets/sign2digital_signature_action_card.dart';
 import 'customer_document_view_screen.dart';
+import 'send_quote_screen.dart';
 
 /// Tracking screen. A share-sheet open does NOT establish a sent/viewed/signed
 /// event. Pass verified events obtained from a trusted integration explicitly.
@@ -116,38 +117,12 @@ class _SignatureRequestScreenState extends State<SignatureRequestScreen> with Wi
       _notify('Add the customer email to the approved quote first.');
       return;
     }
-    // Reuse the approved Switch Company selection sheet; do not introduce
-    // a new signing dialog, color or visual component.
-    final choice = await Sign2DigitalSelectionSheet.show(
-      context,
-      title: 'Request Signature',
-      subtitle: '$email — ${_quote.clientName}',
-      icon: Icons.draw_outlined,
-      options: const ['Send by Email', 'Copy Signing Link'],
-      iconForOption: (option) => option == 'Send by Email'
-          ? Icons.mail_outline : Icons.link_outlined,
-    );
-    if (choice == null || !mounted) return;
     setState(() => _resending = true);
     try {
-      final result = await RemoteSignatureRequestRepository.shared.create(
-        _quote,
-        signerName: _quote.clientName,
-        signerEmail: email,
-        delivery: choice == 'Send by Email' ? 'email' : 'link',
-      );
-      if (!mounted) return;
-      setState(() {
-        _serverRequestId = result.id;
-        _tracking = result.tracking;
-      });
-      if (choice == 'Send by Email') {
-        _notify('Signature request email sent to $email.');
-      } else {
-        await _copyLink();
-      }
-    } catch (error) {
-      if (mounted) _notify('Unable to create signature request: $error');
+      await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+        builder: (_) => SendQuoteScreen(quote: _quote.copy(), tracking: _tracking),
+      ));
+      if (mounted) await _loadRemoteRequest();
     } finally {
       if (mounted) setState(() => _resending = false);
     }
@@ -188,6 +163,12 @@ class _SignatureRequestScreenState extends State<SignatureRequestScreen> with Wi
   Uri? get _link => _tracking.usableUrl(DateTime.now());
 
   Future<void> _copyLink() async {
+    if (_quote.serverId != null && !_quote.isDemo && !_tracking.signed && !_tracking.completed &&
+        (_tracking.timeOf(QuoteDocumentEventType.businessSigned) == null ||
+         _tracking.statusAt(DateTime.now()) == QuoteSignatureStatus.expired)) {
+      await _createRequest();
+      return;
+    }
     Uri? link=_link;
     if(link==null && _serverRequestId!=null && !_loadingRequest && !_resending) {
       if (_tracking.signed || _tracking.completed) {
@@ -235,7 +216,8 @@ class _SignatureRequestScreenState extends State<SignatureRequestScreen> with Wi
       return;
     }
     if (_serverRequestId != null &&
-        _tracking.statusAt(DateTime.now()) == QuoteSignatureStatus.expired) {
+        (_tracking.statusAt(DateTime.now()) == QuoteSignatureStatus.expired ||
+         _tracking.timeOf(QuoteDocumentEventType.businessSigned) == null)) {
       await _createRequest();
       return;
     }
