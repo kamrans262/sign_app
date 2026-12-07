@@ -14,6 +14,7 @@ class Sign2DigitalPhotoSourceCard extends StatelessWidget {
     required this.iconAsset,
     required this.onTap,
     this.enabled = true,
+    this.decoration,
   });
 
   final String title;
@@ -21,6 +22,7 @@ class Sign2DigitalPhotoSourceCard extends StatelessWidget {
   final String iconAsset;
   final VoidCallback onTap;
   final bool enabled;
+  final BoxDecoration? decoration;
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +33,7 @@ class Sign2DigitalPhotoSourceCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         child: Sign2DigitalOutlinedContainer(
           constraints: const BoxConstraints(minHeight: 118),
+          decoration: decoration,
           padding: const EdgeInsets.all(12),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,

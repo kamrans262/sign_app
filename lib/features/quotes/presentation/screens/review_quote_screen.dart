@@ -25,7 +25,7 @@ import '../../../../core/widgets/sign2digital_primary_button.dart';
 import '../../domain/quote_review_models.dart';
 import '../../data/remote_quote_repository.dart';
 import '../../../auth/data/mobile_auth_repository.dart';
-import '../../../../core/widgets/sign2digital_outlined_container.dart';
+import '../widgets/sign2digital_quote_shadow_panel.dart';
 import '../../../clients/presentation/widgets/sign2digital_details_tabs.dart';
 import '../widgets/sign2digital_quote_work_item_card.dart';
 import 'quote_preview_screen.dart';
@@ -643,22 +643,29 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       english: '${date.day} ${months[date.month - 1]} ${date.year}');
   }
 
-  Widget _outlineAction({required String label, required VoidCallback onTap,
-      required Key key, IconData? icon}) {
-    return OutlinedButton.icon(
-      key: key,
-      onPressed: onTap,
-      icon: Icon(icon ?? Icons.edit_outlined, size: 18),
-      label: LocalizedUiText(label, maxLines: 1, style: const TextStyle(fontFamily: 'Inter',
-          fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.primary)),
+  Widget _editDetailsAction() => IconButton(
+    key: const Key('quote-edit-details'),
+    tooltip: AppStrings.of(context).tr('Edit Quote Details'),
+    onPressed: _savingToServer ? null : _editDetails,
+    icon: const Icon(Icons.edit_outlined, size: 22, color: AppColors.primary),
+  );
+
+  Widget _addItemAction() => SizedBox(
+    width: double.infinity,
+    height: 48,
+    child: OutlinedButton.icon(
+      key: const Key('quote-add-items'),
+      onPressed: _savingToServer ? null : _addItem,
+      icon: const Icon(Icons.add, size: 22, color: AppColors.primary),
+      label: const LocalizedUiText('Add Item', style: TextStyle(
+        fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w600,
+        color: AppColors.primary)),
       style: OutlinedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        minimumSize: const Size(0, 40),
         side: const BorderSide(color: AppColors.primary),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
-    );
-  }
+    ),
+  );
 
   Widget _panelHeader(String heading, Widget? action, {
     required bool expanded, required VoidCallback onToggle, Key? toggleKey,
@@ -669,7 +676,6 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
         child: LocalizedUiText(heading, style: const TextStyle(fontFamily: 'Inter',
           fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.dark))),
     )),
-    if (action != null) ...[const SizedBox(width: 8), action],
     const SizedBox(width: 4),
     IconButton(
       tooltip: AppStrings.of(context).tr(expanded ? 'Collapse' : 'Expand'),
@@ -680,6 +686,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
     ),
+    if (action != null) ...[const SizedBox(width: 4), action],
   ]);
 
   Widget _detailRow(String label, String value, {bool divider = true}) => Column(children: [
@@ -722,12 +729,11 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
               child: const Text('FIGMA DEMO — sample content only. Not an AI-generated quote.',
                   style: TextStyle(fontFamily: 'Inter', color: AppColors.dark))),
           ],
-          Sign2DigitalOutlinedContainer(
+          Sign2DigitalQuoteShadowPanel(
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _panelHeader('Quote Details', _outlineAction(
-                key: const Key('quote-edit-details'), label: 'Edit',
-                onTap: _editDetails), expanded: _detailsExpanded,
+              _panelHeader('Quote Details', _editDetailsAction(),
+                expanded: _detailsExpanded,
                 toggleKey: const Key('quote-details-toggle'),
                 onToggle: () { FocusManager.instance.primaryFocus?.unfocus(); setState(() => _detailsExpanded = !_detailsExpanded); }),
               if (_detailsExpanded) ...[
@@ -740,12 +746,10 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
             ]),
           ),
           const SizedBox(height: 20),
-          Sign2DigitalOutlinedContainer(
+          Sign2DigitalQuoteShadowPanel(
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _panelHeader('Work Items', _outlineAction(
-                key: const Key('quote-add-items'), label: 'Add Items',
-                icon: Icons.add, onTap: _addItem), expanded: _itemsExpanded,
+              _panelHeader('Work Items', null, expanded: _itemsExpanded,
                 toggleKey: const Key('quote-items-toggle'),
                 onToggle: () { FocusManager.instance.primaryFocus?.unfocus(); setState(() => _itemsExpanded = !_itemsExpanded); }),
               if (!_itemsExpanded)
@@ -773,12 +777,14 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                         .fold<int>(0, (sum, encoded) => sum + base64Decode(encoded).length),
                   ),
                 ],
+              const SizedBox(height: 16),
+              _addItemAction(),
               ])),
             ]),
           ),
           const SizedBox(height: 20),
           _pricingRow('Subtotal', _draft.subtotalMinor == null
-              ? '${quoteMoney(_draft.validSubtotalMinor, _draft.currency)} (partial)'
+              ? (_draft.items.isEmpty ? quoteMoney(0, _draft.currency) : '${quoteMoney(_draft.validSubtotalMinor, _draft.currency)} (partial)')
               : quoteMoney(_draft.subtotalMinor, _draft.currency)),
           _pricingRow(_draft.vatConfirmed ? AppStrings.of(context).format('VAT ({rate}%)', {'rate': quotePercentText(_draft.vatBasisPoints)}) : 'VAT not specified — confirm rate',
               quoteMoney(_draft.vatMinor, _draft.currency)),
@@ -797,14 +803,14 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                   fontWeight: FontWeight.w600, color: AppColors.dark))),
             ]),
           ),
-          if (!_draft.allItemPricesValid) ...[
+          if (_draft.items.isNotEmpty && !_draft.allItemPricesValid) ...[
             const SizedBox(height: 8),
             const LocalizedUiText('Pricing incomplete — resolve amber fields before approval.',
               style: TextStyle(fontFamily: 'Inter', fontSize: 12,
                   color: Color(0xFFE6A23C))),
           ],
           const SizedBox(height: 25),
-          Sign2DigitalOutlinedContainer(
+          Sign2DigitalQuoteShadowPanel(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _panelHeader('Terms & Conditions', null, expanded: _termsExpanded,

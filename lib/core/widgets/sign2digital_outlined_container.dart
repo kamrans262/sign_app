@@ -17,19 +17,21 @@ class Sign2DigitalOutlinedContainer extends StatelessWidget {
     required this.child,
     this.padding = EdgeInsets.zero,
     this.constraints,
+    this.decoration,
     super.key,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
   final BoxConstraints? constraints;
+  final BoxDecoration? decoration;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       constraints: constraints,
       padding: padding,
-      decoration: Sign2DigitalOutlinedDecoration.standard,
+      decoration: decoration ?? Sign2DigitalOutlinedDecoration.standard,
       child: child,
     );
   }

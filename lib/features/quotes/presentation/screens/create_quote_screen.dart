@@ -131,7 +131,7 @@ class CreateQuoteScreen extends StatefulWidget {
           vatBasisPoints: preferences.vatBasisPoints ?? 0,
           vatConfirmed: preferences.vatBasisPoints != null, validUntil: now.add(const Duration(days: 30)),
           terms: preferences.texts['quote_terms'] ?? AppStrings.of(context).tr('This quotation is valid until the stated date. Work begins upon acceptance and receipt of the agreed deposit, where applicable. Additional work requires customer approval and may incur extra charges. Estimated schedules may change due to unforeseen circumstances or material availability. Payment follows the agreed terms. Applicable taxes are shown in the quotation.'),
-          items: [QuoteReviewWorkItem(id: 'manual-${now.microsecondsSinceEpoch}', title: '', description: '', quantity: '1')],
+          items: [],
         );
         await Sign2DigitalNavigation.open<void>(context,
           ReviewQuoteScreen(initialDraft: draft, clientRepository: repo, allowAiCreation: true));
@@ -303,8 +303,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
       vatConfirmed: false,
       validUntil: now.add(const Duration(days: 30)),
       terms: AppStrings.of(context).tr('This quotation is valid until the stated date. Work begins upon acceptance and receipt of the agreed deposit, where applicable. Additional work requires customer approval and may incur extra charges. Estimated schedules may change due to unforeseen circumstances or material availability. Payment follows the agreed terms. Applicable taxes are shown in the quotation.'),
-      items: [QuoteReviewWorkItem(id: 'manual-${now.microsecondsSinceEpoch}',
-        title: '', description: '', quantity: '1')],
+      items: [],
     );
     Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
       builder: (_) => ReviewQuoteScreen(initialDraft: draft),

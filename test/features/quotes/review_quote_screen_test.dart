@@ -10,6 +10,9 @@ import 'package:sign2digital/features/quotes/presentation/screens/review_quote_s
 import 'package:sign2digital/features/quotes/presentation/screens/quote_ai_processing_screen.dart';
 import 'package:sign2digital/features/quotes/presentation/screens/quote_preview_screen.dart';
 import 'package:sign2digital/features/quotes/presentation/widgets/sign2digital_quote_work_item_card.dart';
+import 'package:sign2digital/features/quotes/presentation/widgets/sign2digital_quote_shadow_panel.dart';
+import 'package:sign2digital/features/jobs/presentation/widgets/sign2digital_photo_source_card.dart';
+import 'package:sign2digital/features/quotes/presentation/screens/create_quote_screen.dart';
 
 class _QuoteClientDirectory extends ClientRepository {
   int loads = 0;
@@ -30,6 +33,34 @@ class _QuoteClientDirectory extends ClientRepository {
 
 void main() {
   setUp(QuoteReviewSessionStore.clear);
+
+  testWidgets('new manual quote starts empty and adds work items below the list', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) =>
+      Scaffold(body: TextButton(
+        onPressed: () => CreateQuoteScreen.openReview(context, clientId: '42',
+          clientName: 'Anne Example', repository: _QuoteClientDirectory()),
+        child: const Text('Start quote'),
+      )))));
+    await tester.tap(find.text('Start quote'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReviewQuoteScreen), findsOneWidget);
+    expect(find.byType(Sign2DigitalQuoteWorkItemCard), findsNothing);
+    expect(find.byType(Sign2DigitalQuoteShadowPanel), findsNWidgets(3));
+    final edit = find.byKey(const Key('quote-edit-details'));
+    expect(tester.widget(edit), isA<IconButton>());
+    final add = find.byKey(const Key('quote-add-items'));
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(find.byType(Sign2DigitalQuoteWorkItemCard), findsOneWidget);
+    final item = find.byType(Sign2DigitalQuoteWorkItemCard);
+    expect(tester.getTopLeft(add).dy, greaterThan(tester.getTopLeft(item).dy));
+    final sources = tester.widgetList<Sign2DigitalPhotoSourceCard>(
+      find.byType(Sign2DigitalPhotoSourceCard));
+    expect(sources.length, 2);
+    expect(sources.every((source) => source.decoration?.boxShadow?.isNotEmpty == true), isTrue);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('draft preview uses current edits without saving or approving', (tester) async {
     final draft = QuoteReviewDraft(id: 'draft-preview-current', date: DateTime(2026, 12, 7),

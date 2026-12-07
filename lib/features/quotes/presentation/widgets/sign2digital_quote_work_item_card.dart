@@ -8,6 +8,7 @@ import 'package:sign2digital/core/localization/localized_ui_text.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/quote_review_models.dart';
 import 'sign2digital_quote_item_field.dart';
+import 'sign2digital_quote_shadow_panel.dart';
 
 /// Content-sized editable work item. No fixed cell height, no clipped values.
 class Sign2DigitalQuoteWorkItemCard extends StatefulWidget {
@@ -241,6 +242,7 @@ class _Sign2DigitalQuoteWorkItemCardState extends State<Sign2DigitalQuoteWorkIte
         IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(child: Sign2DigitalPhotoSourceCard(
             key: ValueKey('quote-item-upload-${item.id}'),
+            decoration: Sign2DigitalQuoteShadowPanel.decoration,
             title: 'Upload', description: 'Choose existing photos',
             iconAsset: 'assets/icons/cloud-upload-outlined.svg',
             enabled: !_picking, onTap: () => _pickPhotos(camera: false),
@@ -248,6 +250,7 @@ class _Sign2DigitalQuoteWorkItemCardState extends State<Sign2DigitalQuoteWorkIte
           const SizedBox(width: 16),
           Expanded(child: Sign2DigitalPhotoSourceCard(
             key: ValueKey('quote-item-camera-${item.id}'),
+            decoration: Sign2DigitalQuoteShadowPanel.decoration,
             title: 'Camera', description: 'Take a photo',
             iconAsset: 'assets/icons/camera-outlined.svg',
             enabled: !_picking, onTap: () => _pickPhotos(camera: true),
