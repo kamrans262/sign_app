@@ -1,5 +1,5 @@
 import 'package:file_picker/file_picker.dart';
-import '../../quotes/domain/quote_review_models.dart' show parseQuoteMinorUnits;
+import '../../quotes/domain/quote_review_models.dart' show parseQuoteMinorUnits, QuoteReviewWorkItem;
 
 /// Local-only Flutter draft. No server delivery, signature, or audit event.
 class AddendumDraft {
@@ -12,6 +12,7 @@ class AddendumDraft {
     this.linkedDocumentId,
     this.logo,
     this.photos = const [],
+    this.items,
     this.isCreatedLocally = false,
     this.additionalWork = '',
     this.quantity = '',
@@ -35,6 +36,8 @@ class AddendumDraft {
   final String? linkedDocumentId;
   final PlatformFile? logo;
   final List<String> photos;
+  /// Null identifies a legacy single-entry addendum; empty is a structured note-only draft.
+  final List<QuoteReviewWorkItem>? items;
   final bool isCreatedLocally;
   /// Optional for non-financial changes; fully validated if any work is added.
   final String additionalWork;
@@ -52,10 +55,14 @@ class AddendumDraft {
   final String currency;
   final int? quoteServerId;
 
-  bool get hasPricedWork => additionalWork.trim().isNotEmpty ||
-      quantity.trim().isNotEmpty || unitPrice.trim().isNotEmpty;
+  bool get hasPricedWork => items != null ? items!.isNotEmpty :
+      additionalWork.trim().isNotEmpty || quantity.trim().isNotEmpty || unitPrice.trim().isNotEmpty;
 
   int? get subtotalMinor {
+    if (items != null) {
+      if (items!.any((item) => item.totalMinor == null)) return null;
+      return items!.fold<int>(0, (sum, item) => sum + item.totalMinor!);
+    }
     if (!hasPricedWork) return 0;
     final count = int.tryParse(quantity.trim());
     final unit = parseQuoteMinorUnits(unitPrice);
@@ -87,7 +94,7 @@ class AddendumDraft {
     String? linkedDocumentNumber, String? linkedJobId,
     String? linkedClientId,
     DateTime? effectiveDate, String? linkedDocumentId,
-    PlatformFile? logo, List<String>? photos, bool? isCreatedLocally,
+    PlatformFile? logo, List<String>? photos, List<QuoteReviewWorkItem>? items, bool? isCreatedLocally,
     int? serverId, int? serverRevision, String? serverStatus,
     String? currency, int? quoteServerId,
     bool removeLinkedDocument = false, bool removeLogo = false,
@@ -100,6 +107,7 @@ class AddendumDraft {
     linkedDocumentId: removeLinkedDocument ? null : linkedDocumentId ?? this.linkedDocumentId,
     logo: removeLogo ? null : logo ?? this.logo,
     photos: List<String>.unmodifiable(photos ?? this.photos),
+    items: (items ?? this.items)?.map((item) => item.copy()).toList(growable: false),
     isCreatedLocally: isCreatedLocally ?? this.isCreatedLocally,
     additionalWork: additionalWork ?? this.additionalWork,
     quantity: quantity ?? this.quantity,
@@ -125,12 +133,18 @@ class AddendumDraft {
       'Select a linked document.',
     if (vatBasisPoints < 0 || vatBasisPoints > 10000)
       'VAT must be between 0% and 100%.',
-    if (hasPricedWork && additionalWork.trim().isEmpty)
+    if (items != null && items!.length > 50) 'Maximum 50 work items.',
+    if (items != null && items!.any((item) => item.title.trim().isEmpty))
+      'Item title is required.',
+    if (items != null && items!.any((item) => item.validQuantity == null || item.priceMinor == null))
+      'Pricing incomplete — resolve amber fields before approval.',
+    if ((subtotalMinor ?? 0) > 10000000000000) 'Addendum total exceeds the supported range.',
+    if (items == null && hasPricedWork && additionalWork.trim().isEmpty)
       'Describe the additional work.',
-    if (hasPricedWork && (int.tryParse(quantity.trim()) == null ||
+    if (items == null && hasPricedWork && (int.tryParse(quantity.trim()) == null ||
         int.parse(quantity.trim()) < 1 || int.parse(quantity.trim()) > 100000))
       'Quantity must be a whole number between 1 and 100000.',
-    if (hasPricedWork && (parseQuoteMinorUnits(unitPrice) == null ||
+    if (items == null && hasPricedWork && (parseQuoteMinorUnits(unitPrice) == null ||
         parseQuoteMinorUnits(unitPrice)! <= 0))
       'Enter a valid positive unit price.',
   ];

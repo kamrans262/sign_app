@@ -81,7 +81,13 @@ class AddendumPdfService {
         pw.SizedBox(height: 6),
         pw.Text(draft.description),
         pw.SizedBox(height: 18),
-        if (draft.hasPricedWork) ...[
+        if (draft.items != null) ...[
+          for (final item in draft.items!) ...[
+            detail(tr('Description'), '${item.title}\n${item.description}'),
+            detail(tr('Quantity'), item.quantity),
+            detail(tr('Unit price'), quoteMoney(item.priceMinor, draft.currency)),
+          ],
+        ] else if (draft.hasPricedWork) ...[
           detail(tr('Additional work'), draft.additionalWork),
           detail(tr('Quantity'), draft.quantity),
           detail(tr('Unit price'), quoteMoney(

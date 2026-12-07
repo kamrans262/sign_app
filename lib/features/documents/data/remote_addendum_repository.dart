@@ -65,6 +65,15 @@ class RemoteAddendumRepository {
     final cents = _int(minor);
     final unit = minor == null ? '' :
         '${cents ~/ 100}.${(cents % 100).toString().padLeft(2, '0')}';
+    final rawItems = raw['items'];
+    final items = rawItems is List ? List<QuoteReviewWorkItem>.generate(rawItems.length, (i) {
+      final row = Map<String, dynamic>.from(rawItems[i] as Map);
+      final cents = _int(row['unit_price_minor']);
+      return QuoteReviewWorkItem(id: 'addendum-item-$i', title: (row['title'] ?? '').toString(),
+        description: (row['description'] ?? '').toString(), quantity: row['quantity'].toString(),
+        unitPrice: '${cents ~/ 100}.${(cents % 100).toString().padLeft(2, '0')}',
+        photos: (row['photos'] as List? ?? const []).cast<String>());
+    }) : null;
     final draft = AddendumDraft(
       id: 'addendum-$id',
       serverId: id, serverRevision: revision,
@@ -72,6 +81,7 @@ class RemoteAddendumRepository {
       currency: (raw['currency'] ?? 'CHF').toString(),
       quoteServerId: _int(raw['quote_id']) > 0 ? _int(raw['quote_id']) : null,
       number: (raw['number'] ?? '').toString(),
+      items: items,
       photos: raw['photos'] is List ? List<String>.unmodifiable((raw['photos'] as List).cast<String>()) : const [],
       title: (raw['title'] ?? '').toString(),
       description: (raw['change_description'] ?? '').toString(),
@@ -91,6 +101,18 @@ class RemoteAddendumRepository {
     }
     AddendumDraftSession.rememberRemote(draft);
     return draft;
+  }
+
+  Future<String> nextNumberPreview() async {
+    final company = _company();
+    final data = _payload(await _api.get('/api/v1/addenda/next-number', companyScoped: true));
+    _check(company);
+    final number = data['number'];
+    if (_int(data['company_id']) != company || data['provisional'] != true ||
+        number is! String || !RegExp(r'^ADD-[0-9]+$').hasMatch(number)) {
+      throw const SignApiException('Invalid addendum number preview.');
+    }
+    return number;
   }
 
   Future<AddendumDraft> get(int id) async {
@@ -115,11 +137,17 @@ class RemoteAddendumRepository {
       'title': draft.title.trim(),
       'change_description': draft.description.trim(),
       'effective_date': _date(draft.effectiveDate!),
-      'additional_work': draft.additionalWork.trim().isEmpty
-          ? null : draft.additionalWork.trim(),
-      'quantity': draft.hasPricedWork ? int.parse(draft.quantity.trim()) : null,
-      'unit_price_minor': draft.hasPricedWork
-          ? parseQuoteMinorUnits(draft.unitPrice) : null,
+      if (draft.items == null) ...{
+        'additional_work': draft.additionalWork.trim().isEmpty ? null : draft.additionalWork.trim(),
+        'quantity': draft.hasPricedWork ? int.parse(draft.quantity.trim()) : null,
+        'unit_price_minor': draft.hasPricedWork ? parseQuoteMinorUnits(draft.unitPrice) : null,
+      } else 'items': [
+        for (final item in draft.items!) {
+          'title': item.title.trim(), 'description': item.description.trim(),
+          'quantity': item.validQuantity, 'unit_price_minor': item.priceMinor,
+          'photos': item.photos,
+        },
+      ],
       'vat_basis_points': draft.vatBasisPoints,
       'photos': draft.photos,
       if (draft.serverId == null) 'source_signed_artifact_id':
@@ -131,6 +159,10 @@ class RemoteAddendumRepository {
         : await _api.request('PATCH', '/api/v1/addenda/${draft.serverId}', data: body, companyScoped: true);
     _check(company);
     final raw = _payload(response)['addendum'];
+    if (draft.items != null && (raw is! Map<String, dynamic> || raw['items'] is! List ||
+        (raw['items'] as List).length != draft.items!.length)) {
+      throw const SignApiException('The server did not confirm the work items.');
+    }
     if (draft.photos.isNotEmpty && (raw is! Map<String, dynamic> ||
         raw['photos'] is! List || (raw['photos'] as List).length != draft.photos.length ||
         !Iterable<int>.generate(draft.photos.length).every((i) =>
