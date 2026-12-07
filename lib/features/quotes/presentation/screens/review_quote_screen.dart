@@ -1108,7 +1108,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
           child: Center(child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 900),
             child: Sign2DigitalDetailsTabs(key: const Key('quote-creation-mode'),
-              labels: const ['Manual', 'AI'], selectedIndex: _aiSelected ? 1 : 0,
+              labels: const ['Manual', 'Dictate AI'], selectedIndex: _aiSelected ? 1 : 0,
               expandToWidth: true, filledSelection: true, onSelected: _selectCreationMode),
           )),
         ),

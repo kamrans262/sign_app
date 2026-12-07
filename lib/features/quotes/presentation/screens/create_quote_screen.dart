@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import '../../../../core/services/active_company_session.dart';
 import '../../../../core/widgets/sign2digital_selection_sheet.dart';
 import '../../../clients/data/client_repository.dart';
+import '../../../clients/data/device_phone_contact_source.dart';
+import '../../../../core/services/sign_api_client.dart';
 import '../../../clients/data/remote_client_repository.dart';
 import '../../../clients/data/demo_client_repository.dart';
 import '../../../clients/domain/client_profile.dart';
@@ -79,6 +81,7 @@ class CreateQuoteScreen extends StatefulWidget {
     String? clientId, String? jobId, String? companyId,
     String? clientName, String? clientEmail, String? clientPhone, String? clientAddress,
     ClientRepository? repository,
+    PhoneContactSource? contactSource,
   }) async {
     await Sign2DigitalNavigation.runOnce<void>(context, 'create-quote-entry', () async {
       final company = ActiveCompanySession.companyId;
@@ -110,9 +113,17 @@ class CreateQuoteScreen extends StatefulWidget {
           if (result is ClientProfile) {
             selected = result;
           } else if (result == 'create' && ActiveCompanySession.canWrite('clients')) {
-            final input = await Sign2DigitalNavigation.open<ClientDraft>(context, const AddClientScreen());
-            if (!valid() || input == null) return;
-            selected = await repo.createClient(input);
+            selected = await Sign2DigitalNavigation.open<ClientProfile>(context, AddClientScreen(
+              contactSource: contactSource,
+              saveForQuote: (ClientDraft input) async {
+                if (!valid() || !ActiveCompanySession.canWrite('clients')) {
+                  throw const SignApiException('Company changed while saving client.');
+                }
+                final saved = await repo.createClient(input);
+                if (!valid()) throw const SignApiException('Company changed while saving client.');
+                return saved;
+              },
+            ));
           }
           if (!valid() || selected == null) return;
         }
