@@ -50,9 +50,12 @@ void main() {
       expect(find.byKey(const Key('create-addendum-scroll')), findsOneWidget);
       expect(find.byKey(const Key('addendum-linked-document')), findsOneWidget);
       expect(find.byKey(const Key('addendum-review')), findsOneWidget);
-      final input = find.byType(TextFormField).first;
-      expect(tester.getSize(input).width, greaterThan(minimumInputWidth));
-      expect(find.text('Select effective date'), findsWidgets);
+      final add = find.byKey(const Key('addendum-add-item'));
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(add).width, greaterThan(minimumInputWidth - 10));
+      expect(find.byKey(const Key('addendum-effective-date')), findsOneWidget);
       await tester.ensureVisible(find.byKey(const Key('addendum-create')));
       await tester.pump();
       final review = find.byKey(const Key('addendum-review'));

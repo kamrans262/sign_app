@@ -67,6 +67,7 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
   final List<QuoteReviewWorkItem> _items = [];
   int _vatBasisPoints = -1;
   bool _loadingVat = false;
+  bool _dateExplicit = false;
   String? _nextNumber;
   int _itemSerial = 0;
   int _itemGeneration = 0;
@@ -108,6 +109,7 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
     _description.text = existing?.description ?? '';
     _vatBasisPoints = existing?.vatBasisPoints ?? (_live ? -1 : 0);
     _effectiveDate = existing?.effectiveDate ?? DateTime.now();
+    _dateExplicit = existing?.effectiveDate != null;
     _logo = existing?.logo;
     if (existing != null) _restoreItems(existing);
     if (_live && existing == null && !_editMode) _loadDefaults();
@@ -170,6 +172,7 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
         _description.text = remote.description;
         _vatBasisPoints = remote.vatBasisPoints;
         _effectiveDate = remote.effectiveDate;
+        _dateExplicit = true;
         _restoreItems(remote);
       });
       if (remote.linkedDocumentId != null) {
@@ -360,7 +363,7 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );
-    if (picked != null && mounted) setState(() => _effectiveDate = picked);
+    if (picked != null && mounted) setState(() { _effectiveDate = picked; _dateExplicit = true; });
   }
 
   String _dateText(DateTime? value) {
@@ -393,7 +396,7 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
         }
         _itemGeneration++;
       }
-      if (_effectiveDate == null && result.effectiveDate != null) {
+      if (!_dateExplicit && result.effectiveDate != null) {
         _effectiveDate = result.effectiveDate; applied++;
       }
     });

@@ -121,7 +121,15 @@ class _AddendumApprovalConfirmationState
       Text(widget.draft.title),
       const SizedBox(height: 8),
       Text(widget.draft.description),
-      if (widget.draft.hasPricedWork) ...[
+      if (widget.draft.items != null) ...[
+        for (final item in widget.draft.items!) ...[
+          const Divider(),
+          Text(item.title),
+          if (item.description.isNotEmpty) Text(item.description),
+          Text('${item.quantity} × ${quoteMoney(item.priceMinor, widget.draft.currency)}'),
+          Text(quoteMoney(item.totalMinor, widget.draft.currency)),
+        ],
+      ] else if (widget.draft.hasPricedWork) ...[
         const SizedBox(height: 8),
         Text(AppStrings.of(context).format('Additional work: {value}', {'value': widget.draft.additionalWork})),
         Text(AppStrings.of(context).format('Quantity: {value}', {'value': widget.draft.quantity})),

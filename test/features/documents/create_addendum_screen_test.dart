@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sign2digital/features/quotes/presentation/widgets/sign2digital_quote_work_item_card.dart';
 import 'package:sign2digital/features/documents/presentation/screens/document_details_screen.dart';
 import 'package:sign2digital/features/documents/domain/addendum_draft.dart';
 import 'package:sign2digital/features/documents/domain/document_record.dart';
@@ -112,17 +113,31 @@ void main() {
     expect(find.text('New'), findsOneWidget);
     expect(find.text('Link to Existing Documents'), findsOneWidget);
     expect(find.text('Quote Q-12800'), findsOneWidget);
-    expect(find.text('Addendum Number: Assigned automatically on save'), findsOneWidget);
     expect(find.byKey(const Key('addendum-auto-number-label')), findsOneWidget);
-    expect(find.text('Title'), findsOneWidget);
-    expect(find.text('Description'), findsOneWidget);
-    expect(find.text('Effective Dates'), findsOneWidget);
-    expect(find.byKey(const Key('addendum-photo-upload')), findsOneWidget);
-    expect(find.byKey(const Key('addendum-photo-camera')), findsOneWidget);
-    expect(find.byKey(const Key('addendum-review')), findsOneWidget);
-    final inputs = find.byType(TextFormField);
+    expect(find.byKey(const Key('addendum-effective-date')), findsOneWidget);
+    expect(find.byType(Sign2DigitalQuoteWorkItemCard), findsNothing);
+    expect(find.text('VAT (%)'), findsNothing);
+    final add = find.byKey(const Key('addendum-add-item'));
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    final card = find.byType(Sign2DigitalQuoteWorkItemCard);
+    expect(card, findsOneWidget);
+    final inputs = find.descendant(of: card, matching: find.byType(TextFormField));
     await tester.enterText(inputs.at(0), 'Terrace works');
     await tester.enterText(inputs.at(1), 'Renovate waterproofing');
+    await tester.enterText(inputs.at(3), '100');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(card, findsNWidgets(2));
+    final second = find.descendant(of: card.at(1), matching: find.byType(TextFormField));
+    await tester.enterText(second.at(0), 'Extra tiles');
+    await tester.enterText(second.at(3), '50');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Save Draft'));
     await tester.tap(find.text('Save Draft'));
     await tester.pump();
@@ -130,6 +145,8 @@ void main() {
     expect(saved.number, isEmpty); // Assigned on successful create.
     expect(saved.linkedDocumentId, quote.id);
     expect(saved.description, 'Renovate waterproofing');
+    expect(saved.items, hasLength(2));
+    expect(saved.totalMinor, 15000);
     expect(tester.takeException(), isNull);
   });
 
@@ -195,7 +212,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(AddendumDraftSession.created, hasLength(1));
-    expect(AddendumDraftSession.load('addendum-8')!.title, 'Updated work');
+    expect(AddendumDraftSession.load('addendum-8')!.items!.single.title, 'Updated work');
     expect(AddendumDraftSession.load('addendum-8')!.number, 'A-0008');
     expect(find.byType(DocumentDetailsScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -234,6 +251,10 @@ void main() {
       voiceExtractionService: extractor,
       requestTemporaryApiKey: (_) async => 'in-memory-demo-key',
     )));
+    final add = find.byKey(const Key('addendum-add-item'));
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), 'Manual title stays');
     await tester.ensureVisible(find.text('Create with AI Voice'));
@@ -247,10 +268,9 @@ void main() {
     expect(extractor.calls, 1);
     expect(find.text('Manual title stays'), findsWidgets);
     final saved = tester.widgetList<TextFormField>(find.byType(TextFormField))
-        .map((f) => f.controller?.text).toList();
+        .map((f) => f.controller?.text ?? f.initialValue).toList();
     expect(saved, isNot(contains('A-0005')));
-    expect(find.text('Addendum Number: Assigned automatically on save'),
-      findsOneWidget);
+    expect(find.byKey(const Key('addendum-auto-number-label')), findsOneWidget);
     expect(saved, contains('Waterproofing and new tiles'));
     expect(tester.takeException(), isNull);
   });

@@ -68,6 +68,10 @@ class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {
 
 const _translations = <String, Map<String, String>>{
   'fr': {
+    'Edit Addendum Details': 'Modifier les détails de l’avenant',
+    'Set default VAT in App Settings': 'Définissez la TVA par défaut dans les paramètres',
+    'Maximum 50 work items.': '50 postes au maximum.',
+    'The server did not confirm the work items.': 'Le serveur n’a pas confirmé les postes.',
     'Addendum Details': 'Détails de l’avenant',
     'Additional work (optional)': 'Travaux supplémentaires (facultatif)',
     'No addenda yet.': 'Aucun avenant.',
@@ -1752,6 +1756,10 @@ const _translations = <String, Map<String, String>>{
     'Record {amount} as already refunded? This does not initiate a bank transfer.': 'Enregistrer {amount} comme déjà remboursé ? Aucun virement bancaire ne sera initié.',
   },
   'de': {
+    'Edit Addendum Details': 'Nachtragsdetails bearbeiten',
+    'Set default VAT in App Settings': 'Standard-MwSt. in den Einstellungen festlegen',
+    'Maximum 50 work items.': 'Maximal 50 Positionen.',
+    'The server did not confirm the work items.': 'Der Server hat die Positionen nicht bestätigt.',
     'Addendum Details': 'Nachtragsdetails',
     'Additional work (optional)': 'Zusatzarbeiten (optional)',
     'No addenda yet.': 'Keine Nachträge.',
@@ -3436,6 +3444,10 @@ const _translations = <String, Map<String, String>>{
     'Record {amount} as already refunded? This does not initiate a bank transfer.': '{amount} als bereits erstattet erfassen? Dadurch wird keine Banküberweisung ausgelöst.',
   },
   'it': {
+    'Edit Addendum Details': 'Modifica dettagli appendice',
+    'Set default VAT in App Settings': 'Imposta l’IVA predefinita nelle impostazioni',
+    'Maximum 50 work items.': 'Massimo 50 voci.',
+    'The server did not confirm the work items.': 'Il server non ha confermato le voci.',
     'Addendum Details': 'Dettagli appendice',
     'Additional work (optional)': 'Lavori aggiuntivi (facoltativi)',
     'No addenda yet.': 'Nessuna appendice.',
