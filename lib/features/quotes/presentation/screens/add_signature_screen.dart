@@ -445,8 +445,11 @@ class _AddSignatureScreenState extends State<AddSignatureScreen> {
                 children: [
                   Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   if (widget.allowSavedSignature) ...[
-                    TextButton(onPressed: _loadingSaved || _submitting ? null : _chooseSaved,
-                      child: const LocalizedUiText('Use saved signature')),
+                    Sign2DigitalPrimaryButton(
+                      key: const Key('signature-use-saved'),
+                      label: 'Use saved signature', labelWeight: FontWeight.w600,
+                      enabled: !_submitting, loading: _loadingSaved, onPressed: _chooseSaved),
+                    const SizedBox(height: 20),
                   ],
                   if (_savedChoice != null) ...[
                     Sign2DigitalSignatureDisplay(signaturePng: _savedChoice),

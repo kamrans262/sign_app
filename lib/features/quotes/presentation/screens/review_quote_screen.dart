@@ -544,6 +544,15 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     }
   }
 
+  Future<void> _viewDraft() async {
+    if (_savingToServer || _editingDetails) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final snapshot = _draft.copy()..approvedLocally = false;
+    await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+      builder: (_) => QuotePreviewScreen(quote: snapshot, draftPreview: true),
+    ));
+  }
+
   Future<void> _saveDraft() async {
     if (_savingToServer) return;
     if (_remoteMode) {
@@ -827,42 +836,43 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
     child: Center(child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 900),
-      child: LayoutBuilder(builder: (context, constraints) {
-        final save = SizedBox(height: 48,
-          child: OutlinedButton(
-            key: const Key('quote-save-draft'),
-            onPressed: _saveDraft,
-            style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: AppColors.primary),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
-            child: const LocalizedUiText('Save Draft', textAlign: TextAlign.center,
-                style: TextStyle(fontFamily: 'Inter', fontSize: 16,
-                fontWeight: FontWeight.w600, color: AppColors.primary)),
-          ),
-        );
-        final approve = Sign2DigitalPrimaryButton(
-          key: const Key('quote-approve'), label: 'Send to Customer', labelWeight: FontWeight.w600, onPressed: _approve);
-        if (constraints.maxWidth < 680) {
-          return Column(mainAxisSize: MainAxisSize.min, children: [
-            SizedBox(width: double.infinity, child: save),
-            const SizedBox(height: 10),
-            approve,
-          ]);
-        }
-        return Row(children: [
-          Expanded(child: save),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          Expanded(child: _draftAction('Save Draft',
+            const Key('quote-save-draft'), _saveDraft)),
           const SizedBox(width: 10),
-          Expanded(child: approve),
-        ]);
-      }),
+          Expanded(child: _draftAction('View Draft',
+            const Key('quote-view-draft'), _viewDraft)),
+        ]),
+        const SizedBox(height: 10),
+        Sign2DigitalPrimaryButton(
+          key: const Key('quote-approve'), label: 'Send to Customer',
+          labelWeight: FontWeight.w600, enabled: !_savingToServer, onPressed: _approve),
+      ]),
     )),
+  );
+
+  Widget _draftAction(String label, Key key, VoidCallback action) => SizedBox(
+    height: 48,
+    child: OutlinedButton(
+      key: key,
+      onPressed: _savingToServer ? null : action,
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        side: const BorderSide(color: AppColors.primary),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+      child: FittedBox(fit: BoxFit.scaleDown,
+        child: LocalizedUiText(label, maxLines: 1, softWrap: false,
+          style: const TextStyle(fontFamily: 'Inter', fontSize: 16,
+            fontWeight: FontWeight.w600, color: AppColors.primary))),
+    ),
   );
 
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppColors.white,
     body: SafeArea(child: Column(children: [
-      Sign2DigitalHeader(translateTitle: true, title: 'Review Quote',
+      Sign2DigitalHeader(translateTitle: true, title: 'Create Quote',
         trailing: widget.allowAiCreation && _aiSelected
           ? const SupportAiPromptHint(module: 'quotes') : null,
         onBack: () => Navigator.of(context).maybePop()),

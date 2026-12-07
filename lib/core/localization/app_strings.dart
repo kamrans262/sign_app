@@ -68,6 +68,9 @@ class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {
 
 const _translations = <String, Map<String, String>>{
   'fr': {
+    'View Draft': 'Voir le brouillon',
+    'Draft Preview': 'Aperçu du brouillon',
+    'Draft — not approved or sent': 'Brouillon — non approuvé ni envoyé',
     'Generate Signing Link': 'Générer le lien de signature',
     'Replace signing request?': 'Remplacer la demande de signature ?',
     'This quotation has an earlier request without a business signature. The old link will stop working only after you confirm your business signature.': 'Ce devis possède une demande sans signature de l’entreprise. L’ancien lien sera désactivé uniquement après confirmation de votre signature.',
@@ -1737,6 +1740,9 @@ const _translations = <String, Map<String, String>>{
     'Record {amount} as already refunded? This does not initiate a bank transfer.': 'Enregistrer {amount} comme déjà remboursé ? Aucun virement bancaire ne sera initié.',
   },
   'de': {
+    'View Draft': 'Entwurf ansehen',
+    'Draft Preview': 'Entwurfsvorschau',
+    'Draft — not approved or sent': 'Entwurf — nicht genehmigt oder gesendet',
     'Generate Signing Link': 'Signaturlink erstellen',
     'Replace signing request?': 'Signaturanfrage ersetzen?',
     'This quotation has an earlier request without a business signature. The old link will stop working only after you confirm your business signature.': 'Für diese Offerte besteht eine frühere Anfrage ohne Firmenunterschrift. Der alte Link wird erst nach Bestätigung Ihrer Unterschrift ungültig.',
@@ -3406,6 +3412,9 @@ const _translations = <String, Map<String, String>>{
     'Record {amount} as already refunded? This does not initiate a bank transfer.': '{amount} als bereits erstattet erfassen? Dadurch wird keine Banküberweisung ausgelöst.',
   },
   'it': {
+    'View Draft': 'Visualizza bozza',
+    'Draft Preview': 'Anteprima bozza',
+    'Draft — not approved or sent': 'Bozza — non approvata né inviata',
     'Generate Signing Link': 'Genera link di firma',
     'Replace signing request?': 'Sostituire la richiesta di firma?',
     'This quotation has an earlier request without a business signature. The old link will stop working only after you confirm your business signature.': 'Questo preventivo ha una richiesta precedente senza firma aziendale. Il vecchio link sarà disattivato solo dopo la conferma della firma.',

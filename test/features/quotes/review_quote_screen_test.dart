@@ -31,6 +31,37 @@ class _QuoteClientDirectory extends ClientRepository {
 void main() {
   setUp(QuoteReviewSessionStore.clear);
 
+  testWidgets('draft preview uses current edits without saving or approving', (tester) async {
+    final draft = QuoteReviewDraft(id: 'draft-preview-current', date: DateTime(2026, 12, 7),
+      clientName: 'Current Client', terms: 'Current terms', items: [
+        QuoteReviewWorkItem(id: 'one', title: 'Current work', description: '',
+          quantity: '1', unitPrice: '100.00'),
+      ]);
+    var saves = 0;
+    var approvals = 0;
+    await tester.pumpWidget(MaterialApp(home: ReviewQuoteScreen(
+      initialDraft: draft, onSaved: (_) => saves++, onApproved: (_) => approvals++)));
+    final save = find.byKey(const Key('quote-save-draft'));
+    final view = find.byKey(const Key('quote-view-draft'));
+    expect(tester.getTopLeft(save).dy, tester.getTopLeft(view).dy);
+    expect(tester.getTopLeft(save).dx, lessThan(tester.getTopLeft(view).dx));
+    await tester.tap(view);
+    await tester.pumpAndSettle();
+    final preview = tester.widget<QuotePreviewScreen>(find.byType(QuotePreviewScreen));
+    expect(preview.draftPreview, isTrue);
+    expect(preview.quote.clientName, 'Current Client');
+    expect(preview.quote.items.single.title, 'Current work');
+    expect(preview.quote.approvedLocally, isFalse);
+    expect(find.byKey(const Key('quote-draft-preview-label')), findsOneWidget);
+    expect(find.byKey(const Key('quote-preview-share')), findsNothing);
+    expect(saves, 0);
+    expect(approvals, 0);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(view, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('inline AI support belongs to header and actions remain at bottom', (tester) async {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -70,7 +101,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ReviewQuoteScreen), findsOneWidget);
     expect(find.byKey(const Key('quote-review-demo-banner')), findsOneWidget);
-    expect(find.text('Review Quote'), findsOneWidget);
+    expect(find.text('Create Quote'), findsOneWidget);
   });
 
   testWidgets('complete local quote opens preview without claiming server approval',

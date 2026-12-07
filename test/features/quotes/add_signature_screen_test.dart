@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sign2digital/core/widgets/sign2digital_primary_button.dart';
 import 'package:sign2digital/features/quotes/domain/quote_signature_draft.dart';
 import 'package:sign2digital/features/quotes/presentation/screens/add_signature_screen.dart';
 import 'package:sign2digital/features/quotes/presentation/screens/customer_document_view_screen.dart';
@@ -13,6 +14,7 @@ void main() {
   Widget screen({
     Future<bool> Function(QuoteSignatureDraft)? onSubmit,
     bool navigation = false,
+    bool allowSaved = false,
     ValueChanged<int>? onTabSelected,
     String requestId = 'request-01',
   }) => MaterialApp(home: AddSignatureScreen(
@@ -20,8 +22,19 @@ void main() {
     signerId: 'verified-signer', documentVersion: 'v1',
     consentReference: 'terms-v1', termsText: 'Test document terms and services.',
     onSubmit: onSubmit,
+    allowSavedSignature: allowSaved,
     showBusinessNavigation: navigation, onTabSelected: onTabSelected,
   ));
+
+  testWidgets('saved signature action uses primary button only for authorized flows', (tester) async {
+    await tester.pumpWidget(screen(allowSaved: true));
+    final action = find.byKey(const Key('signature-use-saved'));
+    expect(tester.widget<Sign2DigitalPrimaryButton>(action).label, 'Use saved signature');
+    expect(find.descendant(of: action, matching: find.byType(FilledButton)), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(screen());
+    expect(action, findsNothing);
+  });
 
   test('image header checks both content signatures', () {
     expect(isSupportedSignatureImage(Uint8List.fromList([1, 2, 3])), isFalse);

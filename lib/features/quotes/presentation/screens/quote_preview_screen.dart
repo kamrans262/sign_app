@@ -33,6 +33,7 @@ class QuotePreviewScreen extends StatefulWidget {
     super.key,
     required this.quote,
     this.customerView = false,
+    this.draftPreview = false,
     this.documentTitle = 'Quote',
     this.description,
     this.tracking,
@@ -60,6 +61,8 @@ class QuotePreviewScreen extends StatefulWidget {
   /// Customer mode reuses the same billing, work item, payment and terms UI.
   /// Business Quote Preview retains its original layout by default.
   final bool customerView;
+  /// Read-only preview of unsaved edits; never approve, deliver or sign here.
+  final bool draftPreview;
   final String documentTitle;
   final String? description;
   final QuoteDocumentTracking? tracking;
@@ -443,7 +446,7 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Colors.white,
     body: SafeArea(child: Column(children: [
-      Sign2DigitalHeader(title: widget.customerView ? 'Create Quote' : 'Quote Preview',
+      Sign2DigitalHeader(translateTitle: true, title: widget.draftPreview ? 'Draft Preview' : widget.customerView ? 'Create Quote' : 'Quote Preview',
           onBack: () => Navigator.of(context).maybePop()),
       Expanded(child: SingleChildScrollView(
         key: const Key('quote-preview-scroll'),
@@ -456,7 +459,12 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
                 padding: const EdgeInsets.only(bottom: 15),
                 child: Text('FIGMA DEMO — no AI quote or server approval has occurred.',
                   style: _text(12, color: const Color(0xFFE6A23C)))),
-              if (widget.customerView) _customerHeading(),
+              if (widget.draftPreview) ...[
+                LocalizedUiText('Draft — not approved or sent', key: const Key('quote-draft-preview-label'),
+                  style: _text(14, color: AppColors.secondaryText)),
+                const SizedBox(height: 12),
+              ],
+              if (widget.customerView && !widget.draftPreview) _customerHeading(),
               _quoteDocument(),
               if (widget.quote.payment?.iban.trim().isNotEmpty == true) ...[
                 const SizedBox(height: 20),
@@ -465,7 +473,9 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
               const SizedBox(height: 20),
               _terms(),
               const SizedBox(height: 60),
-              if (widget.customerView) _customerAction() else _actions(),
+              if (!widget.draftPreview) ...[
+                if (widget.customerView) _customerAction() else _actions(),
+              ],
             ]),
         )),
       )),
