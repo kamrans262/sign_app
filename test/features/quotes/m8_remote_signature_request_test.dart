@@ -46,6 +46,20 @@ void main() {
   setUp(()=>ActiveCompanySession.set(5));
   tearDown(ActiveCompanySession.clear);
 
+  test('email success needs a recorded send or retry, not a ready or viewed link', () {
+    RemoteSigningRequest request(String status, List<QuoteDocumentEventType> types) =>
+        RemoteSigningRequest(id: 101, status: status, tracking: QuoteDocumentTracking(
+          quoteId: 'local-quote', requestId: 'server-request',
+          events: [for (final type in types) QuoteDocumentEvent(
+            id: type.name, type: type, occurredAt: DateTime.utc(2026, 12, 7))],
+        ));
+    expect(request('ready', [QuoteDocumentEventType.businessSigned]).emailConfirmed, isFalse);
+    expect(request('viewed', [QuoteDocumentEventType.documentViewed]).emailConfirmed, isFalse);
+    expect(request('sent', []).emailConfirmed, isFalse);
+    expect(request('sent', [QuoteDocumentEventType.documentSent]).emailConfirmed, isTrue);
+    expect(request('sent', [QuoteDocumentEventType.reminderSent]).emailConfirmed, isTrue);
+  });
+
   test('create signing link uses authenticated tenant and only server events',
       () async {
     final calls=<String>[];
@@ -153,6 +167,7 @@ void main() {
     );
     expect(result.status,'sent');
     expect(result.tracking.sent,isTrue);
+    expect(result.emailConfirmed,isTrue);
     expect(calls,[
       'GET /api/v1/quotes/22/business-signature-context',
       'POST /api/v1/quotes/22/signature-requests',

@@ -744,6 +744,9 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       // Recovery after a prior submission: never require a second signature,
       // and never rotate an already emailed link just to show success.
       final delivered = existing.emailConfirmed ? existing : await service.resend(quote, existing.id);
+      if (!delivered.emailConfirmed) {
+        throw const SignApiException('Business signature saved. Email was not confirmed. Tap Send to Customer to retry.');
+      }
       requireEmail(delivered);
       _showQuoteSent(quote, delivered);
       return;
@@ -928,6 +931,11 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 900),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (_frozenForSending) ...[
+            const LocalizedUiText('Quotation approved. Tap Send to Customer to continue signing or retry email.',
+              style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.secondaryText)),
+            const SizedBox(height: 12),
+          ],
           if (_draft.isDemo) ...[
             Container(key: const Key('quote-review-demo-banner'),
               margin: const EdgeInsets.only(bottom: 20),

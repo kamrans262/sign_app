@@ -81,6 +81,27 @@ void main() {
     expect(find.text('Business Signature Added!'),findsNothing);
   });
 
+  testWidgets('quotation sent reuses success screen with only Done', (tester) async {
+    var closed = 0;
+    await tester.pumpWidget(MaterialApp(home: DocumentSignedSuccessScreen(
+      businessSignaturePending: true, quotationSent: true,
+      data: QuoteSignedDisplayData(documentId: 'confirmed-email', quoteNumber: 'Q-12',
+        projectName: 'Roof repair', signerName: 'Owner', signedAt: DateTime.utc(2026, 12, 7)),
+      onClose: () => closed++,
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Quotation Sent!'), findsOneWidget);
+    expect(find.text('The quotation has been sent to the customer for signature.'), findsOneWidget);
+    expect(find.text('Document Signed!'), findsNothing);
+    expect(find.text('Preview Quote'), findsNothing);
+    expect(find.text('Close'), findsNothing);
+    final done = find.byKey(const Key('quotation-sent-done'));
+    await tester.ensureVisible(done);
+    await tester.tap(done);
+    expect(closed, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('manual quote tour exposes the quote flow', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: QuoteUiDemoScreen()));
     expect(find.text('Northstar Renovations GmbH'), findsOneWidget);

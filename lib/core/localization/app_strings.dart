@@ -68,6 +68,8 @@ class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {
 
 const _translations = <String, Map<String, String>>{
   'fr': {
+    'Quotation approved. Tap Send to Customer to continue signing or retry email.': 'Devis approuvé. Appuyez sur Envoyer au client pour poursuivre la signature ou réessayer l’envoi.',
+    'Business signature saved. Email was not confirmed. Tap Send to Customer to retry.': 'Signature de l’entreprise enregistrée. Envoi non confirmé. Appuyez sur Envoyer au client pour réessayer.',
     'Quotation Sent!': 'Devis envoyé !',
     'The quotation has been sent to the customer for signature.': 'Le devis a été envoyé au client pour signature.',
     'Enter a valid customer email before sending.': 'Saisissez une adresse e-mail client valide avant l’envoi.',
@@ -1760,6 +1762,8 @@ const _translations = <String, Map<String, String>>{
     'Record {amount} as already refunded? This does not initiate a bank transfer.': 'Enregistrer {amount} comme déjà remboursé ? Aucun virement bancaire ne sera initié.',
   },
   'de': {
+    'Quotation approved. Tap Send to Customer to continue signing or retry email.': 'Offerte genehmigt. Tippen Sie auf An Kunden senden, um die Unterschrift oder den Versand fortzusetzen.',
+    'Business signature saved. Email was not confirmed. Tap Send to Customer to retry.': 'Firmenunterschrift gespeichert. E-Mail-Versand nicht bestätigt. Tippen Sie auf An Kunden senden.',
     'Quotation Sent!': 'Offerte gesendet!',
     'The quotation has been sent to the customer for signature.': 'Die Offerte wurde dem Kunden zur Unterschrift gesendet.',
     'Enter a valid customer email before sending.': 'Geben Sie vor dem Versand eine gültige Kunden-E-Mail-Adresse ein.',
@@ -3452,6 +3456,8 @@ const _translations = <String, Map<String, String>>{
     'Record {amount} as already refunded? This does not initiate a bank transfer.': '{amount} als bereits erstattet erfassen? Dadurch wird keine Banküberweisung ausgelöst.',
   },
   'it': {
+    'Quotation approved. Tap Send to Customer to continue signing or retry email.': 'Preventivo approvato. Tocca Invia al cliente per continuare la firma o riprovare l’invio.',
+    'Business signature saved. Email was not confirmed. Tap Send to Customer to retry.': 'Firma aziendale salvata. Invio non confermato. Tocca Invia al cliente per riprovare.',
     'Quotation Sent!': 'Preventivo inviato!',
     'The quotation has been sent to the customer for signature.': 'Il preventivo è stato inviato al cliente per la firma.',
     'Enter a valid customer email before sending.': 'Inserisci un indirizzo e-mail valido del cliente prima dell’invio.',

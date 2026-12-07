@@ -426,11 +426,13 @@ class _AddSignatureScreenState extends State<AddSignatureScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_submitting,
+    child: Scaffold(
     backgroundColor: Colors.white,
     body: SafeArea(child: Column(children: [
       Sign2DigitalHeader(translateTitle: true, title: 'Add Signature',
-        onBack: () => Navigator.of(context).maybePop()),
+        onBack: () { if (!_submitting) Navigator.of(context).maybePop(); }),
       Expanded(child: LayoutBuilder(builder: (context, viewport) =>
         SingleChildScrollView(
           key: const Key('signature-scroll'),
@@ -488,6 +490,7 @@ class _AddSignatureScreenState extends State<AddSignatureScreen> {
           onSelected: widget.onTabSelected!,
         )
       : null,
+    ),
   );
 }
 
