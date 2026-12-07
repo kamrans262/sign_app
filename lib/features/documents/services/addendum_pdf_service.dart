@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
@@ -91,6 +92,19 @@ class AddendumPdfService {
           quoteMoney(vat, 'CHF')),
         pw.Divider(),
         detail(tr('Addendum total'), quoteMoney(total, 'CHF')),
+        if (draft.photos.isNotEmpty) ...[
+          pw.SizedBox(height: 12),
+          pw.Text(tr('Attached Photos')),
+          for (var start = 0; start < draft.photos.length; start += 3)
+            pw.Padding(padding: const pw.EdgeInsets.only(top: 8), child: pw.Row(children: [
+              for (var i = 0; i < 3; i++) ...[
+                if (i > 0) pw.SizedBox(width: 8),
+                pw.Expanded(child: start + i < draft.photos.length
+                  ? pw.Image(pw.MemoryImage(base64Decode(draft.photos[start + i])), height: 85, fit: pw.BoxFit.contain)
+                  : pw.SizedBox()),
+              ],
+            ])),
+        ],
         pw.SizedBox(height: 40),
         pw.Text('${tr('Customer Signature')}: __________________________'),
         pw.SizedBox(height: 14),

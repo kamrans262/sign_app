@@ -113,17 +113,11 @@ class _JobAddendaBottomSheetState extends State<JobAddendaBottomSheet> {
     }
   }
 
-  Widget _section(String title, String subtitle) => Padding(
-    padding: const EdgeInsets.fromLTRB(0, 18, 0, 10),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(AppStrings.of(context).tr(title), style: const TextStyle(
-        fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w600,
-        color: AppColors.dark)),
-      const SizedBox(height: 4),
-      Text(AppStrings.of(context).tr(subtitle), style: const TextStyle(
-        fontFamily: 'Inter', fontSize: 12,
-        fontWeight: FontWeight.w500, color: AppColors.secondaryText)),
-    ]),
+  Widget _section(String title) => Padding(
+    padding: const EdgeInsets.fromLTRB(0, 14, 0, 10),
+    child: LocalizedUiText(title, style: const TextStyle(
+      fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w600,
+      color: AppColors.dark)),
   );
 
   Widget _entry({
@@ -204,10 +198,9 @@ class _JobAddendaBottomSheetState extends State<JobAddendaBottomSheet> {
                         onPressed: _load,
                         child: Text('${AppStrings.of(context).tr(_error!)} ${AppStrings.of(context).tr('Tap to retry.')}')))
                   : ListView(shrinkWrap: true, children: [
-                      _section('View Addenda',
-                          'Addenda belonging to this job'),
+                      _section('Addenda'),
                       if (_addenda.isEmpty)
-                        const LocalizedUiText('No addenda created for this job.',
+                        const LocalizedUiText('No addenda yet.',
                           style: TextStyle(fontFamily: 'Inter', fontSize: 13,
                             color: AppColors.secondaryText)),
                       for (final entry in _addenda)
@@ -219,10 +212,9 @@ class _JobAddendaBottomSheetState extends State<JobAddendaBottomSheet> {
                           onTap: () => Navigator.of(context).pop(
                               JobAddendaSelection.existing(entry)),
                         ),
-                      _section('Quotes Without Addenda',
-                          'Choose a quotation to create an addendum'),
+                      _section('Create Addendum'),
                       if (_available.isEmpty)
-                        const LocalizedUiText('No quotations without addenda.',
+                        const LocalizedUiText('No available quotations.',
                           style: TextStyle(fontFamily: 'Inter', fontSize: 13,
                             color: AppColors.secondaryText)),
                       for (final entry in _available)
@@ -232,8 +224,8 @@ class _JobAddendaBottomSheetState extends State<JobAddendaBottomSheet> {
                               ? Icons.lock_outline : Icons.request_quote_outlined,
                           title: entry.quote.number,
                           subtitle: entry.signed == null && widget.live
-                              ? 'Sign this quotation before creating an addendum'
-                              : entry.quote.status,
+                              ? 'Signature required'
+                              : widget.live ? 'Signed' : entry.quote.status,
                           onTap: !widget.canCreate ? null : () {
                             if (widget.live && entry.signed == null) {
                               ScaffoldMessenger.of(context).showSnackBar(

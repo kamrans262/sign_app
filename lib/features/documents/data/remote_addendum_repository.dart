@@ -72,6 +72,7 @@ class RemoteAddendumRepository {
       currency: (raw['currency'] ?? 'CHF').toString(),
       quoteServerId: _int(raw['quote_id']) > 0 ? _int(raw['quote_id']) : null,
       number: (raw['number'] ?? '').toString(),
+      photos: raw['photos'] is List ? List<String>.unmodifiable((raw['photos'] as List).cast<String>()) : const [],
       title: (raw['title'] ?? '').toString(),
       description: (raw['change_description'] ?? '').toString(),
       additionalWork: (raw['additional_work'] ?? '').toString(),
@@ -120,6 +121,7 @@ class RemoteAddendumRepository {
       'unit_price_minor': draft.hasPricedWork
           ? parseQuoteMinorUnits(draft.unitPrice) : null,
       'vat_basis_points': draft.vatBasisPoints,
+      'photos': draft.photos,
       if (draft.serverId == null) 'source_signed_artifact_id':
           int.parse(draft.linkedDocumentId!.substring('signed-'.length)),
       if (draft.serverId != null) 'expected_revision': draft.serverRevision,

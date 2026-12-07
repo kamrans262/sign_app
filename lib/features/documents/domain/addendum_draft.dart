@@ -11,6 +11,7 @@ class AddendumDraft {
     this.effectiveDate,
     this.linkedDocumentId,
     this.logo,
+    this.photos = const [],
     this.isCreatedLocally = false,
     this.additionalWork = '',
     this.quantity = '',
@@ -33,6 +34,7 @@ class AddendumDraft {
   final DateTime? effectiveDate;
   final String? linkedDocumentId;
   final PlatformFile? logo;
+  final List<String> photos;
   final bool isCreatedLocally;
   /// Optional for non-financial changes; fully validated if any work is added.
   final String additionalWork;
@@ -85,7 +87,7 @@ class AddendumDraft {
     String? linkedDocumentNumber, String? linkedJobId,
     String? linkedClientId,
     DateTime? effectiveDate, String? linkedDocumentId,
-    PlatformFile? logo, bool? isCreatedLocally,
+    PlatformFile? logo, List<String>? photos, bool? isCreatedLocally,
     int? serverId, int? serverRevision, String? serverStatus,
     String? currency, int? quoteServerId,
     bool removeLinkedDocument = false, bool removeLogo = false,
@@ -97,6 +99,7 @@ class AddendumDraft {
     effectiveDate: effectiveDate ?? this.effectiveDate,
     linkedDocumentId: removeLinkedDocument ? null : linkedDocumentId ?? this.linkedDocumentId,
     logo: removeLogo ? null : logo ?? this.logo,
+    photos: List<String>.unmodifiable(photos ?? this.photos),
     isCreatedLocally: isCreatedLocally ?? this.isCreatedLocally,
     additionalWork: additionalWork ?? this.additionalWork,
     quantity: quantity ?? this.quantity,

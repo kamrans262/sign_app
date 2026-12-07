@@ -1,4 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:image_picker/image_picker.dart';
+import 'package:sign2digital/core/localization/app_strings.dart';
+import '../../../quotes/presentation/widgets/sign2digital_quote_shadow_panel.dart';
+import '../../../quotes/presentation/widgets/sign2digital_quote_item_field.dart';
+import '../../../jobs/presentation/widgets/sign2digital_photo_source_card.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -8,8 +14,6 @@ import '../../../../core/widgets/sign2digital_styled_bottom_sheet.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/sign2digital_ai_voice_button.dart';
 import '../../../../core/widgets/sign2digital_header.dart';
-import '../../../../core/widgets/sign2digital_image_upload.dart';
-import '../../../../core/widgets/sign2digital_input_field.dart';
 import '../../../../core/widgets/sign2digital_outlined_button.dart';
 import '../../../../core/widgets/sign2digital_primary_button.dart';
 import '../../../../core/widgets/sign2digital_selection_field.dart';
@@ -69,6 +73,8 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
   DocumentRecord? _linked;
   DateTime? _effectiveDate;
   PlatformFile? _logo;
+  List<String> _photos = [];
+  bool _pickingPhotos = false;
   bool _voiceOpen = false;
   bool _creating = false;
   bool _loadingExisting = false;
@@ -104,6 +110,7 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
         ? '0' : (existing.vatBasisPoints / 100).toStringAsFixed(2);
     _effectiveDate = existing?.effectiveDate;
     _logo = existing?.logo;
+    _photos = List.of(existing?.photos ?? const <String>[]);
     _linked = widget.linkedDocument;
     if ((existing?.linkedDocumentId ?? '').isNotEmpty &&
         existing!.linkedDocumentId != _linked?.id) {
@@ -125,6 +132,7 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
         _unitPrice.text = remote.unitPrice;
         _vat.text = (remote.vatBasisPoints / 100).toStringAsFixed(2);
         _effectiveDate = remote.effectiveDate;
+        _photos = List.of(remote.photos);
       });
       if (remote.linkedDocumentId != null) {
         await _restoreLink(remote.linkedDocumentId!);
@@ -163,11 +171,12 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
     serverId: _serverDraft?.serverId,
     serverRevision: _serverDraft?.serverRevision,
     serverStatus: _serverDraft?.serverStatus ?? 'draft',
-    currency: _serverDraft?.currency ?? 'CHF',
+    currency: _serverDraft?.currency ?? _linked?.quote?.currency ?? 'CHF',
     quoteServerId: _serverDraft?.quoteServerId,
     title: _title.text.trim(), description: _description.text.trim(),
     effectiveDate: _effectiveDate,
     linkedDocumentId: _linked?.id, logo: _logo,
+    photos: List<String>.unmodifiable(_photos),
     additionalWork: _additionalWork.text.trim(),
     quantity: _quantity.text.trim(),
     unitPrice: _unitPrice.text.trim(),
@@ -189,10 +198,6 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
 
   void _reviewAddendum() {
     final draft = _draft();
-    if (draft.validationIssues.isNotEmpty) {
-      _notice(draft.validationIssues.first);
-      return;
-    }
     final source = _linked;
     if (source == null || source.id != draft.linkedDocumentId) {
       _notice('Select the original document before reviewing.');
@@ -201,7 +206,7 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
     showSign2DigitalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (sheet) => SafeArea(child: Padding(
+      builder: (sheet) => SafeArea(child: SingleChildScrollView(child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -216,17 +221,25 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
           Text(draft.title),
           const SizedBox(height: 10),
           Text(draft.description),
+          if (draft.effectiveDate != null) Text(_dateText(draft.effectiveDate)),
+          if (draft.photos.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final photo in draft.photos) Image.memory(base64Decode(photo),
+                width: 85, height: 65, fit: BoxFit.contain),
+            ]),
+          ],
           if (draft.hasPricedWork) ...[
             const SizedBox(height: 10),
             Text('Additional work: ${draft.additionalWork}'),
             Text('Quantity: ${draft.quantity}'),
-            Text('Unit price: ${draft.unitPrice} CHF'),
+            Text('Unit price: ${draft.unitPrice} ${draft.currency}'),
           ],
           const SizedBox(height: 10),
-          Text('Subtotal: ${quoteMoney(draft.subtotalMinor, 'CHF')}'),
+          Text('Subtotal: ${quoteMoney(draft.subtotalMinor, draft.currency)}'),
           Text('VAT (${(draft.vatBasisPoints / 100).toStringAsFixed(2)}%): '
-            '${quoteMoney(draft.vatMinor, 'CHF')}'),
-          Text('Total: ${quoteMoney(draft.totalMinor, 'CHF')}'),
+            '${quoteMoney(draft.vatMinor, draft.currency)}'),
+          Text('Total: ${quoteMoney(draft.totalMinor, draft.currency)}'),
           const SizedBox(height: 10),
           const LocalizedUiText('Unsigned draft — customer approval has not been requested.'),
           const SizedBox(height: 14),
@@ -236,7 +249,7 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
             onPressed: () => Navigator.pop(sheet),
           ),
         ]),
-      )),
+      ))),
     );
   }
 
@@ -322,7 +335,7 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
   }
 
   String _dateText(DateTime? value) {
-    if (value == null) return 'August 25, 2026';
+    if (value == null) return AppStrings.of(context).tr('Not set');
     const months = ['January','February','March','April','May','June',
       'July','August','September','October','November','December'];
     return '${months[value.month-1]} ${value.day}, ${value.year}';
@@ -543,39 +556,135 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
     }
   }
 
-  Widget _field(String label, String hint, String asset,
-      TextEditingController controller, {int? maxLines}) =>
-      Sign2DigitalInputField(
-        label: label, hintText: hint, iconAsset: asset,
-        controller: controller, maxLines: maxLines ?? 1,
-        minLines: maxLines == null ? 1 : 2,
-      );
-
-  Widget _footer() => LayoutBuilder(
-    builder: (context, constraints) {
-      final narrow = constraints.maxWidth < 315;
-      final draft = Sign2DigitalOutlinedButton(
-        key: const Key('addendum-save-draft'),
-        label: 'Save as Draft', onPressed: _saveDraft,
-        enabled: !_creating && !_loadingExisting, primaryOutline: true,
-      );
-      final create = Sign2DigitalPrimaryButton(
-        key: const Key('addendum-create'),
-        label: _editMode ? 'Save Addendum' : 'Create Addendum',
-        loading: _creating, enabled: !_loadingExisting,
-        onPressed: _create,
-      );
-      if (narrow) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [draft, const SizedBox(height: 12), create],
-        );
+  Future<void> _pickPhotos({required bool camera}) async {
+    if (_pickingPhotos || _creating || _loadingExisting) return;
+    if (_photos.length >= 12) {
+      _notice('An addendum supports up to 12 photos and 1.5 MB of images.');
+      return;
+    }
+    setState(() => _pickingPhotos = true);
+    try {
+      final picker = ImagePicker();
+      final List<XFile> files;
+      if (camera) {
+        final photo = await picker.pickImage(source: ImageSource.camera,
+          maxWidth: 900, maxHeight: 900, imageQuality: 55);
+        files = photo == null ? [] : [photo];
+      } else {
+        files = await picker.pickMultiImage(maxWidth: 900, maxHeight: 900, imageQuality: 55);
       }
-      return Row(children: [
-        Expanded(child: draft), const SizedBox(width: 12),
-        Expanded(child: create),
-      ]);
-    },
+      if (!mounted) return;
+      final added = <String>[];
+      var bytesTotal = _photos.fold<int>(0, (sum, photo) => sum + base64Decode(photo).length);
+      for (final file in files) {
+        final bytes = await file.readAsBytes();
+        if (!mounted) return;
+        final jpeg = bytes.length >= 3 && bytes[0] == 255 && bytes[1] == 216 && bytes[2] == 255;
+        final png = bytes.length >= 8 && bytes[0] == 137 && bytes[1] == 80 && bytes[2] == 78 && bytes[3] == 71;
+        if ((!jpeg && !png) || bytes.length > 256000) {
+          _notice('Use JPEG or PNG photos under 250 KB.');
+          continue;
+        }
+        if (_photos.length + added.length >= 12 || bytesTotal + bytes.length > 1500000) {
+          _notice('An addendum supports up to 12 photos and 1.5 MB of images.');
+          break;
+        }
+        added.add(base64Encode(bytes));
+        bytesTotal += bytes.length;
+      }
+      if (mounted) setState(() => _photos.addAll(added));
+    } catch (_) {
+      _notice(camera ? 'Unable to open the camera. Check camera permission.' : 'Unable to select images. Please try again.');
+    } finally {
+      if (mounted) setState(() => _pickingPhotos = false);
+    }
+  }
+
+  Future<void> _viewPhoto(int index) async {
+    final photo = _photos[index];
+    final remove = await showDialog<bool>(context: context, builder: (dialog) =>
+      AlertDialog(title: const LocalizedUiText('Attached Photos'),
+        content: InteractiveViewer(child: Image.memory(base64Decode(photo))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: const LocalizedUiText('Delete photo')),
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const LocalizedUiText('Close')),
+        ]));
+    if (mounted && remove == true && index < _photos.length && _photos[index] == photo) {
+      setState(() => _photos.removeAt(index));
+    }
+  }
+
+  Widget _sectionTitle(String title) => LocalizedUiText(title, style: const TextStyle(
+    fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.dark));
+
+  Widget _textField(String label, TextEditingController controller, {int lines = 1}) =>
+    TextFormField(controller: controller, minLines: lines, maxLines: lines == 1 ? 1 : null,
+      style: const TextStyle(fontFamily: 'Inter', fontSize: 14, color: AppColors.dark),
+      decoration: InputDecoration(labelText: AppStrings.of(context).tr(label),
+        alignLabelWithHint: true, border: const OutlineInputBorder()));
+
+  Widget _priceField(String label, TextEditingController controller) =>
+    Sign2DigitalQuoteItemField(label: AppStrings.of(context).tr(label),
+      value: controller.text, controller: controller, onChanged: (_) {},
+      numeric: true, hint: '0');
+
+  Widget _photoControls() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    for (var start = 0; start < _photos.length; start += 3) ...[
+      Row(children: [
+        for (var i = 0; i < 3; i++) ...[
+          if (i > 0) const SizedBox(width: 10),
+          Expanded(child: start + i < _photos.length
+            ? InkWell(onTap: () => _viewPhoto(start + i),
+              child: ClipRRect(borderRadius: BorderRadius.circular(10),
+                child: Image.memory(base64Decode(_photos[start + i]), height: 80, fit: BoxFit.contain)))
+            : const SizedBox.shrink()),
+        ],
+      ]),
+      const SizedBox(height: 10),
+    ],
+    IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Expanded(child: Sign2DigitalPhotoSourceCard(key: const Key('addendum-photo-upload'),
+        title: 'Upload', description: 'Choose existing photos', iconAsset: 'assets/icons/cloud-upload-outlined.svg',
+        decoration: Sign2DigitalQuoteShadowPanel.decoration,
+        enabled: !_pickingPhotos && !_creating, onTap: () => _pickPhotos(camera: false))),
+      const SizedBox(width: 16),
+      Expanded(child: Sign2DigitalPhotoSourceCard(key: const Key('addendum-photo-camera'),
+        title: 'Camera', description: 'Take a photo', iconAsset: 'assets/icons/camera-outlined.svg',
+        decoration: Sign2DigitalQuoteShadowPanel.decoration,
+        enabled: !_pickingPhotos && !_creating, onTap: () => _pickPhotos(camera: true))),
+    ])),
+  ]);
+
+  Widget _amountRow(String label, String value, {bool total = false}) => Container(
+    color: total ? const Color(0xFFEAF4FF) : null,
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+    child: Row(children: [
+      Expanded(child: LocalizedUiText(label, style: TextStyle(fontFamily: 'Inter',
+        fontSize: total ? 18 : 16, fontWeight: total ? FontWeight.w600 : FontWeight.w500,
+        color: total ? AppColors.dark : AppColors.placeholder))),
+      Expanded(child: Text(value, textAlign: TextAlign.right,
+        style: TextStyle(fontFamily: 'Inter', fontSize: total ? 18 : 14,
+          fontWeight: total ? FontWeight.w600 : FontWeight.w500, color: AppColors.dark))),
+    ]),
+  );
+
+  Widget _footer() => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+    child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Row(children: [
+        Expanded(child: Sign2DigitalOutlinedButton(
+          key: const Key('addendum-save-draft'), label: 'Save Draft', onPressed: _saveDraft,
+          enabled: !_creating && !_loadingExisting && !_pickingPhotos, primaryOutline: true, compactLabel: true)),
+        const SizedBox(width: 10),
+        Expanded(child: Sign2DigitalOutlinedButton(
+          key: const Key('addendum-review'), label: 'View Draft', onPressed: _reviewAddendum,
+          enabled: !_creating && !_loadingExisting && !_pickingPhotos, primaryOutline: true, compactLabel: true)),
+      ]),
+      const SizedBox(height: 10),
+      Sign2DigitalPrimaryButton(key: const Key('addendum-create'),
+        label: _editMode ? 'Save Addendum' : 'Create Addendum', labelWeight: FontWeight.w600,
+        loading: _creating, enabled: !_loadingExisting && !_pickingPhotos, onPressed: _create),
+    ]),
   );
 
   @override
@@ -617,75 +726,58 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
                   label: const LocalizedUiText('Select an existing document'),
                 ),
               const SizedBox(height: 22),
-              Text(_number.text.trim().isEmpty
-                  ? 'Addendum Number: Assigned automatically on save'
-                  : 'Addendum Number: ${_number.text}',
-                key: const Key('addendum-auto-number-label'),
-                style: const TextStyle(fontFamily: 'Inter', fontSize: 14,
-                  color: AppColors.secondaryText)),
+              Sign2DigitalQuoteShadowPanel(padding: const EdgeInsets.all(16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  _sectionTitle('Addendum Details'),
+                  const Divider(height: 24, color: AppColors.lightBorder),
+                  Text(_number.text.trim().isEmpty
+                    ? AppStrings.of(context).tr('Addendum Number: Assigned automatically on save')
+                    : '${AppStrings.of(context).tr('Addendum Number')}: ${_number.text}',
+                    key: const Key('addendum-auto-number-label'),
+                    style: const TextStyle(fontFamily: 'Inter', fontSize: 14, color: AppColors.secondaryText)),
+                  const SizedBox(height: 16),
+                  _textField('Title', _title),
+                  const SizedBox(height: 14),
+                  _textField('Description', _description, lines: 2),
+                  const SizedBox(height: 16),
+                  Sign2DigitalSelectionField(
+                    key: const Key('addendum-effective-date'),
+                    label: 'Effective Dates', iconAsset: 'assets/icons/calendar-outlined.svg',
+                    hintText: 'Select effective date',
+                    value: _effectiveDate == null ? null : _dateText(_effectiveDate), onTap: _chooseDate),
+                ])),
               const SizedBox(height: 20),
-              _field('Title', 'e.g, Marc dupont',
-                'assets/icons/user.svg', _title),
+              Sign2DigitalQuoteShadowPanel(padding: const EdgeInsets.all(16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  _sectionTitle('Additional Work'),
+                  const Divider(height: 24, color: AppColors.lightBorder),
+                  _textField('Additional Work (optional for non-financial changes)', _additionalWork),
+                  const SizedBox(height: 15),
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(child: _priceField('Quantity', _quantity)),
+                    const SizedBox(width: 10),
+                    Expanded(child: _priceField('Unit Price', _unitPrice)),
+                  ]),
+                  const SizedBox(height: 15),
+                  _priceField('VAT (%)', _vat),
+                  const SizedBox(height: 20),
+                  _photoControls(),
+                ])),
               const SizedBox(height: 20),
-              _field('Description',
-                'Complete renovation of the terrace, including new tiles, waterproofing and railings',
-                'assets/icons/description.svg', _description, maxLines: 4),
-              const SizedBox(height: 20),
-              _field('Additional Work (optional for non-financial changes)',
-                'Describe the additional work',
-                'assets/icons/description.svg', _additionalWork),
-              const SizedBox(height: 20),
-              _field('Quantity', 'e.g, 2',
-                'assets/icons/hashtag.svg', _quantity),
-              const SizedBox(height: 20),
-              _field('Unit Price (${_serverDraft?.currency ?? 'CHF'})', 'e.g, 250.00',
-                'assets/icons/hashtag.svg', _unitPrice),
-              const SizedBox(height: 20),
-              _field('VAT (%)', 'e.g, 8.10',
-                'assets/icons/hashtag.svg', _vat),
-              const SizedBox(height: 20),
-              ListenableBuilder(
-                listenable: Listenable.merge([_additionalWork, _quantity,
-                  _unitPrice, _vat]),
+              ListenableBuilder(listenable: Listenable.merge([_additionalWork, _quantity, _unitPrice, _vat]),
                 builder: (context, child) {
                   final draft = _draft();
-                  return Text(
-                    'Addendum Total: ${quoteMoney(draft.totalMinor, draft.currency)}',
-                    key: const Key('addendum-total'),
-                    style: const TextStyle(fontFamily: 'Inter',
-                      fontSize: 16, fontWeight: FontWeight.w600,
-                      color: AppColors.dark),
-                  );
-                },
-              ),
-              const SizedBox(height: 20),
-              Sign2DigitalSelectionField(
-                key: const Key('addendum-effective-date'),
-                label: 'Effective Dates',
-                iconAsset: 'assets/icons/calendar-outlined.svg',
-                hintText: 'Select effective date',
-                value: _effectiveDate == null ? null : _dateText(_effectiveDate),
-                onTap: _chooseDate,
-              ),
-              const SizedBox(height: 20),
-              Sign2DigitalImageUpload(
-                key: const Key('addendum-logo-upload'),
-                initialFile: _logo,
-                onChanged: (file) => setState(() => _logo = file),
-              ),
-              const SizedBox(height: 20),
-              Sign2DigitalOutlinedButton(
-                key: const Key('addendum-review'),
-                label: 'Review Addendum',
-                onPressed: _reviewAddendum,
-                enabled: !_loadingExisting && !_creating,
-                primaryOutline: true,
-              ),
-              const SizedBox(height: 20),
-              _footer(),
+                  return Column(children: [
+                    _amountRow('Subtotal', quoteMoney(draft.subtotalMinor, draft.currency)),
+                    _amountRow('VAT', quoteMoney(draft.vatMinor, draft.currency)),
+                    KeyedSubtree(key: const Key('addendum-total'),
+                      child: _amountRow('Total', quoteMoney(draft.totalMinor, draft.currency), total: true)),
+                  ]);
+                }),
             ],
           ),
       )),
+      _footer(),
     ])),
   );
 }

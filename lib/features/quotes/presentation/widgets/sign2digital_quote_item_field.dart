@@ -7,7 +7,7 @@ class Sign2DigitalQuoteItemField extends StatelessWidget {
   const Sign2DigitalQuoteItemField({
     super.key, required this.label, required this.value, required this.onChanged,
     this.missing = false, this.readOnly = false, this.numeric = false,
-    this.leadingIcon, this.hint = 'Not Specified',
+    this.leadingIcon, this.hint = 'Not Specified', this.controller,
   });
 
   final String label;
@@ -18,6 +18,7 @@ class Sign2DigitalQuoteItemField extends StatelessWidget {
   final bool numeric;
   final IconData? leadingIcon;
   final String hint;
+  final TextEditingController? controller;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +41,8 @@ class Sign2DigitalQuoteItemField extends StatelessWidget {
           ],
           Expanded(child: TextFormField(
             key: ValueKey('quote-field-$label'),
-            initialValue: value,
+            controller: controller,
+            initialValue: controller == null ? value : null,
             readOnly: readOnly,
             onChanged: onChanged,
             keyboardType: numeric ? const TextInputType.numberWithOptions(decimal: true)
