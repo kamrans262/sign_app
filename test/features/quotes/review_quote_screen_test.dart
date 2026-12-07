@@ -34,6 +34,33 @@ class _QuoteClientDirectory extends ClientRepository {
 void main() {
   setUp(QuoteReviewSessionStore.clear);
 
+  testWidgets('quote number and selectable dates appear directly in Quote Details', (tester) async {
+    final draft = QuoteReviewDraft(id: 'inline-dates', date: DateTime(2026, 12, 7),
+      validUntil: DateTime(2027, 1, 7), quoteNumber: 'Q-008', clientName: 'Anne', items: []);
+    await tester.pumpWidget(MaterialApp(home: ReviewQuoteScreen(initialDraft: draft)));
+    expect(find.text('Q-008'), findsOneWidget);
+    final date = find.byKey(const Key('quote-inline-date'));
+    final validity = find.byKey(const Key('quote-inline-valid-until'));
+    await tester.ensureVisible(date);
+    await tester.tap(date);
+    await tester.pumpAndSettle();
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+    await tester.tap(find.text('15'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(QuoteReviewSessionStore.load(draft.id)?.date, DateTime(2026, 12, 15));
+    await tester.ensureVisible(validity);
+    await tester.tap(validity);
+    await tester.pumpAndSettle();
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+    await tester.tap(find.text('20'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(QuoteReviewSessionStore.load(draft.id)?.validUntil, DateTime(2027, 1, 20));
+    expect(QuoteReviewSessionStore.load(draft.id)?.quoteNumber, 'Q-008');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('new manual quote starts empty and adds work items below the list', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) =>
       Scaffold(body: TextButton(

@@ -63,6 +63,9 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   bool _savingToServer = false;
   bool _editingDetails = false;
   bool _aiSelected = false;
+  String? _nextQuoteNumber;
+  bool _loadingNumber = false;
+  bool _pickingDate = false;
   Future<List<ClientProfile>?>? _clientsFuture;
   int? _clientCompany;
   ClientRepository? get _clientRepository => widget.clientRepository ??
@@ -91,6 +94,59 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     _clientCompany = ActiveCompanySession.companyId;
     final repository = _clientRepository;
     if (repository != null) _clientsFuture = _loadClients(repository);
+    if (_remoteMode && _draft.serverId == null && _draft.quoteNumber.isEmpty) {
+      _loadNextNumber();
+    }
+  }
+
+  Future<void> _loadNextNumber() async {
+    if (_loadingNumber || !_remoteMode || _draft.serverId != null) return;
+    final company = ActiveCompanySession.companyId;
+    setState(() => _loadingNumber = true);
+    try {
+      final number = await RemoteQuoteRepository.shared.nextNumberPreview();
+      if (mounted && _remoteMode && company == ActiveCompanySession.companyId &&
+          _draft.serverId == null) setState(() => _nextQuoteNumber = number);
+    } catch (_) {
+      // A preview is optional; never invent or reserve a document number.
+    } finally {
+      if (mounted) setState(() => _loadingNumber = false);
+    }
+  }
+
+  DateTime _day(DateTime date) => DateTime(date.year, date.month, date.day);
+
+  DateTime _pickerInitial(DateTime value, DateTime first, DateTime last) {
+    final day = _day(value);
+    return day.isBefore(first) ? first : day.isAfter(last) ? last : day;
+  }
+
+  Future<void> _pickQuoteDate({required bool validity}) async {
+    if (_pickingDate || _savingToServer || _editingDetails) return;
+    _pickingDate = true;
+    final company = ActiveCompanySession.companyId;
+    FocusManager.instance.primaryFocus?.unfocus();
+    try {
+      final first = validity ? _day(_draft.date) : DateTime(2000);
+      final last = DateTime(2100, 12, 31).isBefore(first) ? first : DateTime(2100, 12, 31);
+      final initial = validity ? (_draft.validUntil ?? _draft.date) : _draft.date;
+      final selected = await showDatePicker(context: context,
+        initialDate: _pickerInitial(initial, first, last), firstDate: first, lastDate: last);
+      if (!mounted || selected == null || company != ActiveCompanySession.companyId ||
+          _savingToServer) return;
+      if (validity) {
+        _draft.validUntil = selected;
+      } else {
+        _draft.date = selected;
+        // Preserve the chosen validity unless it would precede the issue date.
+        if (_draft.validUntil != null && _day(_draft.validUntil!).isBefore(selected)) {
+          _draft.validUntil = selected;
+        }
+      }
+      _updated();
+    } finally {
+      _pickingDate = false;
+    }
   }
 
   void _updated() {
@@ -308,8 +364,9 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                 key: const Key('quote-edit-valid-until'),
                 onPressed: () async {
                   final selected = await showDatePicker(
-                    context: context, initialDate: validUntil ?? chosenDate,
-                    firstDate: DateTime(2000), lastDate: DateTime(2100));
+                    context: context,
+                    initialDate: _pickerInitial(validUntil ?? chosenDate, _day(chosenDate), DateTime(2100, 12, 31)),
+                    firstDate: _day(chosenDate), lastDate: DateTime(2100, 12, 31));
                   if (selected != null) {
                     updateDialog(() => validUntil = selected);
                   }
@@ -392,7 +449,12 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                     lastDate: DateTime(2100),
                   );
                   if (result != null) {
-                    updateDialog(() => chosenDate = result);
+                    updateDialog(() {
+                      chosenDate = result;
+                      if (validUntil != null && _day(validUntil!).isBefore(result)) {
+                        validUntil = result;
+                      }
+                    });
                   }
                 },
                 icon: const Icon(Icons.calendar_today_outlined),
@@ -647,7 +709,10 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     key: const Key('quote-edit-details'),
     tooltip: AppStrings.of(context).tr('Edit Quote Details'),
     onPressed: _savingToServer ? null : _editDetails,
-    icon: const Icon(Icons.edit_outlined, size: 22, color: AppColors.primary),
+    visualDensity: VisualDensity.compact,
+    padding: EdgeInsets.zero,
+    constraints: const BoxConstraints(minWidth: 40, minHeight: 44),
+    icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.primary),
   );
 
   Widget _addItemAction() => SizedBox(
@@ -670,12 +735,15 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   Widget _panelHeader(String heading, Widget? action, {
     required bool expanded, required VoidCallback onToggle, Key? toggleKey,
   }) => Row(children: [
-    Expanded(child: InkWell(
-      key: toggleKey, onTap: onToggle, borderRadius: BorderRadius.circular(10),
-      child: Padding(padding: const EdgeInsets.symmetric(vertical: 12),
-        child: LocalizedUiText(heading, style: const TextStyle(fontFamily: 'Inter',
-          fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.dark))),
-    )),
+    Expanded(child: Row(children: [
+      Flexible(child: InkWell(
+        key: toggleKey, onTap: onToggle, borderRadius: BorderRadius.circular(10),
+        child: Padding(padding: const EdgeInsets.symmetric(vertical: 12),
+          child: LocalizedUiText(heading, style: const TextStyle(fontFamily: 'Inter',
+            fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.dark))),
+      )),
+      if (action != null) ...[const SizedBox(width: 4), action],
+    ])),
     const SizedBox(width: 4),
     IconButton(
       tooltip: AppStrings.of(context).tr(expanded ? 'Collapse' : 'Expand'),
@@ -686,19 +754,31 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
     ),
-    if (action != null) ...[const SizedBox(width: 4), action],
   ]);
 
-  Widget _detailRow(String label, String value, {bool divider = true}) => Column(children: [
-    Padding(padding: const EdgeInsets.symmetric(vertical: 15), child: Row(children: [
+  Widget _detailRow(String label, String value, {bool divider = true,
+    VoidCallback? onTap, Key? rowKey, bool provisional = false,
+  }) => Column(children: [
+    InkWell(key: rowKey, onTap: onTap, borderRadius: BorderRadius.circular(10),
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 15), child: Row(children: [
       Expanded(flex: 4, child: LocalizedUiText(label, style: const TextStyle(fontFamily: 'Inter',
           fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.placeholder))),
       const SizedBox(width: 10),
-      Expanded(flex: 6, child: Text(value.isEmpty ? 'Not Specified' : value,
-          softWrap: true, style: TextStyle(fontFamily: 'Inter', fontSize: 14,
-          fontWeight: FontWeight.w500,
-          color: value.isEmpty ? const Color(0xFFE6A23C) : AppColors.dark))),
-    ])),
+      Expanded(flex: 6, child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(value.isEmpty ? AppStrings.of(context).tr('Not Specified') : value,
+            softWrap: true, style: TextStyle(fontFamily: 'Inter', fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: onTap != null ? AppColors.primary :
+              value.isEmpty ? const Color(0xFFE6A23C) : AppColors.dark)),
+          if (provisional) const LocalizedUiText('Provisional', style: TextStyle(
+            fontFamily: 'Inter', fontSize: 11, color: AppColors.placeholder)),
+        ])),
+      if (onTap != null) ...[
+        const SizedBox(width: 6),
+        const Icon(Icons.calendar_today_outlined, size: 16, color: AppColors.primary),
+      ],
+    ]))),
     if (divider) const Divider(height: 1, thickness: 1, color: AppColors.lightBorder),
   ]);
 
@@ -739,9 +819,16 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
               if (_detailsExpanded) ...[
                 const Divider(height: 16, thickness: 1, color: AppColors.lightBorder),
                 _detailRow('Client', _draft.clientName),
-                _detailRow('Quote Number', _draft.quoteNumber.trim().isEmpty
-                    ? 'Assigned automatically on save' : _draft.quoteNumber),
-                _detailRow('Date', _dateText(_draft.date), divider: false),
+                _detailRow('Quote Number', _draft.quoteNumber.trim().isNotEmpty
+                    ? _draft.quoteNumber : _nextQuoteNumber ?? AppStrings.of(context).tr(
+                        _loadingNumber ? 'Loading...' : 'Not yet assigned'),
+                    provisional: _draft.quoteNumber.trim().isEmpty && _nextQuoteNumber != null),
+                _detailRow('Date', _dateText(_draft.date),
+                  rowKey: const Key('quote-inline-date'), onTap: () => _pickQuoteDate(validity: false)),
+                _detailRow('Valid Until', _draft.validUntil == null
+                    ? AppStrings.of(context).tr('Not set') : _dateText(_draft.validUntil!),
+                  divider: false, rowKey: const Key('quote-inline-valid-until'),
+                  onTap: () => _pickQuoteDate(validity: true)),
               ],
             ]),
           ),

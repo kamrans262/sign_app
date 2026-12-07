@@ -68,6 +68,9 @@ class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {
 
 const _translations = <String, Map<String, String>>{
   'fr': {
+    'Provisional': 'Provisoire',
+    'Not yet assigned': 'Pas encore attribué',
+    'Valid Until': 'Valable jusqu’au',
     'View Draft': 'Voir le brouillon',
     'Draft Preview': 'Aperçu du brouillon',
     'Draft — not approved or sent': 'Brouillon — non approuvé ni envoyé',
@@ -1740,6 +1743,9 @@ const _translations = <String, Map<String, String>>{
     'Record {amount} as already refunded? This does not initiate a bank transfer.': 'Enregistrer {amount} comme déjà remboursé ? Aucun virement bancaire ne sera initié.',
   },
   'de': {
+    'Provisional': 'Vorläufig',
+    'Not yet assigned': 'Noch nicht vergeben',
+    'Valid Until': 'Gültig bis',
     'View Draft': 'Entwurf ansehen',
     'Draft Preview': 'Entwurfsvorschau',
     'Draft — not approved or sent': 'Entwurf — nicht genehmigt oder gesendet',
@@ -3412,6 +3418,9 @@ const _translations = <String, Map<String, String>>{
     'Record {amount} as already refunded? This does not initiate a bank transfer.': '{amount} als bereits erstattet erfassen? Dadurch wird keine Banküberweisung ausgelöst.',
   },
   'it': {
+    'Provisional': 'Provvisorio',
+    'Not yet assigned': 'Non ancora assegnato',
+    'Valid Until': 'Valido fino al',
     'View Draft': 'Visualizza bozza',
     'Draft Preview': 'Anteprima bozza',
     'Draft — not approved or sent': 'Bozza — non approvata né inviata',
