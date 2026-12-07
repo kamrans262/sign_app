@@ -2,9 +2,63 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sign2digital/features/clients/data/demo_client_repository.dart';
 import 'package:sign2digital/features/clients/domain/client_draft.dart';
+import 'package:sign2digital/features/clients/data/device_phone_contact_source.dart';
+import 'package:sign2digital/features/clients/models/import_contact_model.dart';
+import 'package:sign2digital/features/clients/domain/client_profile.dart';
 import 'package:sign2digital/features/clients/presentation/screens/add_client_screen.dart';
 
+class _LocalPhoneContacts implements PhoneContactSource {
+  @override
+  Future<List<ImportContactModel>> load() async => const [
+    ImportContactModel(id: 'local', fullName: 'Local Client',
+      phoneNumber: '0300 1234567', email: ''),
+  ];
+}
+
 void main() {
+  testWidgets('quote client save failure retains form and retry preserves unknown dialing code', (tester) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repo = DemoClientRepository();
+    ClientDraft? submitted;
+    ClientProfile? result;
+    var attempts = 0;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) =>
+      Scaffold(body: TextButton(onPressed: () async {
+        result = await Navigator.of(context).push<ClientProfile>(MaterialPageRoute(
+          builder: (_) => AddClientScreen(contactSource: _LocalPhoneContacts(),
+            saveForQuote: (draft) async {
+              submitted = draft;
+              if (++attempts == 1) throw StateError('Network unavailable');
+              return repo.createClient(draft);
+            },
+          ),
+        ));
+      }, child: const Text('Create'))))));
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Import from Contacts'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('quote-contact-local')));
+    await tester.pumpAndSettle();
+    final save = find.byKey(const Key('save-client-button'));
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.byType(AddClientScreen), findsOneWidget);
+    expect(result, isNull);
+    expect(submitted?.dialingCode, '');
+    expect(submitted?.phoneNumber, '0300 1234567');
+    final requestKey = submitted?.requestKey;
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(result?.fullName, 'Local Client');
+    expect(submitted?.requestKey, requestKey);
+    expect(attempts, 2);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'Add Client validates name, accepts multiline notes and creates a typed draft',
     (tester) async {

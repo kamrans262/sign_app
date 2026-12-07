@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sign2digital/core/widgets/sign2digital_header.dart';
 import 'package:sign2digital/features/clients/data/client_repository.dart';
+import 'package:sign2digital/features/clients/data/demo_client_repository.dart';
+import 'package:sign2digital/features/clients/data/device_phone_contact_source.dart';
+import 'package:sign2digital/features/clients/models/import_contact_model.dart';
+import 'package:sign2digital/features/clients/presentation/screens/add_client_screen.dart';
+import 'package:sign2digital/features/clients/presentation/widgets/sign2digital_details_tabs.dart';
 import 'package:sign2digital/features/clients/domain/client_draft.dart';
 import 'package:sign2digital/features/clients/domain/client_profile.dart';
 import 'package:sign2digital/features/quotes/domain/quote_review_models.dart';
@@ -31,8 +36,74 @@ class _QuoteClientDirectory extends ClientRepository {
       throw UnimplementedError();
 }
 
+class _QuotePhoneContacts implements PhoneContactSource {
+  int reads = 0;
+  @override
+  Future<List<ImportContactModel>> load() async {
+    reads++;
+    return const [
+      ImportContactModel(id: 'one', fullName: 'New Phone Client',
+        phoneNumber: '+92 300 1234567', email: 'phone@example.test'),
+      ImportContactModel(id: 'two', fullName: 'Another Contact',
+        phoneNumber: '123456789', email: ''),
+    ];
+  }
+}
+
 void main() {
   setUp(QuoteReviewSessionStore.clear);
+
+  testWidgets('quote client contact import reviews and saves one client before opening quote', (tester) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = DemoClientRepository();
+    final contacts = _QuotePhoneContacts();
+    final count = (await repository.listClients()).length;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) =>
+      Scaffold(body: TextButton(
+        onPressed: () => CreateQuoteScreen.openReview(context, repository: repository,
+          contactSource: contacts),
+        child: const Text('Start quote'),
+      )))));
+    await tester.tap(find.text('Start quote'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create Client'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AddClientScreen), findsOneWidget);
+    final tabs = find.byKey(const Key('quote-client-creation-mode'));
+    expect(tester.widget<Sign2DigitalDetailsTabs>(tabs).selectedIndex, 1);
+    expect(contacts.reads, 0);
+    await tester.tap(find.text('Import from Contacts'));
+    await tester.pumpAndSettle();
+    expect(contacts.reads, 1);
+    await tester.tap(find.byKey(const ValueKey('quote-contact-one')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Sign2DigitalDetailsTabs>(tabs).selectedIndex, 0);
+    expect((await repository.listClients()).length, count);
+    final fields = find.byType(TextFormField);
+    expect(tester.widget<TextFormField>(fields.at(0)).controller!.text, 'New Phone Client');
+    expect(tester.widget<TextFormField>(fields.at(3)).controller!.text, '3001234567');
+    await tester.ensureVisible(fields.at(4));
+    await tester.enterText(fields.at(4), 'edited@example.test');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    final save = find.byKey(const Key('save-client-button'));
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.byType(AddClientScreen), findsNothing);
+    final review = tester.widget<ReviewQuoteScreen>(find.byType(ReviewQuoteScreen));
+    final saved = (await repository.listClients()).first;
+    expect((await repository.listClients()).length, count + 1);
+    expect(saved.dialingCode, '+92');
+    expect(review.initialDraft?.clientId, saved.id);
+    expect(review.initialDraft?.clientName, 'New Phone Client');
+    expect(review.initialDraft?.clientEmail, 'edited@example.test');
+    expect(find.text('Dictate AI'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('date opens issue date then validity with no separate validity row', (tester) async {
     final draft = QuoteReviewDraft(id: 'inline-dates', date: DateTime(2026, 12, 7),
