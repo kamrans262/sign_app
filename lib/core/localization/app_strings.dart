@@ -68,6 +68,10 @@ class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {
 
 const _translations = <String, Map<String, String>>{
   'fr': {
+    'Quotation Sent!': 'Devis envoyé !',
+    'The quotation has been sent to the customer for signature.': 'Le devis a été envoyé au client pour signature.',
+    'Enter a valid customer email before sending.': 'Saisissez une adresse e-mail client valide avant l’envoi.',
+    'Business signature saved. Email was not confirmed. Tap Confirm Signature again to retry.': 'Signature de l’entreprise enregistrée. Envoi non confirmé. Confirmez à nouveau pour réessayer.',
     'Edit Addendum Details': 'Modifier les détails de l’avenant',
     'Set default VAT in App Settings': 'Définissez la TVA par défaut dans les paramètres',
     'Maximum 50 work items.': '50 postes au maximum.',
@@ -1756,6 +1760,10 @@ const _translations = <String, Map<String, String>>{
     'Record {amount} as already refunded? This does not initiate a bank transfer.': 'Enregistrer {amount} comme déjà remboursé ? Aucun virement bancaire ne sera initié.',
   },
   'de': {
+    'Quotation Sent!': 'Offerte gesendet!',
+    'The quotation has been sent to the customer for signature.': 'Die Offerte wurde dem Kunden zur Unterschrift gesendet.',
+    'Enter a valid customer email before sending.': 'Geben Sie vor dem Versand eine gültige Kunden-E-Mail-Adresse ein.',
+    'Business signature saved. Email was not confirmed. Tap Confirm Signature again to retry.': 'Firmenunterschrift gespeichert. E-Mail-Versand nicht bestätigt. Tippen Sie erneut auf Bestätigen.',
     'Edit Addendum Details': 'Nachtragsdetails bearbeiten',
     'Set default VAT in App Settings': 'Standard-MwSt. in den Einstellungen festlegen',
     'Maximum 50 work items.': 'Maximal 50 Positionen.',
@@ -3444,6 +3452,10 @@ const _translations = <String, Map<String, String>>{
     'Record {amount} as already refunded? This does not initiate a bank transfer.': '{amount} als bereits erstattet erfassen? Dadurch wird keine Banküberweisung ausgelöst.',
   },
   'it': {
+    'Quotation Sent!': 'Preventivo inviato!',
+    'The quotation has been sent to the customer for signature.': 'Il preventivo è stato inviato al cliente per la firma.',
+    'Enter a valid customer email before sending.': 'Inserisci un indirizzo e-mail valido del cliente prima dell’invio.',
+    'Business signature saved. Email was not confirmed. Tap Confirm Signature again to retry.': 'Firma aziendale salvata. Invio non confermato. Conferma di nuovo per riprovare.',
     'Edit Addendum Details': 'Modifica dettagli appendice',
     'Set default VAT in App Settings': 'Imposta l’IVA predefinita nelle impostazioni',
     'Maximum 50 work items.': 'Massimo 50 voci.',

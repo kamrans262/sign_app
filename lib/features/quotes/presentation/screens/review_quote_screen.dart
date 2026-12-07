@@ -29,7 +29,13 @@ import '../widgets/sign2digital_quote_shadow_panel.dart';
 import '../../../clients/presentation/widgets/sign2digital_details_tabs.dart';
 import '../widgets/sign2digital_quote_work_item_card.dart';
 import 'quote_preview_screen.dart';
-import 'send_quote_screen.dart';
+import 'add_signature_screen.dart';
+import 'document_signed_success_screen.dart';
+import '../../data/remote_signature_request_repository.dart';
+import '../../domain/quote_document_tracking.dart';
+import '../../domain/quote_signature_draft.dart';
+import '../../domain/quote_tracking_home_session.dart';
+import '../../../../core/services/sign_api_client.dart';
 import 'create_quote_screen.dart';
 import '../../../support/presentation/widgets/support_ai_prompt_hint.dart';
 
@@ -82,6 +88,8 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   }
 
   bool get _remoteMode => MobileAuthRepository.shared.isSignedIn && !_draft.isDemo;
+  bool get _frozenForSending => _remoteMode && _draft.approvedLocally &&
+      ['approved', 'sent'].contains(_draft.serverStatus.toLowerCase());
 
   @override
   void initState() {
@@ -642,7 +650,11 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   }
 
   Future<void> _approve() async {
-    if (_savingToServer) return;
+    if (_savingToServer || _editingDetails || _pickingDate) return;
+    if (_remoteMode && !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(_draft.clientEmail.trim())) {
+      _notice('Enter a valid customer email before sending.');
+      return;
+    }
     // A live quote obtains its number from the server on first save.
     final issues = _draft.approvalIssues.where(
       (issue) => !_remoteMode || issue != 'Quote Number is required.',
@@ -657,6 +669,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     }
     if (_remoteMode) {
       setState(() => _savingToServer = true);
+      final company = ActiveCompanySession.companyId;
       try {
         final approvalDraft = _draft.copy();
         approvalDraft.terms = DocumentPreferences.render(approvalDraft.terms, {
@@ -665,34 +678,151 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
           'amount': quoteMoney(approvalDraft.totalMinor, approvalDraft.currency),
         });
         final approved = await RemoteQuoteRepository.shared.approveForSending(approvalDraft);
-        if (!mounted) return;
+        if (!mounted || company != ActiveCompanySession.companyId) return;
         setState(() => _draft = approved);
+        QuoteReviewSessionStore.save(_draft);
+        DocumentActivitySession.approved(_draft);
+        widget.onApproved?.call(_draft.copy());
+        if (!mounted) return;
+        await _sendApprovedQuote(_draft.copy(), company);
       } catch (error) {
         if (mounted && !await Sign2DigitalSubscriptionGate.handle(
             context, error)) {
-          _notice('Server approval failed: $error');
+          _notice(error is SignApiException ? error.message : 'Could not send quotation. Please retry.');
         }
         return;
       } finally {
         if (mounted) setState(() => _savingToServer = false);
       }
-    } else {
-      _draft.approvedLocally = true;
+      return;
     }
+    _draft.approvedLocally = true;
     QuoteReviewSessionStore.save(_draft);
     DocumentActivitySession.approved(_draft);
     final approvedSnapshot = _draft.copy();
     widget.onApproved?.call(approvedSnapshot);
     if (!mounted) return;
-    if (_remoteMode) {
-      await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
-        builder: (_) => SendQuoteScreen(quote: approvedSnapshot),
-      ));
-      return;
-    }
     // Retain the existing local/Figma preview flow for unsaved demo quotes.
     Sign2DigitalNavigation.push<void>(context,MaterialPageRoute<void>(
       builder: (_) => QuotePreviewScreen(quote: approvedSnapshot),
+    ));
+  }
+
+  Future<void> _sendApprovedQuote(QuoteReviewDraft quote, int? company) async {
+    final service = RemoteSignatureRequestRepository.shared;
+    void requireCompany() {
+      if (!mounted || company == null || company != ActiveCompanySession.companyId ||
+          !MobileAuthRepository.shared.isSignedIn) {
+        throw const SignApiException('Company changed during signing request.');
+      }
+    }
+    requireCompany();
+    final existing = await service.latest(quote);
+    requireCompany();
+    QuoteTrackingHomeSession.remember(quote);
+    if (existing != null) QuoteTrackingHomeSession.rememberVerifiedTracking(existing.tracking);
+    if (existing != null && (existing.status == 'signed' ||
+        existing.tracking.signed || existing.tracking.completed)) {
+      throw const SignApiException('This quote is already signed. Open Documents to view the final PDF.');
+    }
+    final active = existing != null && ['ready', 'sent', 'viewed'].contains(existing.status) &&
+        existing.tracking.requestIsActive;
+    bool verified(RemoteSigningRequest request) =>
+        request.hasVerifiedBusinessSignature && request.approvedRevision == quote.serverRevision;
+    void requireEmail(RemoteSigningRequest request) {
+      requireCompany();
+      if (!verified(request) || !request.emailConfirmed ||
+          !['sent', 'viewed', 'signed'].contains(request.status)) {
+        throw const SignApiException('Business signature saved. Email was not confirmed. Tap Confirm Signature again to retry.');
+      }
+    }
+
+    if (active && existing != null && existing.hasVerifiedBusinessSignature) {
+      if (!verified(existing)) {
+        throw const SignApiException('The signing request does not match this approved quotation.');
+      }
+      // Recovery after a prior submission: never require a second signature,
+      // and never rotate an already emailed link just to show success.
+      final delivered = existing.emailConfirmed ? existing : await service.resend(quote, existing.id);
+      requireEmail(delivered);
+      _showQuoteSent(quote, delivered);
+      return;
+    }
+
+    String? message;
+    try {
+      final preferences = await DocumentPreferencesRepository.shared.load();
+      final template = preferences.texts['quote_email_message'];
+      if (template != null) {
+        message = DocumentPreferences.render(template, {
+          'client': quote.clientName, 'number': quote.quoteNumber,
+          'date': DocumentPreferences.date(quote.validUntil),
+          'amount': quoteMoney(quote.totalMinor, quote.currency),
+        });
+      }
+    } catch (_) {
+      // The backend has a localized default email for an unavailable template.
+    }
+    requireCompany();
+    final signing = await service.prepareBusiness(quote);
+    requireCompany();
+    RemoteSigningRequest? submitted;
+    final result = await Sign2DigitalNavigation.push<QuoteSignatureDraft>(
+      context, MaterialPageRoute<QuoteSignatureDraft>(builder: (_) => AddSignatureScreen(
+        allowSavedSignature: true,
+        quoteId: signing.quoteId, documentId: signing.documentId,
+        requestId: signing.requestId, signerId: signing.signerId,
+        documentVersion: signing.documentVersion,
+        consentReference: signing.consentReference, termsText: quote.terms,
+        onSubmit: (signature) async {
+          requireCompany();
+          // A failed SMTP attempt may already have persisted the exact ink.
+          // Reuse that request on retry; do not capture another server signature.
+          final previous = submitted;
+          RemoteSigningRequest request;
+          if (previous != null) {
+            request = await service.show(quote, previous.id);
+            requireCompany();
+            if (!verified(request) || request.tracking.requestId != signing.requestId) {
+              throw const SignApiException('The signing request changed. Reopen the quotation.');
+            }
+            if (!request.emailConfirmed) request = await service.resend(quote, request.id);
+          } else {
+            request = await service.create(quote,
+              signerName: quote.clientName, signerEmail: quote.clientEmail.trim(),
+              delivery: 'email', message: message, attachPdf: true,
+              replaceRequestId: active ? existing?.id : null,
+              businessContext: signing, businessSignature: signature);
+          }
+          requireCompany();
+          if (!verified(request)) {
+            throw const SignApiException('The business signature could not be verified.');
+          }
+          submitted = request;
+          QuoteTrackingHomeSession.rememberVerifiedTracking(request.tracking);
+          requireEmail(request);
+          return true;
+        },
+      )),
+    );
+    if (!mounted || result == null || submitted == null) return;
+    requireEmail(submitted!);
+    _showQuoteSent(quote, submitted!);
+  }
+
+  void _showQuoteSent(QuoteReviewDraft quote, RemoteSigningRequest request) {
+    QuoteTrackingHomeSession.rememberVerifiedTracking(request.tracking);
+    Navigator.of(context).pushReplacement<void, void>(MaterialPageRoute<void>(
+      builder: (_) => DocumentSignedSuccessScreen(
+        businessSignaturePending: true, quotationSent: true,
+        data: QuoteSignedDisplayData(
+          documentId: request.tracking.requestId ?? 'quote-${quote.serverId}',
+          quoteNumber: quote.quoteNumber,
+          projectName: quote.jobId == null ? 'Not linked to a job' : 'Job #${quote.jobId}',
+          signerName: request.businessSignerName, signedAt: request.businessSignedAt!,
+          quoteId: quote.id, jobId: quote.jobId,
+        ),
+      ),
     ));
   }
 
@@ -935,7 +1065,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
         const SizedBox(height: 10),
         Sign2DigitalPrimaryButton(
           key: const Key('quote-approve'), label: 'Send to Customer',
-          labelWeight: FontWeight.w600, enabled: !_savingToServer, onPressed: _approve),
+          labelWeight: FontWeight.w600, loading: _savingToServer, enabled: !_savingToServer, onPressed: _approve),
       ]),
     )),
   );
@@ -944,7 +1074,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     height: 48,
     child: OutlinedButton(
       key: key,
-      onPressed: _savingToServer ? null : action,
+      onPressed: _savingToServer || (_frozenForSending && label == 'Save Draft') ? null : action,
       style: OutlinedButton.styleFrom(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         side: const BorderSide(color: AppColors.primary),
@@ -963,8 +1093,8 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       Sign2DigitalHeader(translateTitle: true, title: 'Create Quote',
         trailing: widget.allowAiCreation && _aiSelected
           ? const SupportAiPromptHint(module: 'quotes') : null,
-        onBack: () => Navigator.of(context).maybePop()),
-      if (widget.allowAiCreation)
+        onBack: () { if (!_savingToServer) Navigator.of(context).maybePop(); }),
+      if (widget.allowAiCreation && !_frozenForSending)
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
           child: Center(child: ConstrainedBox(
@@ -980,7 +1110,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
             key: const Key('review-quote-scroll'),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: const EdgeInsets.only(bottom: 12),
-            child: _body(),
+            child: AbsorbPointer(absorbing: _frozenForSending || _savingToServer, child: _body()),
           )),
         )),
         if (_aiSelected)

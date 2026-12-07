@@ -421,6 +421,9 @@ class RemoteSigningRequest {
   final String businessSignerName;
   final DateTime? businessSignedAt;
   final String businessSignatureSha256;
+  /// A successful server-recorded email (initial send or retry), not just a ready link.
+  bool get emailConfirmed => tracking.sent ||
+      tracking.timeOf(QuoteDocumentEventType.reminderSent) != null;
   bool get hasVerifiedBusinessSignature =>
       businessSignedAt != null && businessSignerName.trim().isNotEmpty &&
       RegExp(r'^[a-f0-9]{64}$').hasMatch(businessSignatureSha256);

@@ -19,6 +19,7 @@ class DocumentSignedSuccessScreen extends StatelessWidget {
     this.onViewSignedDocument,
     this.onClose,
     this.businessSignaturePending = false,
+    this.quotationSent = false,
     this.onPreviewQuote,
   });
 
@@ -28,6 +29,7 @@ class DocumentSignedSuccessScreen extends StatelessWidget {
   /// The business has signed, but the customer has not yet done so.
   /// Reuses the exact approved success screen rather than claiming completion.
   final bool businessSignaturePending;
+  final bool quotationSent;
   final Future<void> Function(BuildContext context)? onPreviewQuote;
 
   static const _months = [
@@ -132,14 +134,14 @@ class DocumentSignedSuccessScreen extends StatelessWidget {
                     children: [
                       const Center(child: Sign2DigitalAnimatedSuccess()),
                       const SizedBox(height: 20),
-                      LocalizedUiText(businessSignaturePending
+                      LocalizedUiText(quotationSent ? 'Quotation Sent!' : businessSignaturePending
                           ? 'Business Signature Added!' : 'Document Signed!',
                         textAlign: TextAlign.center,
                         style: TextStyle(fontFamily: 'Inter', fontSize: 24,
                           fontWeight: FontWeight.w700, color: AppColors.dark)),
                       const SizedBox(height: 10),
                       LocalizedUiText(
-                        businessSignaturePending
+                        quotationSent ? 'The quotation has been sent to the customer for signature.' : businessSignaturePending
                           ? 'Your signature has been saved. '
                             'The customer signature is still pending.'
                           : 'Thank you. Your signatures have been successfully added to the document',
@@ -165,6 +167,17 @@ class DocumentSignedSuccessScreen extends StatelessWidget {
                       _detailsCard(),
                       const Spacer(),
                       const SizedBox(height: 40),
+                      if (quotationSent)
+                        Sign2DigitalPrimaryButton(
+                          key: const Key('quotation-sent-done'),
+                          label: 'Done',
+                          onPressed: onClose ?? () {
+                            if (!Sign2DigitalNavigation.selectDashboardTab(context, 0)) {
+                              Navigator.of(context).popUntil((route) => route.isFirst);
+                            }
+                          },
+                        )
+                      else ...[
                       Sign2DigitalPrimaryButton(
                         label: businessSignaturePending
                             ? 'Preview Quote' : 'View Signed Document',
@@ -202,6 +215,7 @@ class DocumentSignedSuccessScreen extends StatelessWidget {
                           )),
                         ),
                       ),
+                      ],
                     ],
                   ),
                 ),
