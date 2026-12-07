@@ -117,11 +117,14 @@ void main() {
     expect(find.text('Title'), findsOneWidget);
     expect(find.text('Description'), findsOneWidget);
     expect(find.text('Effective Dates'), findsOneWidget);
+    expect(find.byKey(const Key('addendum-photo-upload')), findsOneWidget);
+    expect(find.byKey(const Key('addendum-photo-camera')), findsOneWidget);
+    expect(find.byKey(const Key('addendum-review')), findsOneWidget);
     final inputs = find.byType(TextFormField);
     await tester.enterText(inputs.at(0), 'Terrace works');
     await tester.enterText(inputs.at(1), 'Renovate waterproofing');
-    await tester.ensureVisible(find.text('Save as Draft'));
-    await tester.tap(find.text('Save as Draft'));
+    await tester.ensureVisible(find.text('Save Draft'));
+    await tester.tap(find.text('Save Draft'));
     await tester.pump();
     final saved = AddendumDraftSession.load('ui-draft-1')!;
     expect(saved.number, isEmpty); // Assigned on successful create.

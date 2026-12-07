@@ -10,6 +10,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:sign2digital/core/localization/localized_ui_text.dart';
 import '../../../../core/widgets/sign2digital_styled_bottom_sheet.dart';
+import '../../../../core/widgets/sign2digital_form_dialog.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/sign2digital_ai_voice_button.dart';
@@ -75,6 +76,8 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
   PlatformFile? _logo;
   List<String> _photos = [];
   bool _pickingPhotos = false;
+  bool _detailsExpanded = true;
+  bool _workExpanded = true;
   bool _voiceOpen = false;
   bool _creating = false;
   bool _loadingExisting = false;
@@ -603,7 +606,7 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
   Future<void> _viewPhoto(int index) async {
     final photo = _photos[index];
     final remove = await showDialog<bool>(context: context, builder: (dialog) =>
-      AlertDialog(title: const LocalizedUiText('Attached Photos'),
+      Sign2DigitalFormDialog(title: const LocalizedUiText('Attached Photos'),
         content: InteractiveViewer(child: Image.memory(base64Decode(photo))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog, true), child: const LocalizedUiText('Delete photo')),
@@ -614,14 +617,24 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
     }
   }
 
-  Widget _sectionTitle(String title) => LocalizedUiText(title, style: const TextStyle(
-    fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.dark));
+  Widget _sectionTitle(String title, bool expanded, VoidCallback toggle) => InkWell(
+    onTap: toggle, borderRadius: BorderRadius.circular(10),
+    child: Row(children: [
+      Expanded(child: LocalizedUiText(title, style: const TextStyle(
+        fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.dark))),
+      Icon(expanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+        size: 24, color: AppColors.secondaryText),
+    ]),
+  );
 
   Widget _textField(String label, TextEditingController controller, {int lines = 1}) =>
-    TextFormField(controller: controller, minLines: lines, maxLines: lines == 1 ? 1 : null,
-      style: const TextStyle(fontFamily: 'Inter', fontSize: 14, color: AppColors.dark),
-      decoration: InputDecoration(labelText: AppStrings.of(context).tr(label),
-        alignLabelWithHint: true, border: const OutlineInputBorder()));
+    TextFormField(controller: controller, minLines: lines, maxLines: null,
+      style: TextStyle(fontFamily: 'Inter', fontSize: lines == 1 ? 16 : 14,
+        fontWeight: lines == 1 ? FontWeight.w600 : FontWeight.w500, color: AppColors.dark),
+      decoration: InputDecoration(hintText: AppStrings.of(context).tr(label),
+        isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 6),
+        border: InputBorder.none, enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none));
 
   Widget _priceField(String label, TextEditingController controller) =>
     Sign2DigitalQuoteItemField(label: AppStrings.of(context).tr(label),
@@ -728,7 +741,9 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
               const SizedBox(height: 22),
               Sign2DigitalQuoteShadowPanel(padding: const EdgeInsets.all(16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  _sectionTitle('Addendum Details'),
+                  _sectionTitle('Addendum Details', _detailsExpanded,
+                    () => setState(() => _detailsExpanded = !_detailsExpanded)),
+                  Offstage(offstage: !_detailsExpanded, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   const Divider(height: 24, color: AppColors.lightBorder),
                   Text(_number.text.trim().isEmpty
                     ? AppStrings.of(context).tr('Addendum Number: Assigned automatically on save')
@@ -745,13 +760,16 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
                     label: 'Effective Dates', iconAsset: 'assets/icons/calendar-outlined.svg',
                     hintText: 'Select effective date',
                     value: _effectiveDate == null ? null : _dateText(_effectiveDate), onTap: _chooseDate),
+                  ])),
                 ])),
               const SizedBox(height: 20),
               Sign2DigitalQuoteShadowPanel(padding: const EdgeInsets.all(16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  _sectionTitle('Additional Work'),
+                  _sectionTitle('Work Items', _workExpanded,
+                    () => setState(() => _workExpanded = !_workExpanded)),
+                  Offstage(offstage: !_workExpanded, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   const Divider(height: 24, color: AppColors.lightBorder),
-                  _textField('Additional Work (optional for non-financial changes)', _additionalWork),
+                  _textField('Additional work (optional)', _additionalWork),
                   const SizedBox(height: 15),
                   Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Expanded(child: _priceField('Quantity', _quantity)),
@@ -762,6 +780,7 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
                   _priceField('VAT (%)', _vat),
                   const SizedBox(height: 20),
                   _photoControls(),
+                  ])),
                 ])),
               const SizedBox(height: 20),
               ListenableBuilder(listenable: Listenable.merge([_additionalWork, _quantity, _unitPrice, _vat]),
@@ -777,7 +796,7 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
             ],
           ),
       )),
-      _footer(),
+      if (MediaQuery.viewInsetsOf(context).bottom == 0) _footer(),
     ])),
   );
 }

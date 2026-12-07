@@ -55,8 +55,9 @@ void main() {
           expect(jsonDecode(request.body)['source_signed_artifact_id'], 4);
           expect(jsonDecode(request.body)['unit_price_minor'], 12000);
           expect(jsonDecode(request.body)['vat_basis_points'], 810);
+          expect(jsonDecode(request.body)['photos'], ['test-photo']);
           return http.Response(jsonEncode({'data': {
-            'addendum': saved(),
+            'addendum': {...saved(), 'photos': ['test-photo']},
           }}), 201);
         }
         if (request.url.path == '/api/v1/addenda/8/approve') {
@@ -70,7 +71,8 @@ void main() {
       }),
     );
     final repo = RemoteAddendumRepository(api: api);
-    final draft = await repo.save(newDraft());
+    final draft = await repo.save(newDraft().copyWith(photos: ['test-photo']));
+    expect(draft.photos, ['test-photo']);
     expect(draft.serverId, 8);
     expect(draft.serverRevision, 1);
     expect(draft.totalMinor, 25944);

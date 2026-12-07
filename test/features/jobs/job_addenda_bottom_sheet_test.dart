@@ -73,7 +73,7 @@ void main() {
     )));
     await tester.tap(find.text('Open compact sheet'));
     await tester.pumpAndSettle();
-    expect(find.text('Quotes Without Addenda'), findsOneWidget);
+    expect(find.text('Create Addendum'), findsOneWidget);
     expect(find.byKey(const Key('job-addenda-quote-quote-1')), findsOneWidget);
     expect(tester.getSize(find.byType(JobAddendaBottomSheet)).height,
         lessThan(440));
@@ -86,8 +86,8 @@ void main() {
     await tester.pumpWidget(app((choice)=>selected=choice));
     await tester.tap(find.text('Open Addenda'));
     await tester.pumpAndSettle();
-    expect(find.text('View Addenda'),findsOneWidget);
-    expect(find.text('Quotes Without Addenda'),findsOneWidget);
+    expect(find.text('Addenda'),findsOneWidget);
+    expect(find.text('Create Addendum'),findsOneWidget);
     expect(find.byKey(const Key('job-addenda-existing-addendum-9')),
         findsOneWidget);
     expect(find.byKey(const Key('job-addenda-quote-quote-1')),

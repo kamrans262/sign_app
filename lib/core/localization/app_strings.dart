@@ -68,6 +68,13 @@ class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {
 
 const _translations = <String, Map<String, String>>{
   'fr': {
+    'Addendum Details': 'Détails de l’avenant',
+    'Additional work (optional)': 'Travaux supplémentaires (facultatif)',
+    'No addenda yet.': 'Aucun avenant.',
+    'No available quotations.': 'Aucun devis disponible.',
+    'Signature required': 'Signature requise',
+    'An addendum supports up to 12 photos and 1.5 MB of images.': 'Un avenant accepte jusqu’à 12 photos et 1,5 Mo d’images.',
+    'The server did not confirm the attached photos.': 'Le serveur n’a pas confirmé les photos jointes.',
     'Select quote date': 'Choisir la date du devis',
     'Select validity date': 'Choisir la date de validité',
     'Provisional': 'Provisoire',
@@ -1745,6 +1752,13 @@ const _translations = <String, Map<String, String>>{
     'Record {amount} as already refunded? This does not initiate a bank transfer.': 'Enregistrer {amount} comme déjà remboursé ? Aucun virement bancaire ne sera initié.',
   },
   'de': {
+    'Addendum Details': 'Nachtragsdetails',
+    'Additional work (optional)': 'Zusatzarbeiten (optional)',
+    'No addenda yet.': 'Keine Nachträge.',
+    'No available quotations.': 'Keine verfügbaren Offerten.',
+    'Signature required': 'Unterschrift erforderlich',
+    'An addendum supports up to 12 photos and 1.5 MB of images.': 'Ein Nachtrag unterstützt bis zu 12 Fotos und 1,5 MB Bilder.',
+    'The server did not confirm the attached photos.': 'Der Server hat die angehängten Fotos nicht bestätigt.',
     'Select quote date': 'Offertendatum auswählen',
     'Select validity date': 'Gültigkeitsdatum auswählen',
     'Provisional': 'Vorläufig',
@@ -3422,6 +3436,13 @@ const _translations = <String, Map<String, String>>{
     'Record {amount} as already refunded? This does not initiate a bank transfer.': '{amount} als bereits erstattet erfassen? Dadurch wird keine Banküberweisung ausgelöst.',
   },
   'it': {
+    'Addendum Details': 'Dettagli appendice',
+    'Additional work (optional)': 'Lavori aggiuntivi (facoltativi)',
+    'No addenda yet.': 'Nessuna appendice.',
+    'No available quotations.': 'Nessun preventivo disponibile.',
+    'Signature required': 'Firma richiesta',
+    'An addendum supports up to 12 photos and 1.5 MB of images.': 'Un’appendice supporta fino a 12 foto e 1,5 MB di immagini.',
+    'The server did not confirm the attached photos.': 'Il server non ha confermato le foto allegate.',
     'Select quote date': 'Seleziona la data del preventivo',
     'Select validity date': 'Seleziona la data di validità',
     'Provisional': 'Provvisorio',

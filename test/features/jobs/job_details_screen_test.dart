@@ -181,8 +181,8 @@ void main() {
     await pumpUi(tester);
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.byKey(const Key('job-addenda-bottom-sheet')),findsOneWidget);
-    expect(find.text('View Addenda'),findsOneWidget);
-    expect(find.text('Quotes Without Addenda'),findsOneWidget);
+    expect(find.text('Addenda'),findsOneWidget);
+    expect(find.text('Create Addendum'),findsOneWidget);
     expect(find.byKey(const Key('job-addenda-create')),findsNothing);
     expect(tester.takeException(),isNull);
   });

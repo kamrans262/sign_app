@@ -130,8 +130,14 @@ class RemoteAddendumRepository {
         ? await _api.post('/api/v1/addenda', data: body, companyScoped: true)
         : await _api.request('PATCH', '/api/v1/addenda/${draft.serverId}', data: body, companyScoped: true);
     _check(company);
-    return _parse(_payload(response)['addendum'], company,
-        expectedId: draft.serverId);
+    final raw = _payload(response)['addendum'];
+    if (draft.photos.isNotEmpty && (raw is! Map<String, dynamic> ||
+        raw['photos'] is! List || (raw['photos'] as List).length != draft.photos.length ||
+        !Iterable<int>.generate(draft.photos.length).every((i) =>
+            (raw['photos'] as List)[i] == draft.photos[i]))) {
+      throw const SignApiException('The server did not confirm the attached photos.');
+    }
+    return _parse(raw, company, expectedId: draft.serverId);
   }
 
   Future<AddendumDraft> approve(AddendumDraft draft) async {

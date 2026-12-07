@@ -57,8 +57,10 @@ void main() {
       await tester.pump();
       final review = find.byKey(const Key('addendum-review'));
       final saveDraft = find.byKey(const Key('addendum-save-draft'));
-      expect(tester.getBottomLeft(review).dy,
-          lessThan(tester.getTopLeft(saveDraft).dy));
+      expect(tester.getTopLeft(review).dy, tester.getTopLeft(saveDraft).dy);
+      expect(tester.getTopLeft(review).dx, greaterThan(tester.getTopLeft(saveDraft).dx));
+      expect(tester.getBottomLeft(find.byKey(const Key('addendum-create'))).dy,
+          greaterThan(tester.getBottomLeft(review).dy));
       expect(find.text('Create Addendum'), findsOneWidget);
       expect(find.byKey(const Key('addendum-create')), findsOneWidget);
       expect(tester.takeException(), isNull);
