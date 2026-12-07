@@ -68,6 +68,8 @@ class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {
 
 const _translations = <String, Map<String, String>>{
   'fr': {
+    'Select quote date': 'Choisir la date du devis',
+    'Select validity date': 'Choisir la date de validité',
     'Provisional': 'Provisoire',
     'Not yet assigned': 'Pas encore attribué',
     'Valid Until': 'Valable jusqu’au',
@@ -1743,6 +1745,8 @@ const _translations = <String, Map<String, String>>{
     'Record {amount} as already refunded? This does not initiate a bank transfer.': 'Enregistrer {amount} comme déjà remboursé ? Aucun virement bancaire ne sera initié.',
   },
   'de': {
+    'Select quote date': 'Offertendatum auswählen',
+    'Select validity date': 'Gültigkeitsdatum auswählen',
     'Provisional': 'Vorläufig',
     'Not yet assigned': 'Noch nicht vergeben',
     'Valid Until': 'Gültig bis',
@@ -3418,6 +3422,8 @@ const _translations = <String, Map<String, String>>{
     'Record {amount} as already refunded? This does not initiate a bank transfer.': '{amount} als bereits erstattet erfassen? Dadurch wird keine Banküberweisung ausgelöst.',
   },
   'it': {
+    'Select quote date': 'Seleziona la data del preventivo',
+    'Select validity date': 'Seleziona la data di validità',
     'Provisional': 'Provvisorio',
     'Not yet assigned': 'Non ancora assegnato',
     'Valid Until': 'Valido fino al',

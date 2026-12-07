@@ -34,13 +34,13 @@ class _QuoteClientDirectory extends ClientRepository {
 void main() {
   setUp(QuoteReviewSessionStore.clear);
 
-  testWidgets('quote number and selectable dates appear directly in Quote Details', (tester) async {
+  testWidgets('date opens issue date then validity with no separate validity row', (tester) async {
     final draft = QuoteReviewDraft(id: 'inline-dates', date: DateTime(2026, 12, 7),
       validUntil: DateTime(2027, 1, 7), quoteNumber: 'Q-008', clientName: 'Anne', items: []);
     await tester.pumpWidget(MaterialApp(home: ReviewQuoteScreen(initialDraft: draft)));
     expect(find.text('Q-008'), findsOneWidget);
+    expect(find.byKey(const Key('quote-inline-valid-until')), findsNothing);
     final date = find.byKey(const Key('quote-inline-date'));
-    final validity = find.byKey(const Key('quote-inline-valid-until'));
     await tester.ensureVisible(date);
     await tester.tap(date);
     await tester.pumpAndSettle();
@@ -48,16 +48,35 @@ void main() {
     await tester.tap(find.text('15'));
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
-    expect(QuoteReviewSessionStore.load(draft.id)?.date, DateTime(2026, 12, 15));
-    await tester.ensureVisible(validity);
-    await tester.tap(validity);
-    await tester.pumpAndSettle();
     expect(find.byType(DatePickerDialog), findsOneWidget);
+    expect(find.text('Select validity date'), findsOneWidget);
     await tester.tap(find.text('20'));
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
+    expect(QuoteReviewSessionStore.load(draft.id)?.date, DateTime(2026, 12, 15));
     expect(QuoteReviewSessionStore.load(draft.id)?.validUntil, DateTime(2027, 1, 20));
     expect(QuoteReviewSessionStore.load(draft.id)?.quoteNumber, 'Q-008');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('cancelling validity leaves both original dates intact', (tester) async {
+    final draft = QuoteReviewDraft(id: 'cancel-inline-dates', date: DateTime(2026, 12, 7),
+      validUntil: DateTime(2027, 1, 7), clientName: 'Anne', items: []);
+    await tester.pumpWidget(MaterialApp(home: ReviewQuoteScreen(initialDraft: draft)));
+    final date = find.byKey(const Key('quote-inline-date'));
+    await tester.ensureVisible(date);
+    await tester.tap(date);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('15'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('quote-view-draft')));
+    await tester.pumpAndSettle();
+    final preview = tester.widget<QuotePreviewScreen>(find.byType(QuotePreviewScreen));
+    expect(preview.quote.date, DateTime(2026, 12, 7));
+    expect(preview.quote.validUntil, DateTime(2027, 1, 7));
     expect(tester.takeException(), isNull);
   });
 

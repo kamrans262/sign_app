@@ -121,28 +121,41 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     return day.isBefore(first) ? first : day.isAfter(last) ? last : day;
   }
 
-  Future<void> _pickQuoteDate({required bool validity}) async {
+  Future<({DateTime date, DateTime validUntil})?> _selectQuoteDates(
+    BuildContext pickerContext, DateTime date, DateTime? validUntil,
+  ) async {
+    final first = DateTime(2000);
+    final last = DateTime(2100, 12, 31);
+    final selected = await showDatePicker(
+      context: pickerContext,
+      helpText: AppStrings.of(pickerContext).tr('Select quote date'),
+      initialDate: _pickerInitial(date, first, last),
+      firstDate: first, lastDate: last,
+    );
+    if (!mounted || !pickerContext.mounted || selected == null) return null;
+    final suggested = validUntil != null && !_day(validUntil).isBefore(selected)
+        ? validUntil : DateTime(selected.year, selected.month, selected.day + 30);
+    final validity = await showDatePicker(
+      context: pickerContext,
+      helpText: AppStrings.of(pickerContext).tr('Select validity date'),
+      initialDate: _pickerInitial(suggested, selected, last),
+      firstDate: selected, lastDate: last,
+    );
+    if (!mounted || !pickerContext.mounted || validity == null) return null;
+    return (date: selected, validUntil: validity);
+  }
+
+  Future<void> _pickQuoteDate() async {
     if (_pickingDate || _savingToServer || _editingDetails) return;
     _pickingDate = true;
     final company = ActiveCompanySession.companyId;
     FocusManager.instance.primaryFocus?.unfocus();
     try {
-      final first = validity ? _day(_draft.date) : DateTime(2000);
-      final last = DateTime(2100, 12, 31).isBefore(first) ? first : DateTime(2100, 12, 31);
-      final initial = validity ? (_draft.validUntil ?? _draft.date) : _draft.date;
-      final selected = await showDatePicker(context: context,
-        initialDate: _pickerInitial(initial, first, last), firstDate: first, lastDate: last);
-      if (!mounted || selected == null || company != ActiveCompanySession.companyId ||
+      final dates = await _selectQuoteDates(context, _draft.date, _draft.validUntil);
+      if (!mounted || dates == null || company != ActiveCompanySession.companyId ||
           _savingToServer) return;
-      if (validity) {
-        _draft.validUntil = selected;
-      } else {
-        _draft.date = selected;
-        // Preserve the chosen validity unless it would precede the issue date.
-        if (_draft.validUntil != null && _day(_draft.validUntil!).isBefore(selected)) {
-          _draft.validUntil = selected;
-        }
-      }
+      _draft.date = dates.date;
+      _draft.validUntil = dates.validUntil;
       _updated();
     } finally {
       _pickingDate = false;
@@ -360,20 +373,6 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              TextButton.icon(
-                key: const Key('quote-edit-valid-until'),
-                onPressed: () async {
-                  final selected = await showDatePicker(
-                    context: context,
-                    initialDate: _pickerInitial(validUntil ?? chosenDate, _day(chosenDate), DateTime(2100, 12, 31)),
-                    firstDate: _day(chosenDate), lastDate: DateTime(2100, 12, 31));
-                  if (selected != null) {
-                    updateDialog(() => validUntil = selected);
-                  }
-                },
-                icon: const Icon(Icons.event_available_outlined),
-                label: Text(AppStrings.of(context).format('Valid until: {date}', {'date': validUntil == null ? AppStrings.of(context).tr('Not set') : _dateText(validUntil!)})),
-              ),
               const Divider(),
               const LocalizedUiText('Optional payment account (QR only when complete)'),
               Padding(
@@ -442,19 +441,18 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
               TextButton.icon(
                 key: const Key('quote-edit-date'),
                 onPressed: () async {
-                  final result = await showDatePicker(
-                    context: context,
-                    initialDate: chosenDate,
-                    firstDate: DateTime(2000),
-                    lastDate: DateTime(2100),
-                  );
-                  if (result != null) {
+                  if (_pickingDate) return;
+                  _pickingDate = true;
+                  try {
+                    final dates = await _selectQuoteDates(context, chosenDate, validUntil);
+                    if (!mounted || !context.mounted || dates == null ||
+                        company != ActiveCompanySession.companyId) return;
                     updateDialog(() {
-                      chosenDate = result;
-                      if (validUntil != null && _day(validUntil!).isBefore(result)) {
-                        validUntil = result;
-                      }
+                      chosenDate = dates.date;
+                      validUntil = dates.validUntil;
                     });
+                  } finally {
+                    _pickingDate = false;
                   }
                 },
                 icon: const Icon(Icons.calendar_today_outlined),
@@ -824,11 +822,8 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                         _loadingNumber ? 'Loading...' : 'Not yet assigned'),
                     provisional: _draft.quoteNumber.trim().isEmpty && _nextQuoteNumber != null),
                 _detailRow('Date', _dateText(_draft.date),
-                  rowKey: const Key('quote-inline-date'), onTap: () => _pickQuoteDate(validity: false)),
-                _detailRow('Valid Until', _draft.validUntil == null
-                    ? AppStrings.of(context).tr('Not set') : _dateText(_draft.validUntil!),
-                  divider: false, rowKey: const Key('quote-inline-valid-until'),
-                  onTap: () => _pickQuoteDate(validity: true)),
+                  divider: false, rowKey: const Key('quote-inline-date'),
+                  onTap: _pickQuoteDate),
               ],
             ]),
           ),
