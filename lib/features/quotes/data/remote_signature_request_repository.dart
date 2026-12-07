@@ -247,6 +247,7 @@ class RemoteSignatureRequestRepository {
     required String delivery,
     String? message,
     bool attachPdf = false,
+    int? replaceRequestId,
     BusinessSignatureContext? businessContext,
     QuoteSignatureDraft? businessSignature,
   }) async {
@@ -279,6 +280,7 @@ class RemoteSignatureRequestRepository {
         'expires_in_days': 7,
         'message': message?.trim(),
         'attach_pdf': attachPdf,
+        if (replaceRequestId != null) 'replace_request_id': replaceRequestId,
         if (businessContext != null) ...{
           'business_authorization': businessContext.authorization,
           'business_signature_png_base64': base64Encode(businessSignature!.pngBytes),
@@ -369,6 +371,10 @@ class RemoteSignatureRequestRepository {
     return RemoteSigningRequest(
       id:id,
       status:fresh.status,
+      approvedRevision:fresh.approvedRevision,
+      businessSignerName:fresh.businessSignerName,
+      businessSignedAt:fresh.businessSignedAt,
+      businessSignatureSha256:fresh.businessSignatureSha256,
       tracking:QuoteDocumentTracking(
         quoteId:quote.id,
         requestId:fresh.tracking.requestId,

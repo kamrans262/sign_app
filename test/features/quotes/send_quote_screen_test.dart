@@ -62,6 +62,9 @@ void main() {
     final input = tester.widget<TextField>(find.byKey(const Key('send-message-input')));
     expect(input.controller!.text, 'Please review this updated quote.');
     await tapOnScreen(tester, find.byKey(const Key('send-method-link')));
+    expect(find.byKey(const Key('send-message-input')), findsNothing);
+    expect(find.text('Customer Information'), findsNothing);
+    expect(find.text('Attachments'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -139,7 +142,9 @@ void main() {
       },
     )));
     await tester.pumpAndSettle();
-    expect(calls, 1, reason: 'The user must not need to press Send first.');
+    expect(calls, 0);
+    await tapOnScreen(tester, find.byKey(const Key('send-method-link')));
+    expect(calls, 1, reason: 'Selecting Secure Link fetches the link.');
     expect(find.text('Secure document link'), findsOneWidget);
     expect(find.textContaining('https://quotes.example.test/quote-view/12'),
         findsOneWidget);
@@ -169,6 +174,7 @@ void main() {
       },
     )));
     await tester.pumpAndSettle();
+    await tapOnScreen(tester, find.byKey(const Key('send-method-link')));
     expect(calls, 1);
     expect(find.textContaining('Retry when connected'), findsOneWidget);
     expect(tester.widget<IconButton>(
@@ -198,6 +204,7 @@ void main() {
       },
     )));
     await tester.pumpAndSettle();
+    await tapOnScreen(tester, find.byKey(const Key('send-method-link')));
     expect(calls, 1);
     await tapOnScreen(tester, find.byKey(const Key('send-copy-link')));
     expect(calls, 2, reason: 'Near-expiry links must be renewed for sharing.');

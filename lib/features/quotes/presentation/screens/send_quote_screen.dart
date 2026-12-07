@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:sign2digital/core/localization/app_strings.dart';
 import 'package:sign2digital/core/localization/localized_ui_text.dart';
 import '../../../../core/widgets/sign2digital_approved_confirmation.dart';
-import '../../../../core/widgets/sign2digital_selection_sheet.dart';
 import '../../../../core/widgets/sign2digital_styled_bottom_sheet.dart';
 import '../../../documents/data/document_activity_session.dart';
 import 'package:flutter/services.dart';
@@ -123,6 +122,12 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
   DateTime? _serverLinkExpiresAt;
   bool _loadingSecureLink = false;
   String? _secureLinkError;
+  RemoteSigningRequest? _currentRequest;
+  bool get _liveSigning => MobileAuthRepository.shared.isSignedIn &&
+      !_quote.isDemo && _quote.serverId != null;
+  bool get _linkMode => _sendDraft.method == QuoteSendingMethod.secureLink ||
+      (_liveSigning && _sendDraft.method == QuoteSendingMethod.other);
+  bool get _alreadySigned => _currentRequest?.status == 'signed';
 
   static const _border = AppColors.lightBorder;
   static const _hint = AppColors.placeholder;
@@ -153,7 +158,9 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
     // A server-approved quote should already have its protected view link
     // before the customer chooses Email or Secure Link.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _ensureSecureLink();
+      if (!mounted) return;
+      if (_liveSigning) { _refreshSigningRequest(); }
+      else if (_linkMode) { _ensureSecureLink(); }
     });
   }
 
@@ -260,12 +267,38 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
   }
 
   void _changeMethod(QuoteSendingMethod method) {
+    if (_busy || _loadingSecureLink) return;
     setState(() => _sendDraft.method = method);
     _saveSession();
+    if (_linkMode) {
+      if (_liveSigning) { _refreshSigningRequest(); }
+      else { _ensureSecureLink(); }
+    }
+  }
+
+  Future<void> _refreshSigningRequest() async {
+    if (!_liveSigning || _loadingSecureLink || _busy) return;
+    setState(() { _loadingSecureLink = true; _secureLinkError = null; });
+    try {
+      final result = await RemoteSignatureRequestRepository.shared.latest(_quote);
+      if (!mounted) return;
+      if (result != null) {
+        _rememberSignatureRequest(result);
+      } else {
+        setState(() { _currentRequest = null; _serverSecureLink = null; _serverLinkExpiresAt = null; });
+      }
+    } catch (_) {
+      if (mounted) setState(() {
+        _serverSecureLink = null;
+        _secureLinkError = 'Unable to load the protected link. Retry when connected.';
+      });
+    } finally {
+      if (mounted) setState(() => _loadingSecureLink = false);
+    }
   }
 
   Uri? get _usableLink {
-    final text = _serverSecureLink ?? widget.secureDocumentUrl;
+    final text = _liveSigning ? _serverSecureLink : (_serverSecureLink ?? widget.secureDocumentUrl);
     if (text == null) { return null; }
     final link = Uri.tryParse(text.trim());
     if (link == null || link.scheme != 'https' || link.host.isEmpty) { return null; }
@@ -276,7 +309,7 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
     return link;
   }
 
-  bool get _canGenerateSecureLink => _quote.serverId != null &&
+  bool get _canGenerateSecureLink => !_liveSigning && _quote.serverId != null &&
       _quote.approvedLocally && !_quote.isDemo &&
       (widget.secureLinkLoader != null ||
           (MobileAuthRepository.shared.isSignedIn &&
@@ -327,7 +360,7 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
   }
 
   Future<void> _copyLink() async {
-    final link = await _ensureSecureLink();
+    final link = _liveSigning ? _usableLink : await _ensureSecureLink();
     if (!mounted) return;
     if (link == null) {
       _notify('Secure link unavailable. Retry when connected.');
@@ -449,14 +482,32 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
   void _rememberSignatureRequest(RemoteSigningRequest result) {
     if (!mounted) return;
     setState(() {
-      _serverSecureLink = result.tracking.secureUrl?.toString();
+      final active = ['ready', 'sent', 'viewed'].contains(result.status);
+      final sameRequest = _currentRequest?.id == result.id;
+      if (!active || !result.hasVerifiedBusinessSignature) {
+        _serverSecureLink = null;
+      } else if (result.tracking.secureUrl != null) {
+        _serverSecureLink = result.tracking.secureUrl.toString();
+      } else if (!sameRequest) {
+        _serverSecureLink = null;
+      }
+      _currentRequest = result;
       _serverLinkExpiresAt = result.tracking.expiresAt;
     });
     QuoteTrackingHomeSession.rememberVerifiedTracking(result.tracking);
   }
 
-  Future<void> _sendForSignature({required bool businessRequired}) async {
-    if (_sendDraft.method == QuoteSendingMethod.other) return;
+  Future<bool> _confirmSigningChange(String title, String message, String action) async =>
+    await showDialog<bool>(context: context, builder: (dialog) =>
+      Sign2DigitalApprovedConfirmation(
+        title: LocalizedUiText(title), content: LocalizedUiText(message),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const LocalizedUiText('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(dialog, true), child: LocalizedUiText(action)),
+        ])) == true;
+
+  Future<void> _sendForSignature() async {
+    if (_busy || _loadingSecureLink) return;
     final recipient = _sendDraft.email.trim();
     if (recipient.isEmpty ||
         recipient.toLowerCase() != _quote.clientEmail.trim().toLowerCase()) {
@@ -478,13 +529,39 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
         _notify('This quote is already signed. Open Documents to view the final PDF.');
         return;
       }
-      if (existing != null && existing.tracking.requestIsActive) {
+      final delivery = _sendDraft.method == QuoteSendingMethod.email ? 'email' : 'link';
+      int? replaceRequestId;
+      if (existing != null && ['ready', 'sent', 'viewed'].contains(existing.status)) {
         _rememberSignatureRequest(existing);
-        _notify('An active signing request already exists. Open View document status.');
-        return;
+        if (existing.hasVerifiedBusinessSignature) {
+          if (delivery == 'email') {
+            final ok = await _confirmSigningChange('Resend signature request?',
+              'Email another signing request? The previous link will stop working.', 'Resend Request');
+            if (!mounted || !ok) return;
+            final result = await service.resend(_quote, existing.id);
+            if (!mounted) return;
+            setState(() => _serverSecureLink = null);
+            _rememberSignatureRequest(result);
+            _notify('Customer signing request sent by email.');
+          } else if (_usableLink == null) {
+            final ok = await _confirmSigningChange('Copy Signing Link',
+              'Generating a new link invalidates the previous signing link.', 'Generate New Link');
+            if (!mounted || !ok) return;
+            final result = await service.rotateLink(_quote, existing.id);
+            if (!mounted) return;
+            _rememberSignatureRequest(result);
+          }
+          if (delivery == 'link' && _sendDraft.method == QuoteSendingMethod.other && _usableLink != null) {
+            await _copyLink();
+          }
+          return;
+        }
+        final replace = await _confirmSigningChange('Replace signing request?',
+          'This quotation has an earlier request without a business signature. The old link will stop working only after you confirm your business signature.',
+          'Continue');
+        if (!mounted || !replace) return;
+        replaceRequestId = existing.id;
       }
-      final delivery = _sendDraft.method == QuoteSendingMethod.email
-          ? 'email' : 'link';
 
       Future<RemoteSigningRequest> create({
         BusinessSignatureContext? context,
@@ -497,11 +574,12 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
         message: _messageController.text.trim(),
         attachPdf: _sendDraft.method == QuoteSendingMethod.email &&
             _sendDraft.pdfAttached,
+        replaceRequestId: replaceRequestId,
         businessContext: context,
         businessSignature: signature,
       );
 
-      if (businessRequired) {
+      {
         final context = await service.prepareBusiness(_quote);
         if (!mounted) return;
         RemoteSigningRequest? created;
@@ -547,17 +625,13 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
           ));
           return;
         }
-        if (delivery == 'link' && confirmed.tracking.secureUrl == null) {
-          await Sign2DigitalNavigation.push<void>(this.context, MaterialPageRoute<void>(
-            builder: (_) => SignatureRequestScreen(quote: _quote.copy(), tracking: confirmed.tracking),
-          ));
-          return;
-        }
         if (delivery == 'link') {
-          final url = confirmed.tracking.secureUrl;
-          if (url != null) {
-            await Clipboard.setData(ClipboardData(text: url.toString()));
+          // Stay on Send Quote: the link is the only content of the link tab.
+          // A recovered request without a token offers an explicit renewal.
+          if (_sendDraft.method == QuoteSendingMethod.other && _usableLink != null) {
+            await _copyLink();
           }
+          return;
         }
         final quoteId = _quote.serverId!;
         final requestId = confirmed.id;
@@ -627,21 +701,6 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
             ),
           ),
         );
-      } else {
-        final created = await create();
-        if (!mounted) return;
-        _rememberSignatureRequest(created);
-        if (delivery == 'email') {
-          _notify(created.status == 'sent'
-              ? 'Customer signing request sent by email.'
-              : 'Signature request created; email delivery is not confirmed.');
-        } else {
-          final url = created.tracking.secureUrl;
-          if (url != null) {
-            await Clipboard.setData(ClipboardData(text: url.toString()));
-            _notify('Customer signing link copied. Delivery is not yet confirmed.');
-          }
-        }
       }
     } catch (error) {
       if (mounted) _notify('Could not send signing request: $error');
@@ -651,105 +710,13 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
   }
 
   Future<void> _send() async {
-    if (_busy || _preparing) { return; }
+    if (_busy || _loadingSecureLink || (_preparing && !_linkMode)) { return; }
     if (!_quote.approvedLocally || _quote.approvalIssues.isNotEmpty) {
       _notify('Please validate your quote in Review Quote before sharing.');
       return;
     }
-    if (MobileAuthRepository.shared.isSignedIn &&
-        !_quote.isDemo && _quote.serverId != null &&
-        _sendDraft.method != QuoteSendingMethod.other) {
-      // Use our existing Sign2Digital selection sheet; no new screen or design.
-      // The review-only sharing path remains available and unchanged.
-      final purpose = await Sign2DigitalSelectionSheet.show(
-        context,
-        title: 'Send Quote',
-        subtitle: 'Select how the customer will receive this quotation.',
-        icon: Icons.draw_outlined,
-        options: const [
-          'Customer Signature',
-          'Business + Customer Signatures',
-          'Send for Review',
-        ],
-        iconForOption: (option) => option == 'Send for Review'
-            ? Icons.visibility_outlined : Icons.draw_outlined,
-      );
-      if (purpose == null || !mounted) return;
-      if (purpose != 'Send for Review') {
-        await _sendForSignature(
-          businessRequired: purpose == 'Business + Customer Signatures',
-        );
-        return;
-      }
-      if (_sendDraft.method == QuoteSendingMethod.email) {
-        if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
-            .hasMatch(_sendDraft.email.trim())) {
-          _notify('Enter a valid recipient email address.');
-          return;
-        }
-        if (_messageController.text.trim().isEmpty) {
-          _notify('Write a message before sending.');
-          return;
-        }
-      }
-      // When Attach PDF is selected, the real generated bytes must travel
-      // with the email; a link-only API response cannot claim an attachment.
-      if (_sendDraft.method == QuoteSendingMethod.email &&
-          _sendDraft.pdfAttached && _pdfBytes == null) {
-        await _preparePdf();
-        if (!mounted) return;
-        if (_pdfBytes == null) {
-          _notify('Quote PDF could not be generated. Please retry.');
-          return;
-        }
-      }
-      setState(() => _busy = true);
-      try {
-        final response = _sendDraft.method == QuoteSendingMethod.email &&
-                _sendDraft.pdfAttached
-            ? await RemoteQuoteRepository.shared.shareEmailWithPdf(
-                _quote,
-                email:_sendDraft.email.trim(),
-                message:_messageController.text.trim(),
-                pdfBytes:_pdfBytes!,
-              )
-            : await RemoteQuoteRepository.shared.share(
-          _quote,
-          method: _sendDraft.method == QuoteSendingMethod.email
-              ? 'email' : 'secure_link',
-          email: _sendDraft.method == QuoteSendingMethod.email
-              ? _sendDraft.email.trim() : null,
-          message: _messageController.text.trim(),
-        );
-        if (!mounted) return;
-        if (_sendDraft.method == QuoteSendingMethod.email) {
-          if (response['delivered'] == true) {
-            DocumentActivitySession.deliveryConfirmed(_quote.id);
-            _notify(_sendDraft.pdfAttached
-                ? 'Quote email with attached PDF and secure link sent.'
-                : 'Quote email with secure link sent successfully.');
-          } else {
-            _notify('Quote email delivery was not confirmed.');
-          }
-        } else {
-          final link = response['secure_link'];
-          if (link is! String || !link.startsWith('https://')) {
-            throw const FormatException('No verified secure link returned.');
-          }
-          _serverSecureLink = link;
-          _serverLinkExpiresAt =
-              DateTime.tryParse((response['expires_at'] ?? '').toString());
-          await Clipboard.setData(ClipboardData(text: link));
-          if (mounted) {
-            setState(() {});
-            _notify('Secure link copied. Send it to the customer to deliver.');
-          }
-        }
-      } catch (error) {
-        if (mounted) _notify('Could not share quote: $error');
-      } finally {
-        if (mounted) setState(() => _busy = false);
-      }
+    if (_liveSigning) {
+      await _sendForSignature();
       return;
     }
     if (_sendDraft.method == QuoteSendingMethod.secureLink) {
@@ -960,6 +927,7 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(link != null ? 'Secure document link' :
+                _alreadySigned ? 'Quotation Signed' :
                 _loadingSecureLink ? 'Preparing secure document link' :
                 'Secure document link unavailable',
                 style: _style(14, weight: FontWeight.w600)),
@@ -967,9 +935,13 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
             Text(link?.toString() ??
                 (_loadingSecureLink
                     ? 'Generating a protected link for this approved quote…'
-                    : _secureLinkError ??
-                      'A protected link is available for approved saved quotes.'),
+                    : _secureLinkError ?? (_liveSigning
+                      ? (_alreadySigned ? 'Open Documents to view the final PDF.'
+                        : 'Add your business signature to generate a customer signing link.')
+                      : 'A protected link is available for approved saved quotes.')),
               softWrap: true, style: _style(12, color: _hint)),
+            if (_liveSigning && _secureLinkError != null && !_loadingSecureLink)
+              TextButton(onPressed: _refreshSigningRequest, child: const LocalizedUiText('Retry')),
             if (link == null && _canGenerateSecureLink &&
                 !_loadingSecureLink) ...[
               const SizedBox(height: 6),
@@ -992,15 +964,16 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
     children: [
       _methods(),
       const SizedBox(height: 20),
-      _customer(),
-      const SizedBox(height: 20),
-      _message(),
-      const SizedBox(height: 20),
-      _attachments(),
-      const SizedBox(height: 20),
-      _linkBox(),
-      const SizedBox(height: 8),
-      Align(alignment: Alignment.centerRight, child: TextButton(
+      if (_linkMode)
+        _linkBox()
+      else ...[
+        _customer(),
+        const SizedBox(height: 20),
+        _message(),
+        const SizedBox(height: 20),
+        _attachments(),
+        const SizedBox(height: 8),
+        Align(alignment: Alignment.centerRight, child: TextButton(
         key: const Key('send-view-tracking'),
         onPressed: () => Sign2DigitalNavigation.push<void>(context,
           MaterialPageRoute<void>(builder: (_) => SignatureRequestScreen(
@@ -1015,6 +988,7 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
         ),
         child: const LocalizedUiText('View document status'),
       )),
+      ],
     ]);
 
   @override
@@ -1044,16 +1018,20 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _content(),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 20),
-                          child: Sign2DigitalPrimaryButton(
-                            key: const Key('send-quote-submit'),
-                            label: 'Send',
-                            loading: _busy,
-                            enabled: !_preparing,
-                            onPressed: _send,
+                        if (!_linkMode || (!_alreadySigned && _usableLink == null))
+                          Padding(
+                            padding: const EdgeInsets.only(top: 20),
+                            child: Sign2DigitalPrimaryButton(
+                              key: const Key('send-quote-submit'),
+                              label: _liveSigning && _linkMode
+                                  ? (_currentRequest?.hasVerifiedBusinessSignature == true
+                                    ? 'Generate New Link' : 'Generate Signing Link')
+                                  : 'Send',
+                              loading: _busy,
+                              enabled: !_loadingSecureLink && (!_preparing || _linkMode),
+                              onPressed: _send,
+                            ),
                           ),
-                        ),
                       ],
                     ),
                   ),
