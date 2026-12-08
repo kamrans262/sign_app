@@ -28,9 +28,6 @@ import 'profile_sections_screen.dart';
 import 'profile_preferences_screen.dart';
 import 'security_access_screen.dart';
 import 'app_settings_screen.dart';
-import 'document_preferences_screen.dart';
-import 'my_signature_screen.dart';
-import '../../../../core/services/active_company_session.dart';
 
 /// Profile entry point for More and the dashboard avatar.
 /// Reads the existing session account, never an independent profile fixture.
@@ -266,18 +263,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                     },
                   ),
                   if (MobileAuthRepository.shared.isSignedIn) ...[
-                    const SizedBox(height: 20),
-                    ProfileSettingsActionCard(key: const Key('profile-action-my-signature'),
-                      icon: Icons.draw_outlined, title: tr('Signatures'),
-                      subtitle: tr('View and manage your saved signature'),
-                      onTap: () => _open(const MySignatureScreen())),
-                    if (ActiveCompanySession.companyId != null) ...[
-                      const SizedBox(height: 20),
-                      ProfileSettingsActionCard(key: const Key('profile-action-default-texts'),
-                        icon: Icons.description_outlined, title: tr('Default Texts'),
-                        subtitle: tr('Quotation and invoice default texts'),
-                        onTap: () => _open(const DefaultTextsScreen())),
-                    ],
                     const SizedBox(height: 20),
                     ProfileSettingsActionCard(
                       key: const Key('profile-action-privacy-data'),

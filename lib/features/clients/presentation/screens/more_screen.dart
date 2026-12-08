@@ -8,6 +8,7 @@ import '../../../documents/presentation/screens/documents_screen.dart';
 import '../../../documents/domain/document_record.dart';
 import '../../../../core/services/active_company_session.dart';
 import '../../../auth/data/remote_account_repository.dart';
+import '../../../auth/data/mobile_auth_repository.dart';
 import '../../../expenses/data/remote_expense_repository.dart';
 import '../../../invoices/data/remote_invoice_repository.dart';
 import '../../../invoices/domain/invoice_record.dart';
@@ -19,6 +20,8 @@ import '../../../reminders/presentation/screens/reminders_screen.dart';
 import '../../../reminders/presentation/screens/notification_inbox_screen.dart';
 import '../../../invoices/presentation/screens/invoices_screen.dart';
 import '../../../profile/presentation/screens/profile_settings_screen.dart';
+import '../../../profile/presentation/screens/my_signature_screen.dart';
+import '../../../profile/presentation/screens/document_preferences_screen.dart';
 import '../../../subscription/presentation/screens/subscription_overview_screen.dart';
 
 /// Real, company-scoped module entry points; preview-only tools never appear.
@@ -112,6 +115,22 @@ class MoreScreen extends StatelessWidget {
               onProfileTap: () => _openProfile(context),
             ))),
           const SizedBox(height: 15),
+          if (MobileAuthRepository.shared.isSignedIn) ...[
+            _tile(context,
+              key: const Key('open-my-signature'),
+              title: 'Signatures',
+              icon: Icons.draw_outlined,
+              onTap: () => _open(context, const MySignatureScreen())),
+            const SizedBox(height: 15),
+            if (ActiveCompanySession.companyId != null) ...[
+              _tile(context,
+                key: const Key('open-default-texts'),
+                title: 'Default Texts',
+                icon: Icons.description_outlined,
+                onTap: () => _open(context, const DefaultTextsScreen())),
+              const SizedBox(height: 15),
+            ],
+          ],
           if (ActiveCompanySession.isOwner) ...[
           _tile(context,
             key: const Key('open-subscription'),

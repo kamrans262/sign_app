@@ -239,7 +239,6 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     try {
       final client = await RemoteClientRepository.shared.getClient(id);
       if (!mounted || generation != _clientLoadGeneration || company != ActiveCompanySession.companyId || _clientId != client.id) return;
-      if (changing && !_quoteSourceLocked && _job == null) { _itemPhotos.clear(); }
       setState(() { _selectedClient = client; if (_client.text.trim().isEmpty) _client.text = client.companyName.isEmpty ? client.fullName : client.companyName; });
     } catch (_) { /* Existing verified source snapshots remain usable. */ }
   }
@@ -510,7 +509,15 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         setState(() { _job = null; _sourceQuoteId = null; _sourceAddendaIds = []; _sourceVatBasisPoints = null;
           _items.clear(); _itemPhotos.clear(); _inheritedPhotos.clear(); _availableDepositCandidates = []; _depositPaidMinor = 0; _notes.clear(); });
       }
-      setState(() { _selectedClient = client; _client.text = client.companyName.isEmpty ? client.fullName : client.companyName; _error = null; });
+      setState(() {
+        // Clear locally added photos only on an actual client change.
+        if (changing && !_quoteSourceLocked && _job == null) {
+          _itemPhotos.clear();
+        }
+        _selectedClient = client;
+        _client.text = client.companyName.isEmpty ? client.fullName : client.companyName;
+        _error = null;
+      });
     } catch (_) { if (mounted) _notice('Unable to load clients. Please try again.'); }
     finally { _pickingClient = false; }
   }
