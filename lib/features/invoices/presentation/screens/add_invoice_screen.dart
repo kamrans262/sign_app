@@ -19,7 +19,6 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/sign2digital_ai_voice_button.dart';
 import '../../../../core/widgets/sign2digital_header.dart';
 import '../../../../core/widgets/sign2digital_input_field.dart';
-import '../../../../core/widgets/sign2digital_outlined_button.dart';
 import '../../../../core/widgets/sign2digital_primary_button.dart';
 import '../../../../core/widgets/sign2digital_selection_field.dart';
 import '../../../deposits/data/demo_deposit_repository.dart';
@@ -928,7 +927,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           await Sign2DigitalNavigation.open<void>(context, DocumentSignedSuccessScreen.created(
             title: 'Invoice Created!', documentLabel: 'Invoice',
             number: delivered.number, projectName: delivered.clientName,
-            sent: true, createdAt: delivered.sentAt,
+            sent: true, createdAt: delivered.createdAt ?? delivered.sentAt,
             onPreviewQuote: (successContext) async {
               await Sign2DigitalNavigation.open<void>(successContext, InvoicePreviewScreen(
                 invoice: delivered, repository: remote, creationPreview: true));
@@ -1074,6 +1073,11 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     child: Center(child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 900),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (_error != null) ...[
+          LocalizedUiText(_error!, key: const Key('invoice-create-error'),
+            style: const TextStyle(fontFamily: 'Inter', color: Color(0xFFB42318))),
+          const SizedBox(height: 8),
+        ],
         Row(children: [
           Expanded(child: _draftAction('Save Draft', const Key('invoice-create-save'), () => _save())),
           const SizedBox(width: 10),
@@ -1133,8 +1137,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
               textCapitalization: TextCapitalization.words),
             const SizedBox(height: 20),
             Text(widget.initialInvoice == null
-                ? 'Invoice Number: Assigned automatically on save'
-                : 'Invoice Number: ${widget.initialInvoice!.number}',
+                ? '${AppStrings.of(context).tr('Invoice Number')}: ${AppStrings.of(context).tr('Assigned automatically on save')}'
+                : '${AppStrings.of(context).tr('Invoice Number')}: ${widget.initialInvoice!.number}',
               key: const Key('invoice-auto-number-label'),
               style: const TextStyle(fontFamily: 'Inter', fontSize: 14,
                 color: AppColors.secondaryText)),
@@ -1179,12 +1183,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                hintText: 'Terms & Conditions', iconAsset: '', leadingIcon: Icons.description_outlined,
                initialValue: _invoiceTerms, onChanged: (value) => _invoiceTerms = value,
                minLines: 2, maxLines: null),
-            if (_error != null) ...[
-              const SizedBox(height: 10),
-              Text(_error!, key: const Key('invoice-create-error'),
-                style: const TextStyle(
-                  fontFamily: 'Inter', color: Color(0xFFB42318))),
-            ],
+
           ],
         ),
       ))),
