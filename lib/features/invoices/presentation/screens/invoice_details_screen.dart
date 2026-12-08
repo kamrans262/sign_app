@@ -422,9 +422,9 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     final preferences = await DocumentPreferencesRepository.shared.load();
     if (!mounted || company != ActiveCompanySession.companyId) return false;
     final template = preferences.texts['invoice_email_message'];
-    _deliveryMessage = template == null ? null : DocumentPreferences.render(template, {
+    _deliveryMessage = DocumentPreferences.render(template?.trim().isNotEmpty == true ? template! : AppStrings.of(context).tr(DocumentPreferences.invoiceEmail), {
       'client': _record.clientName, 'number': _record.number,
-      'date': DocumentPreferences.date(_record.dueDate),
+      'date': _record.dueDate == null ? '' : AppDisplayFormats.longDate(context, _record.dueDate!),
       'amount': quoteMoney(_record.totalMinor, _record.currency),
     });
     return await showSign2DigitalBottomSheet<bool>(
@@ -607,7 +607,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       _deliveryMessage = null;
       try {
         final template = (await DocumentPreferencesRepository.shared.load()).texts['invoice_email_message'];
-        if (template != null) _deliveryMessage = DocumentPreferences.render(template, {'client': _record.clientName, 'number': _record.number, 'date': DocumentPreferences.date(_record.dueDate), 'amount': quoteMoney(_record.totalMinor, _record.currency)});
+        _deliveryMessage = DocumentPreferences.render(template?.trim().isNotEmpty == true ? template! : AppStrings.of(context).tr(DocumentPreferences.invoiceEmail), {'client': _record.clientName, 'number': _record.number, 'date': _record.dueDate == null ? '' : AppDisplayFormats.longDate(context, _record.dueDate!), 'amount': quoteMoney(_record.totalMinor, _record.currency)});
       } catch (_) { /* Default email is sufficient. */ }
       if (!active()) return;
       final approved = await repository.approveInvoice(_record.id);
