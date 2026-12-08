@@ -1,4 +1,5 @@
 import '../../../profile/data/document_preferences_repository.dart';
+import '../../../../core/services/sign_api_client.dart';
 import '../../../../core/widgets/sign2digital_input_field.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
 import '../../../../core/services/active_company_session.dart';
@@ -557,6 +558,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
         builder: (_) => InvoicePreviewScreen(
           invoice: _record,
           repository: widget.repository,
+          creationPreview: _quoteStyle,
           selectedNavigationIndex: widget.selectedNavigationIndex,
           onNavigationSelected: widget.onNavigationSelected,
         ),
@@ -594,20 +596,26 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
   }
 
   Future<void> _sendDraftFromDocuments() async {
-    if (_busy || !_isDraft || _record.demoOnly || !ActiveCompanySession.canWrite('invoices')) return;
+    if (_busy || _record.status == InvoiceStatus.paid || !const ['draft','approved'].contains(_record.lifecycleStatus) || _record.demoOnly || !ActiveCompanySession.canWrite('invoices')) return;
     final repository = widget.repository;
     if (repository is! RemoteInvoiceRepository) return;
     final company = ActiveCompanySession.companyId;
     setState(() => _busy = true);
     bool active() => mounted && company == ActiveCompanySession.companyId;
     try {
-      if (!await _confirmLiveSend() || !active()) return;
+      if (_record.clientEmail.trim().isEmpty) { _notice('Add a customer email address before sending the invoice.'); return; }
+      _deliveryMessage = null;
+      try {
+        final template = (await DocumentPreferencesRepository.shared.load()).texts['invoice_email_message'];
+        if (template != null) _deliveryMessage = DocumentPreferences.render(template, {'client': _record.clientName, 'number': _record.number, 'date': DocumentPreferences.date(_record.dueDate), 'amount': quoteMoney(_record.totalMinor, _record.currency)});
+      } catch (_) { /* Default email is sufficient. */ }
+      if (!active()) return;
       final approved = await repository.approveInvoice(_record.id);
       if (!active()) return;
-      setState(() => _record = approved);
-      await repository.sendIssuedInvoice(approved.id, recipientEmail: approved.clientEmail, mode: 'pdf', message: _deliveryMessage);
+      setState(() => _record = approved.withPhotos(_record.photos));
+      if (approved.lifecycleStatus != 'sent') await repository.sendIssuedInvoice(approved.id, recipientEmail: approved.clientEmail, mode: 'pdf', message: _deliveryMessage);
       if (!active()) return;
-      final sent = await repository.invoiceDetail(approved.id);
+      final sent = (await repository.invoiceDetail(approved.id, includeAttachments: false)).withPhotos(_record.photos);
       if (!active()) return;
       setState(() => _record = sent);
       if (sent.lifecycleStatus != 'sent') throw StateError('Invoice delivery not verified.');
@@ -623,41 +631,47 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       if (active()) {
         try { final latest = await repository.invoiceDetail(_record.id); if (active()) setState(() => _record = latest); } catch (_) {}
         if (active() && !await Sign2DigitalSubscriptionGate.handle(context, error)) {
-          _notice('Invoice action failed. Check delivery history before retrying.');
+          _notice(error is SignApiException ? error.message : 'Unable to confirm invoice delivery.');
         }
       }
     } finally { if (mounted) setState(() => _busy = false); }
   }
 
+  Widget _documentSecondary(String label, String key, VoidCallback action, {bool enabled = true}) =>
+    SizedBox(height: 48, child: OutlinedButton(key: Key(key),
+      onPressed: !_busy && enabled ? action : null,
+      style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8),
+        side: const BorderSide(color: AppColors.primary),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+      child: FittedBox(fit: BoxFit.scaleDown, child: LocalizedUiText(label, maxLines: 1, softWrap: false,
+        style: const TextStyle(fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.primary)))));
+
+  Widget _documentPrimary(String label, String key, VoidCallback action, {bool enabled = true}) =>
+    Sign2DigitalPrimaryButton(key: Key(key), label: label, height: 48,
+      labelWeight: FontWeight.w600, enabled: !_busy && enabled, onPressed: action);
+
+  Widget _documentRow(Widget left, Widget right) => Row(children: [
+    Expanded(child: left), const SizedBox(width: 10), Expanded(child: right),
+  ]);
+
   Widget _documentActions() {
     final canWrite = ActiveCompanySession.canWrite('invoices');
-    if (_tab == 2 && canWrite && _record.status.canMarkPaid) {
-      return Sign2DigitalPrimaryButton(label: 'Mark as Paid', labelWeight: FontWeight.w600, enabled: !_busy, onPressed: _markPaid);
-    }
-    if (_tab > 1) return const SizedBox.shrink();
-    final draft = _isDraft;
-    // Match quotation actions: a sent invoice is available to preview/download,
-    // rather than inviting an accidental second send.
+    final paid = _record.status == InvoiceStatus.paid;
     final sent = _record.lifecycleStatus == 'sent';
-    final leftLabel = draft ? 'Edit' : 'Download';
-    final rightLabel = sent ? 'Preview' : 'Send to Customer';
-    return Row(children: [
-      Expanded(child: SizedBox(height: 48, child: OutlinedButton(
-        key: Key(draft ? 'invoice-details-edit' : 'invoice-details-download'),
-        onPressed: !_busy && (draft ? canWrite : _canDeliver) ? (draft ? _edit : () => _pdf(share: false)) : null,
-        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8),
-          side: const BorderSide(color: AppColors.primary),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
-        child: FittedBox(fit: BoxFit.scaleDown, child: LocalizedUiText(leftLabel, maxLines: 1, softWrap: false,
-          style: const TextStyle(fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.primary))),
-      ))),
-      const SizedBox(width: 10),
-      Expanded(child: Sign2DigitalPrimaryButton(
-        key: Key(sent ? 'invoice-details-preview' : draft ? 'invoice-details-send-draft' : 'invoice-details-send'),
-        label: rightLabel, height: 48, labelWeight: FontWeight.w600,
-        enabled: !_busy && (sent || (canWrite && (draft ? !_record.demoOnly : _canDeliver))),
-        onPressed: sent ? _preview : draft ? _sendDraftFromDocuments : () => _pdf(share: true))),
+    final preview = _documentSecondary('Preview', 'invoice-details-preview', _preview);
+    final download = _documentSecondary('Download', 'invoice-details-download', () => _pdf(share: false), enabled: _canDeliver);
+    final markPaid = _documentPrimary('Mark as Paid', 'invoice-details-mark-paid', _markPaid, enabled: canWrite);
+    if (_tab == 3) return const SizedBox.shrink();
+    if (_tab == 2) return !paid && canWrite && _record.status.canMarkPaid && sent ? markPaid : const SizedBox.shrink();
+    if (paid || _record.status == InvoiceStatus.voided) return _documentRow(download, preview);
+    if (sent) return canWrite && _record.status.canMarkPaid
+      ? _documentRow(preview, markPaid) : _documentRow(download, preview);
+    final send = _documentPrimary('Send to Customer', 'invoice-details-send-draft', _sendDraftFromDocuments, enabled: canWrite && !_record.demoOnly);
+    if (_isDraft) return Column(mainAxisSize: MainAxisSize.min, children: [
+      _documentRow(_documentSecondary('Edit', 'invoice-details-edit', _edit, enabled: canWrite), preview),
+      const SizedBox(height: 10), send,
     ]);
+    return _documentRow(preview, send);
   }
 
   Widget _actions() {
