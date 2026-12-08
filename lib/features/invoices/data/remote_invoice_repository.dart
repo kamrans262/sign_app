@@ -491,6 +491,23 @@ class RemoteInvoiceRepository extends InvoiceRepository {
     return invoiceDetail(identifier);
   }
 
+  /// Append new local photos before approval. Existing quote images stay intact.
+  /// The server deduplicates by SHA-256, so partial uploads can be retried safely.
+  Future<void> appendPhotos(String identifier, List<LocalJobPhotoSelection> photos) async {
+    final company = _company(), id = _id(identifier);
+    for (final photo in photos) {
+      _valid(photo);
+      DeviceJobPhotoSource.validate(photo.name, photo.bytes);
+    }
+    for (final photo in photos) {
+      _check(company);
+      await _api.postMultipart('/api/v1/invoices/$id/attachments',
+        filename: photo.name, bytes: photo.bytes, companyScoped: true,
+        maxBytes: 10 * 1024 * 1024);
+      _check(company);
+    }
+  }
+
   static void _valid(LocalJobPhotoSelection p){
     if(p.bytes.isEmpty||p.bytes.length>10*1024*1024){
       throw const SignApiException('Invoice attachment exceeds 10 MB.');
@@ -507,7 +524,7 @@ class RemoteInvoiceRepository extends InvoiceRepository {
     if(existing.status!=InvoiceStatus.draft){
       throw const SignApiException('Approved invoice attachments are locked.');
     }
-    if(photos.length>10)throw const SignApiException('Maximum 10 attachments.');
+    if(photos.length>20)throw const SignApiException('Maximum 20 attachments.');
     final previous=existing.photos.map((p)=>_fileId(p.sourceKey))
         .whereType<int>().toSet();
     final keep=<int>{};
