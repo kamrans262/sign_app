@@ -193,6 +193,17 @@ class Sign2DigitalInvoicePdfBuilder {
             ],
           ),
         ),
+        if (invoice.photos.any((p) => !p.name.toLowerCase().endsWith('.pdf'))) ...[
+          pw.SizedBox(height: 12),
+          pw.Text(tr('Attached Photos'), style: style(14, bold: true)),
+          pw.SizedBox(height: 8),
+          pw.Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final photo in invoice.photos)
+              if (!photo.name.toLowerCase().endsWith('.pdf'))
+                pw.SizedBox(width: 145, height: 90,
+                  child: pw.Image(pw.MemoryImage(photo.bytes), fit: pw.BoxFit.contain)),
+          ]),
+        ],
         pw.SizedBox(height: 20),
         pw.Container(
           padding: const pw.EdgeInsets.all(15),
