@@ -17,20 +17,27 @@ class Sign2DigitalSupportIconButton extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     width: 48,
     height: 48,
-    child: Material(
-      color: AppColors.white,
-      shape: const CircleBorder(
-        side: BorderSide(color: AppColors.lightBorder),
+    child: DecoratedBox(
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: [BoxShadow(
+          color: Color(0x1A000000), offset: Offset(0, 4), blurRadius: 24,
+        )],
       ),
-      elevation: 1,
-      shadowColor: const Color(0x05000000),
-      child: InkWell(
-        key: buttonKey,
-        customBorder: const CircleBorder(),
-        onTap: onPressed,
-        child: const Center(
-          child: Icon(Icons.support_agent_outlined,
-            size: 24, color: AppColors.primary),
+      child: Material(
+        color: AppColors.white,
+        shape: const CircleBorder(
+          side: BorderSide(color: AppColors.lightBorder),
+        ),
+        elevation: 0,
+        child: InkWell(
+          key: buttonKey,
+          customBorder: const CircleBorder(),
+          onTap: onPressed,
+          child: const Center(
+            child: Icon(Icons.support_agent_outlined,
+              size: 24, color: AppColors.primary),
+          ),
         ),
       ),
     ),

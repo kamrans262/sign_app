@@ -132,41 +132,48 @@ class _Sign2DigitalDashboardHeaderState extends State<Sign2DigitalDashboardHeade
           SizedBox(
             width: 48,
             height: 48,
-            child: Material(
-              color: AppColors.white,
-              shape: const CircleBorder(
-                side: BorderSide(color: AppColors.lightBorder),
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                boxShadow: [BoxShadow(
+                  color: Color(0x1A000000), offset: Offset(0, 4), blurRadius: 24,
+                )],
               ),
-              elevation: 1,
-              shadowColor: const Color(0x05000000),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: widget.onNotificationTap,
-                child: Stack(clipBehavior: Clip.none, children: [
-                  Center(child: SvgPicture.asset(
-                    DashboardAssets.bellIcon,
-                    width: 24, height: 24,
-                    semanticsLabel: 'Notifications',
-                  )),
-                  if (_unread > 0 && _authenticated)
-                    Positioned(top: -3, right: -3,
-                      child: IgnorePointer(child: Semantics(
-                        label: '$_unread unread notifications',
-                        child: Container(
-                          key: const Key('dashboard-notification-count'),
-                          constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                          decoration: BoxDecoration(color: AppColors.primary,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppColors.white, width: 1.5)),
-                          child: Text(_unread > 99 ? '99+' : '$_unread',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontFamily: 'Inter',
-                              fontSize: 11, fontWeight: FontWeight.w600,
-                              color: AppColors.white)),
-                        ),
-                      ))),
-                ]),
+              child: Material(
+                color: AppColors.white,
+                shape: const CircleBorder(
+                  side: BorderSide(color: AppColors.lightBorder),
+                ),
+                elevation: 0,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: widget.onNotificationTap,
+                  child: Stack(clipBehavior: Clip.none, children: [
+                    Center(child: SvgPicture.asset(
+                      DashboardAssets.bellIcon,
+                      width: 24, height: 24,
+                      semanticsLabel: 'Notifications',
+                    )),
+                    if (_unread > 0 && _authenticated)
+                      Positioned(top: -3, right: -3,
+                        child: IgnorePointer(child: Semantics(
+                          label: '$_unread unread notifications',
+                          child: Container(
+                            key: const Key('dashboard-notification-count'),
+                            constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                            decoration: BoxDecoration(color: AppColors.primary,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: AppColors.white, width: 1.5)),
+                            child: Text(_unread > 99 ? '99+' : '$_unread',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontFamily: 'Inter',
+                                fontSize: 11, fontWeight: FontWeight.w600,
+                                color: AppColors.white)),
+                          ),
+                        ))),
+                  ]),
+                ),
               ),
             ),
           ),
