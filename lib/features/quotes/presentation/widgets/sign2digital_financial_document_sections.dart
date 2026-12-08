@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:intl/intl.dart';
 import 'package:flutter/material.dart';
 import 'package:sign2digital/core/localization/app_strings.dart';
 import 'package:sign2digital/core/localization/localized_ui_text.dart';
@@ -28,14 +29,10 @@ class Sign2DigitalFinancialDocumentSections {
   final Widget? customerSignature;
   final String? customerSignedDate;
 
-  static const _months = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December',
-  ];
-
-  static String _date(DateTime? value) => value == null
-      ? 'Not specified'
-      : '${value.day} ${_months[value.month - 1]} ${value.year}';
+  String _date(BuildContext context, DateTime? value) {
+    if (value == null) return AppStrings.of(context).tr('Not specified');
+    return DateFormat('d MMMM yyyy', Localizations.localeOf(context).languageCode).format(value);
+  }
 
   TextStyle _text(double size, {
     Color color = AppColors.dark,
@@ -56,17 +53,18 @@ class Sign2DigitalFinancialDocumentSections {
         child: child,
       );
 
-  // A shared label column keeps both dates in the same vertical value column.
-  // Right-aligned labels preserve a small, identical gap after each label.
   Widget _dateLine(String label, String value) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.center,
     children: [
-      SizedBox(width: 72, child: LocalizedUiText(label, textAlign: TextAlign.right,
-        softWrap: false, maxLines: 1,
+      Flexible(child: LocalizedUiText(label, textAlign: TextAlign.right,
         style: _text(12, weight: FontWeight.w600))),
       const SizedBox(width: 6),
-      Expanded(child: Text(value,
-        style: _text(12, color: AppColors.placeholder))),
+      Flexible(flex: 2, child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(value, maxLines: 1, softWrap: false,
+          style: _text(12, color: AppColors.placeholder)),
+      )),
     ],
   );
 
@@ -89,9 +87,9 @@ class Sign2DigitalFinancialDocumentSections {
       final dates = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _dateLine('Date:', _date(document.date)),
+          _dateLine('Date:', _date(context, document.date)),
           const SizedBox(height: 9),
-          _dateLine(dateLabel, _date(document.validUntil)),
+          _dateLine(dateLabel, _date(context, document.validUntil)),
         ],
       );
       if (constraints.maxWidth < 340) {
@@ -102,13 +100,14 @@ class Sign2DigitalFinancialDocumentSections {
       // A compact right-hand column moves the dates right on portrait phones,
       // while the bill-to details retain the remaining available space.
       final dateWidth = constraints.maxWidth < 420
-          ? constraints.maxWidth * .46 : 185.0;
+          ? constraints.maxWidth * .52 : 210.0;
       return Row(crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(child: billTo),
           const SizedBox(width: 12),
           SizedBox(key: const Key('quote-preview-date-block'),
-            width: dateWidth, child: dates),
+            width: dateWidth, child: Padding(
+              padding: const EdgeInsets.only(top: 28), child: dates)),
         ]);
     },
   );
