@@ -567,8 +567,8 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     if (!mounted) { return; }
     try {
       if(widget.repository is RemoteInvoiceRepository){
-        final verified=await widget.repository.invoiceDetail(_record.id);
-        if(mounted)setState(()=>_record=verified);
+        final verified=await (widget.repository as RemoteInvoiceRepository).invoiceDetail(_record.id, includeAttachments: false);
+        if(mounted)setState(()=>_record=verified.withPhotos(_record.photos));
         return;
       }
       final records = await widget.repository.listInvoices();
@@ -596,7 +596,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
   }
 
   Future<void> _sendDraftFromDocuments() async {
-    if (_busy || _record.status == InvoiceStatus.paid || !const ['draft','approved'].contains(_record.lifecycleStatus) || _record.demoOnly || !ActiveCompanySession.canWrite('invoices')) return;
+    if (_busy || _record.deliveryConfirmed || _record.status == InvoiceStatus.paid || !const ['draft','approved'].contains(_record.lifecycleStatus) || _record.demoOnly || !ActiveCompanySession.canWrite('invoices')) return;
     final repository = widget.repository;
     if (repository is! RemoteInvoiceRepository) return;
     final company = ActiveCompanySession.companyId;
@@ -613,12 +613,12 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       final approved = await repository.approveInvoice(_record.id);
       if (!active()) return;
       setState(() => _record = approved.withPhotos(_record.photos));
-      if (approved.lifecycleStatus != 'sent') await repository.sendIssuedInvoice(approved.id, recipientEmail: approved.clientEmail, mode: 'pdf', message: _deliveryMessage);
+      if (!approved.deliveryConfirmed) await repository.sendIssuedInvoice(approved.id, recipientEmail: approved.clientEmail, mode: 'pdf', message: _deliveryMessage);
       if (!active()) return;
       final sent = (await repository.invoiceDetail(approved.id, includeAttachments: false)).withPhotos(_record.photos);
       if (!active()) return;
       setState(() => _record = sent);
-      if (sent.lifecycleStatus != 'sent') throw StateError('Invoice delivery not verified.');
+      if (!sent.deliveryConfirmed) throw StateError('Invoice delivery not verified.');
       await Sign2DigitalNavigation.open<void>(context, DocumentSignedSuccessScreen.created(
         title: 'Invoice Created!', documentLabel: 'Invoice', number: sent.number,
         projectName: sent.clientName, sent: true, createdAt: sent.createdAt ?? sent.sentAt, createdBy: sent.createdBy,
@@ -657,13 +657,14 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
   Widget _documentActions() {
     final canWrite = ActiveCompanySession.canWrite('invoices');
     final paid = _record.status == InvoiceStatus.paid;
-    final sent = _record.lifecycleStatus == 'sent';
+    final sent = _record.deliveryConfirmed;
     final preview = _documentSecondary('Preview', 'invoice-details-preview', _preview);
     final download = _documentSecondary('Download', 'invoice-details-download', () => _pdf(share: false), enabled: _canDeliver);
     final markPaid = _documentPrimary('Mark as Paid', 'invoice-details-mark-paid', _markPaid, enabled: canWrite);
     if (_tab == 3) return const SizedBox.shrink();
     if (_tab == 2) return !paid && canWrite && _record.status.canMarkPaid && sent ? markPaid : const SizedBox.shrink();
-    if (paid || _record.status == InvoiceStatus.voided) return _documentRow(download, preview);
+    if (paid || _record.status == InvoiceStatus.voided) return _documentRow(download,
+      _documentPrimary('Preview', 'invoice-details-preview', _preview));
     if (sent) return canWrite && _record.status.canMarkPaid
       ? _documentRow(preview, markPaid) : _documentRow(download, preview);
     final send = _documentPrimary('Send to Customer', 'invoice-details-send-draft', _sendDraftFromDocuments, enabled: canWrite && !_record.demoOnly);
