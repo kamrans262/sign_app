@@ -270,6 +270,9 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
       documentTitle: 'Invoice',
       dateLabel: 'Due Date:',
       showSignature: false,
+      invoiceDepositPaidMinor: _record.depositPaidMinor,
+      invoiceReceivedMinor: _record.receivedMinor,
+      invoiceAmountDueMinor: _record.amountDueMinor,
     );
     return Scaffold(
       backgroundColor: Colors.white,
@@ -286,20 +289,6 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 sections.invoiceOrQuoteDocument(),
-                if (_record.depositPaidMinor > 0 ||
-                    _record.receivedMinor > 0 ||
-                    _record.amountDueMinor != null) ...[
-                  const SizedBox(height: 8),
-                  Align(alignment: Alignment.centerRight,
-                    child: Text(
-                      'Deposit paid: ${quoteMoney(_record.depositPaidMinor, _record.currency)}'
-                      '   Received: ${quoteMoney(_record.receivedMinor, _record.currency)}'
-                      '   Amount due: ${quoteMoney(_record.amountDueMinor, _record.currency)}',
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(fontFamily: 'Inter',
-                        fontSize: 12, color: AppColors.placeholder),
-                    )),
-                ],
                 const SizedBox(height: 20),
                 sections.paymentDetails(),
                 const SizedBox(height: 20),
