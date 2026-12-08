@@ -6,6 +6,7 @@ import 'package:sign2digital/core/localization/localized_ui_text.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/sign2digital_bottom_navigation_bar.dart';
 import '../../../../core/widgets/sign2digital_dashboard_header.dart';
+import '../../../../core/widgets/sign2digital_header.dart';
 import '../../../../core/widgets/sign2digital_entry_list_card.dart';
 import '../../../../core/widgets/sign2digital_search_field.dart';
 import '../../../clients/presentation/widgets/sign2digital_details_tabs.dart';
@@ -21,6 +22,7 @@ class RemindersScreen extends StatefulWidget {
     super.key, this.repository, this.referenceSource,
     this.onNavigationSelected, this.onNotificationTap,
     this.onProfileTap, this.now, this.selectedNavigationIndex = 4,
+    this.jobReference,
   });
 
   final ReminderRepository? repository;
@@ -29,6 +31,7 @@ class RemindersScreen extends StatefulWidget {
   final VoidCallback? onNotificationTap, onProfileTap;
   final DateTime Function()? now;
   final int selectedNavigationIndex;
+  final ReminderRelatedItem? jobReference;
 
   // Injected repositories remain authoritative for previews/tests. Production
   // signed-in sessions must never silently fall back to session-local demo data.
@@ -85,7 +88,10 @@ class _RemindersScreenState extends State<RemindersScreen> {
 
   List<ReminderRecord> get _visible {
     final now = _now;
+    final job = widget.jobReference;
     final items = _all.where((item) =>
+      (job == null || (item.type == ReminderType.job &&
+        item.relatedItem?.id == job.id)) &&
       (_tab == ReminderFilter.all || item.filterAt(now) == _tab) &&
       item.matches(_search.text)).toList();
     items.sort((a, b) {
@@ -145,6 +151,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
         builder: (_) => AddReminderScreen(
           initialReminder: original,
           referenceSource: widget.referenceSource,
+          jobReference: widget.jobReference,
         ),
       ),
     );
@@ -201,7 +208,10 @@ class _RemindersScreenState extends State<RemindersScreen> {
     return Scaffold(
       backgroundColor: AppColors.white,
       body: SafeArea(bottom: false, child: Column(children: [
-        Sign2DigitalDashboardHeader(
+        if (widget.jobReference != null)
+          Sign2DigitalHeader(translateTitle: true, title: 'Reminders',
+            onBack: () => Navigator.of(context).maybePop())
+        else Sign2DigitalDashboardHeader(
           onNotificationTap: widget.onNotificationTap ?? () {
             Sign2DigitalNavigation.push(context,MaterialPageRoute<void>(
               builder: (_) => const NotificationInboxScreen()));

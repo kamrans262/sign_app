@@ -195,7 +195,7 @@ enum JobSection {
     JobSection.documents => 'Documents',
     JobSection.photos => 'Photos',
     JobSection.notes => 'Notes',
-    JobSection.purchases => 'Purchases',
+    JobSection.purchases => 'Expenses',
     JobSection.time => 'Time',
     JobSection.deposits => 'Deposits',
     JobSection.siteReports => 'Site reports',

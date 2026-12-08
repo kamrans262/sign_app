@@ -33,8 +33,8 @@ import '../../../expenses/presentation/screens/expenses_screen.dart';
 import '../../../deposits/presentation/screens/deposits_screen.dart';
 import '../../../invoices/presentation/screens/invoices_screen.dart';
 import '../../../labour/presentation/screens/time_labour_screen.dart';
-import '../../../labour/presentation/widgets/m15_labour_summary.dart';
-import '../../../deposits/presentation/widgets/m16_verified_job_deposits.dart';
+import '../../../reminders/presentation/screens/reminders_screen.dart';
+import '../../../reminders/domain/reminder_record.dart';
 import '../../../../core/services/active_company_session.dart';
 import '../../../documents/domain/document_record.dart';
 import '../../../quotes/data/signed_quote_file_store.dart';
@@ -484,6 +484,13 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
     final data = details ?? (int.tryParse(job.id) != null
         ? JobDetailsModel.liveUnconnected(job)
         : JobDetailsModel.demoFor(job));
+    // Presentation-only allowlist; all underlying job sections remain intact.
+    const visibleSections = [JobSection.quotes, JobSection.invoices, JobSection.purchases];
+    final sections = [
+      for (final section in visibleSections)
+        data.sections.firstWhere((item) => item.section == section,
+            orElse: () => JobSectionDetails(section, 'Tap to view')),
+    ];
     return Scaffold(
       backgroundColor: AppColors.white,
       body: SafeArea(
@@ -540,8 +547,8 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
                       ),
                       const SizedBox(height: 25),
                       _ResponsiveCardGrid(
-                        count: 6,
-                        builder: (index) => switch (index) {
+                        count: 4,
+                         builder: (index) => switch (index) {
                           0 => Sign2DigitalJobFinancialCard(
                             label: 'Quote amount',
                             amountChf: data.quoteAmountChf,
@@ -557,25 +564,7 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
                                   showAmount: data.financialAvailableFor('expenses'),
                                   icon: Icons.shopping_cart_outlined,
                                 ),
-                          2 => int.tryParse(job.id) != null
-                              ? M15LabourSummary(jobId: job.id, asFinancialCard: true)
-                              : Sign2DigitalJobFinancialCard(
-                                  label: 'Labour cost',
-                                  amountChf: data.labourCostChf,
-                                  showAmount: data.financialAvailableFor('labour_cost'),
-                                  icon: Icons.groups_outlined,
-                                  iconAsset: 'assets/icons/team_members.svg',
-                                ),
-                          3 => int.tryParse(job.id) != null &&
-                                  ActiveCompanySession.companyId != null
-                              ? M16VerifiedJobDeposits(jobId: int.parse(job.id))
-                              : Sign2DigitalJobFinancialCard(
-                                  label: 'Deposits',
-                                  amountChf: data.depositsChf,
-                                  showAmount: data.financialAvailableFor('deposits'),
-                                  icon: Icons.savings_outlined,
-                                ),
-                          4 => Sign2DigitalJobFinancialCard(
+                          2 => Sign2DigitalJobFinancialCard(
                             label: 'Invoiced',
                             amountChf: data.invoicedChf,
                             showAmount: data.financialAvailableFor('invoiced'),
@@ -605,14 +594,30 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
                       ],
                       const SizedBox(height: 20),
                       _ResponsiveCardGrid(
-                        count: data.sections.length,
-                        builder: (index) => Sign2DigitalJobSectionCard(
-                          details: data.sections[index],
-                          onTap: () => _openAndRefresh(
-                            context,
-                            data.sections[index].section,
-                          ),
-                        ),
+                        count: sections.length + 1,
+                         builder: (index) => index == sections.length
+                             ? Sign2DigitalJobSectionCard.reminders(
+                                 onTap: () => Sign2DigitalNavigation.push<void>(
+                                   context, MaterialPageRoute<void>(
+                                     builder: (_) => RemindersScreen(
+                                       jobReference: ReminderRelatedItem(
+                                         type: ReminderType.job,
+                                         id: job.id,
+                                         title: job.title,
+                                       ),
+                                       selectedNavigationIndex: 1,
+                                       onNavigationSelected: (index) =>
+                                           _selectTab(context, index),
+                                     ),
+                                   ),
+                                 ),
+                               )
+                             : Sign2DigitalJobSectionCard(
+                                 details: sections[index],
+                                 onTap: () => _openAndRefresh(
+                                   context, sections[index].section,
+                                 ),
+                               ),
                       ),
                     ],
                   ),

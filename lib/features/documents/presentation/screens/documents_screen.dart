@@ -17,6 +17,7 @@ import '../../../invoices/presentation/screens/invoice_details_screen.dart';
 import 'general_document_details_screen.dart';
 import 'create_addendum_screen.dart';
 import '../../../quotes/presentation/widgets/sign2digital_quote_summary_card.dart';
+import '../../../quotes/presentation/screens/create_quote_screen.dart';
 import '../../../quotes/data/signed_quote_file_store.dart';
 import '../../data/remote_document_repository.dart';
 import '../../data/remote_addendum_repository.dart';
@@ -38,6 +39,7 @@ class DocumentsScreen extends StatefulWidget {
     this.requestAddendumSignature,
     this.jobId,
     this.invoiceRepository,
+    this.quotesOnly = false,
   });
 
   final DocumentRepository? repository;
@@ -49,6 +51,7 @@ class DocumentsScreen extends StatefulWidget {
   final AddendumSignatureRequestService? requestAddendumSignature;
   /// Optional job-scoped route opened from Job Details.
   final String? jobId;
+  final bool quotesOnly;
 
   @override
   State<DocumentsScreen> createState() => _DocumentsScreenState();
@@ -107,7 +110,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     _repository = widget.repository ??
         (MobileAuthRepository.shared.isSignedIn
             ? RemoteDocumentRepository.shared : const DemoDocumentRepository());
-    _category = widget.initialCategory;
+    _category = widget.quotesOnly ? DocumentCategory.quotes : widget.initialCategory;
     _load();
   }
 
@@ -115,7 +118,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   void didUpdateWidget(covariant DocumentsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialCategory != widget.initialCategory) {
-      setState(() => _category = widget.initialCategory);
+      setState(() => _category = widget.quotesOnly ? DocumentCategory.quotes : widget.initialCategory);
     }
     if (oldWidget.refreshRevision != widget.refreshRevision ||
         oldWidget.jobId != widget.jobId || oldWidget.invoiceRepository != widget.invoiceRepository) {
@@ -140,7 +143,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           : await _repository.listDocuments();
       if (!mounted || generation != _loadGeneration || company != ActiveCompanySession.companyId) return;
       final live = MobileAuthRepository.shared.isSignedIn && (_repository is RemoteDocumentRepository);
-      final invoices = (live || widget.invoiceRepository != null) && ActiveCompanySession.canRead('invoices')
+      final invoices = !widget.quotesOnly && (live || widget.invoiceRepository != null) && ActiveCompanySession.canRead('invoices')
           ? await _invoiceRepository.listInvoices() : <InvoiceRecord>[];
       if (!mounted || generation != _loadGeneration || company != ActiveCompanySession.companyId) return;
       final scoped = invoices.where((i) => widget.jobId == null || i.jobId == widget.jobId).toList();
@@ -452,7 +455,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   Widget build(BuildContext context) {
     final visible = browseDocuments(
       _documents,
-      mainTab: _category,
+      mainTab: widget.quotesOnly ? DocumentCategory.quotes : _category,
       type: _advancedType,
       order: _sort,
       query: _search.text,
@@ -486,7 +489,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                       controller: _search,
                       hintText: 'Search documents',
                       onChanged: (_) => setState(() {}),
-                      onTrailingTap: _openDocumentFilters,
+                      onTrailingTap: widget.quotesOnly
+                          ? () => FocusManager.instance.primaryFocus?.unfocus()
+                          : _openDocumentFilters,
                     ),
                     if (widget.jobId != null &&
                         widget.initialCategory == DocumentCategory.addends &&
@@ -501,7 +506,17 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                         onPressed: _createJobAddendum,
                       ),
                     ],
-                    if (widget.repository == null &&
+                    if (widget.quotesOnly && ActiveCompanySession.canWrite('quotes')) ...[
+                      const SizedBox(height: 15),
+                      Sign2DigitalPrimaryButton(
+                        label: 'Create Quote', height: 48,
+                        onPressed: () async {
+                          await CreateQuoteScreen.openReview(context);
+                          if (mounted) await _load();
+                        },
+                      ),
+                    ],
+                    if (!widget.quotesOnly && widget.repository == null &&
                         MobileAuthRepository.shared.isSignedIn &&
                         ActiveCompanySession.canWrite('documents')) ...[
                       const SizedBox(height: 15),
@@ -517,7 +532,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                       ),
                     ],
                     const SizedBox(height: 20),
-                    Stack(
+                    if (!widget.quotesOnly) Stack(
                       children: [
                         const Positioned(
                           left: 0, right: 0, bottom: 0,

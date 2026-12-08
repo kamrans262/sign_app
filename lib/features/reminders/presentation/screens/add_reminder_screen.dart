@@ -26,10 +26,11 @@ class AddReminderScreen extends StatefulWidget {
   const AddReminderScreen({
     super.key, this.initialReminder, this.referenceSource,
     this.voiceRecorderFactory, this.voiceExtractionService,
-    this.datePicker, this.timePicker,
+    this.datePicker, this.timePicker, this.jobReference,
   });
 
   final ReminderRecord? initialReminder;
+  final ReminderRelatedItem? jobReference;
   final ReminderReferenceSource? referenceSource;
   final VoiceRecorderService Function()? voiceRecorderFactory;
   final ReminderVoiceExtractionService? voiceExtractionService;
@@ -70,6 +71,10 @@ class _AddReminderScreenState extends State<AddReminderScreen> {
       _notify = original.sendNotification;
       _completed = original.completed;
     }
+    if (widget.jobReference != null) {
+      _type = ReminderType.job;
+      _related = widget.jobReference;
+    }
   }
 
   @override
@@ -90,7 +95,7 @@ class _AddReminderScreenState extends State<AddReminderScreen> {
   }
 
   Future<void> _selectType() async {
-    if (_busy) return;
+    if (_busy || widget.jobReference != null) return;
     final choice = await Sign2DigitalSelectionSheet.showCustom<ReminderType>(
       title: 'Select Reminder Type',
       icon: Icons.category_outlined,
@@ -119,7 +124,7 @@ class _AddReminderScreenState extends State<AddReminderScreen> {
   }
 
   Future<void> _selectRelated() async {
-    if (_busy) return;
+    if (_busy || widget.jobReference != null) return;
     if (_type == null || _type == ReminderType.other) {
       _notice('Select an Invoice, Job, Client or Document type first.');
       return;
@@ -374,8 +379,9 @@ class _AddReminderScreenState extends State<AddReminderScreen> {
               leadingIcon: Icons.category_outlined,
               hintText: 'e.g. Invoice', translateValue: true, value: _type?.label,
               onTap: _selectType,
-              trailing: const Icon(Icons.keyboard_arrow_down_rounded,
-                color: AppColors.secondaryText)),
+              trailing: widget.jobReference != null ? null :
+                const Icon(Icons.keyboard_arrow_down_rounded,
+                  color: AppColors.secondaryText)),
             const SizedBox(height: 20),
             Sign2DigitalSelectionField(
               key: const Key('reminder-related'),

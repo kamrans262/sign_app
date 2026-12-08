@@ -14,7 +14,10 @@ class Sign2DigitalJobSectionCard extends StatelessWidget {
     required this.onTap,
   });
 
-  final JobSectionDetails details;
+  const Sign2DigitalJobSectionCard.reminders({super.key, required this.onTap})
+      : details = null;
+
+  final JobSectionDetails? details;
   final VoidCallback onTap;
 
   static String? _asset(JobSection section) => switch (section) {
@@ -38,16 +41,19 @@ class Sign2DigitalJobSectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final asset = _asset(details.section);
+    final section = details?.section;
+    final asset = section == null ? null : _asset(section);
+    final label = section?.label ?? 'Reminders';
+    final subtitle = details?.subtitle ?? 'Tap to view';
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        key: Key('job-section-${details.section.name}'),
+        key: Key('job-section-${section?.name ?? 'reminders'}'),
         borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: Semantics(
           button: true,
-          label: '${details.section.label}: ${details.subtitle}',
+          label: '${AppStrings.of(context).tr(label)}: ${AppStrings.of(context).tr(subtitle)}',
           child: Sign2DigitalOutlinedContainer(
             padding: const EdgeInsets.all(16),
             child: Row(
@@ -62,7 +68,7 @@ class Sign2DigitalJobSectionCard extends StatelessWidget {
                   child: Center(
                     child: asset == null
                         ? Icon(
-                            _icon(details.section),
+                            section == null ? Icons.notifications_active_outlined : _icon(section),
                             size: 22,
                             color: AppColors.primary,
                           )
@@ -84,7 +90,7 @@ class Sign2DigitalJobSectionCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        AppStrings.of(context).tr(details.section.label),
+                        AppStrings.of(context).tr(label),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -97,7 +103,7 @@ class Sign2DigitalJobSectionCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        details.subtitle,
+                        AppStrings.of(context).tr(subtitle),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
