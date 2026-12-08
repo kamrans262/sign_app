@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../../../core/services/sign_api_client.dart';
 import '../../../profile/data/document_preferences_repository.dart';
 import '../../../jobs/data/local_job_photo_source.dart';
 import '../../../clients/data/remote_client_repository.dart';
@@ -92,6 +93,9 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   late final InvoiceRepository _repository;
   late final DepositRepository _deposits;
   JobModel? _job;
+  ClientProfile? _selectedClient;
+  bool _pickingClient = false;
+  InvoiceRecord? _persistedInvoice;
   DateTime? _issueDate, _dueDate;
   int _depositPaidMinor = 0;
   List<int> _availableDepositCandidates = [];
@@ -108,9 +112,9 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   bool _defaultsFailed = false;
   String? _error, _voiceJobHint;
 
-  bool get _quoteSourceLocked => widget.sourceQuote != null || widget.initialInvoice?.sourceQuoteId != null;
-  bool get _standaloneQuoteInvoice => (widget.sourceQuote != null && widget.initialJob == null) ||
-      (widget.initialInvoice?.sourceQuoteId != null && widget.initialInvoice?.jobId == null);
+  bool get _quoteSourceLocked => _sourceQuoteId != null;
+  bool get _standaloneQuoteInvoice => _quoteSourceLocked && _job == null;
+  String? get _clientId => _selectedClient?.id ?? _job?.clientId ?? (_quoteSourceLocked ? widget.sourceQuote?.clientId : null) ?? widget.initialInvoice?.clientId;
   List<JobModel> get _jobs => widget.jobs ?? LabourDemoJobs.all;
   int get _vatBasisPoints => _sourceVatBasisPoints ??
       widget.initialInvoice?.vatBasisPoints ?? _defaultVatBasisPoints ?? widget.vatBasisPoints;
@@ -164,8 +168,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     _invoiceType=initial?.invoiceType??'final';
     _sourceQuoteId=initial?.sourceQuoteId ?? widget.sourceQuote?.serverId;
     _sourceVatBasisPoints=widget.sourceQuote?.vatBasisPoints;
-    if (widget.sourceQuote != null) {
-      _client.text = widget.sourceQuote!.clientName;
+    if (widget.sourceQuote != null) _client.text = widget.sourceQuote!.clientName;
+    if (initial == null && _repository is RemoteInvoiceRepository || widget.sourceQuote != null) {
       final now = DateTime.now();
       _issueDate = DateTime(now.year, now.month, now.day);
       _dueDate = _issueDate!.add(const Duration(days: 30));
@@ -419,6 +423,37 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     }
   }
 
+  Future<void> _chooseClient() async {
+    if (_pickingClient || _saving || _persistedInvoice != null) return;
+    _pickingClient = true;
+    final company = ActiveCompanySession.companyId;
+    try {
+      final clients = await RemoteClientRepository.shared.listClients();
+      if (!mounted || company != ActiveCompanySession.companyId) return;
+      final client = await Sign2DigitalSelectionSheet.showCustom<ClientProfile>(context: context,
+        title: 'Select Client', subtitle: 'Choose the client for this invoice', icon: Icons.person_outline_rounded,
+        builder: (sheet) => clients.isEmpty ? const Padding(padding: EdgeInsets.all(20), child: LocalizedUiText('No clients available')) : ListView.builder(
+          shrinkWrap: true, itemCount: clients.length, itemBuilder: (_, i) => ListTile(
+            title: Text(clients[i].companyName), subtitle: Text(clients[i].email.isEmpty ? clients[i].phone : clients[i].email),
+            selected: clients[i].id == _clientId, onTap: () => Navigator.of(sheet).pop(clients[i]))));
+      if (client == null || !mounted || company != ActiveCompanySession.companyId) return;
+      final changing = _clientId != null && _clientId != client.id;
+      if (changing && widget.initialInvoice != null && (_quoteSourceLocked || _job != null)) {
+        _notice('The client of a linked invoice cannot be changed.'); return;
+      }
+      if (changing && (_quoteSourceLocked || _job != null)) {
+        final confirmed = await Sign2DigitalConfirmationDialog.show(context,
+          title: 'Change Client?', message: 'Changing the client removes the linked quote or job and imported work. Add the work for the new client.',
+          confirmLabel: 'Change Client');
+        if (!confirmed || !mounted || company != ActiveCompanySession.companyId) return;
+        setState(() { _job = null; _sourceQuoteId = null; _sourceAddendaIds = []; _sourceVatBasisPoints = null;
+          _items.clear(); _availableDepositCandidates = []; _depositPaidMinor = 0; _notes.clear(); });
+      }
+      setState(() { _selectedClient = client; _client.text = client.companyName; _error = null; });
+    } catch (_) { if (mounted) _notice('Unable to load clients. Please try again.'); }
+    finally { _pickingClient = false; }
+  }
+
   Future<void> _chooseJob() async {
     if (_quoteSourceLocked) return;
     final search = TextEditingController();
@@ -458,6 +493,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       if (job != null && mounted) {
         setState(() {
           _job = job;
+          _selectedClient = null;
           _client.text = job.clientName;
           _voiceJobHint = null;
           _error = null;
@@ -550,7 +586,9 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     // finishes its exit animation. Disposing temporary controllers when the
     // Navigator.pop future completes can rebuild still-visible TextFields
     // against disposed controllers on iOS.
-    var description = previous?.description ?? '';
+    final parts = (previous?.description ?? '').split('\n');
+    var title = parts.first;
+    var description = parts.skip(1).join('\n');
     var quantity = previous?.quantity.toString() ?? '1';
     var price = previous?.unitPriceMinor == null ? ''
         : (previous!.unitPriceMinor! / 100).toStringAsFixed(2);
@@ -573,9 +611,13 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                       fontWeight: FontWeight.w600)),
                   const SizedBox(height: 15),
                   Sign2DigitalInputField(inputKey: const Key('invoice-item-description'),
-                    label: 'Description', hintText: 'Description', iconAsset: '',
-                    leadingIcon: Icons.description_outlined, initialValue: description,
-                    onChanged: (value) => description = value),
+                    label: 'Title', hintText: 'Title', iconAsset: '',
+                    leadingIcon: Icons.description_outlined, initialValue: title,
+                    onChanged: (value) => title = value),
+                  const SizedBox(height: 15),
+                  Sign2DigitalInputField(inputKey: const Key('invoice-item-notes'),
+                    label: 'Description', hintText: 'Description', iconAsset: '', leadingIcon: Icons.notes,
+                    initialValue: description, onChanged: (value) => description = value),
                   const SizedBox(height: 15),
                   Sign2DigitalInputField(inputKey: const Key('invoice-item-quantity'),
                     label: 'Quantity', hintText: '1', iconAsset: '',
@@ -611,7 +653,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                         final qty = int.tryParse(quantity.trim());
                         final unit = price.trim().isEmpty
                             ? null : parseQuoteMinorUnits(price.trim());
-                        if (description.trim().isEmpty ||
+                        if (title.trim().isEmpty ||
                             qty == null || qty <= 0 || qty > 100000 ||
                             (price.trim().isNotEmpty && unit == null)) {
                           update(() => error =
@@ -619,7 +661,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                           return;
                         }
                         final value = InvoiceLineItem(
-                          description: description.trim(),
+                          description: [title.trim(), if (description.trim().isNotEmpty) description.trim()].join('\n'),
                           quantity: qty, unitPriceMinor: unit);
                         setState(() {
                           if (index == null) { _items.add(value); }
@@ -777,6 +819,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
 
   List<LocalJobPhotoSelection> _sourcePhotos() {
     final photos = <LocalJobPhotoSelection>[];
+    if (!_quoteSourceLocked) return photos;
     final seen = <String>{};
     for (final item in widget.sourceQuote?.items ?? <QuoteReviewWorkItem>[]) {
       for (final encoded in item.photos) {
@@ -795,11 +838,11 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     final job = _job, issued = _issueDate, due = _dueDate;
     final subtotal = _subtotalMinor;
     final total = _totalMinor;
-    if ((job == null && !_standaloneQuoteInvoice) || _client.text.trim().isEmpty ||
+    if ((job == null && !_standaloneQuoteInvoice && (_repository is! RemoteInvoiceRepository || _clientId == null)) || _client.text.trim().isEmpty ||
         (_repository is! RemoteInvoiceRepository &&
           _number.text.trim().isEmpty) || issued == null || due == null ||
         due.isBefore(issued) ||
-        ((!_quoteSourceLocked || _iban.text.trim().isNotEmpty) && !isValidInvoiceIban(_iban.text)) ||
+        ((_repository is! RemoteInvoiceRepository || _iban.text.trim().isNotEmpty) && !isValidInvoiceIban(_iban.text)) ||
         _vatBasisPoints < 0 || _vatBasisPoints > 10000 ||
         subtotal == null || total == null || total <= 0 ||
         _items.any((item) => !item.valid)) {
@@ -812,7 +855,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         id: _draftId,
         number: _number.text.trim(),
         project: job?.title ?? initial?.project ?? '', jobId: job?.id,
-        clientId: widget.sourceQuote?.clientId ?? initial?.clientId ?? job?.clientId,
+        clientId: _clientId,
         clientName: client?.fullName.trim().isNotEmpty == true ? client!.fullName : _client.text.trim(),
         amount: total / 100,
         date: issued, dueDate: due,
@@ -838,9 +881,9 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         lifecycleStatus:initial?.lifecycleStatus??'draft',
         sourceQuoteId:_sourceQuoteId,
         sourceAddendaIds:_sourceAddendaIds,
-        billingAddress: widget.sourceQuote?.billingAddress ?? initial?.billingAddress ?? client?.address ?? '',
-        clientEmail: widget.sourceQuote?.clientEmail ?? initial?.clientEmail ?? client?.email ?? '',
-        clientPhone: widget.sourceQuote?.clientPhone ?? initial?.clientPhone ?? client?.phone ?? '',
+        billingAddress: _selectedClient?.address ?? (_quoteSourceLocked ? widget.sourceQuote?.billingAddress : null) ?? initial?.billingAddress ?? client?.address ?? '',
+        clientEmail: _selectedClient?.email ?? (_quoteSourceLocked ? widget.sourceQuote?.clientEmail : null) ?? initial?.clientEmail ?? client?.email ?? '',
+        clientPhone: _selectedClient?.phone ?? (_quoteSourceLocked ? widget.sourceQuote?.clientPhone : null) ?? initial?.clientPhone ?? client?.phone ?? '',
         photos: initial?.photos ?? _sourcePhotos(),
       );
   }
@@ -894,9 +937,10 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         if (active()) Navigator.of(context).pop(persisted);
         return;
       }
-      final saved = widget.initialInvoice == null
-          ? await remote.createInvoice(draft, copyQuotePhotos: widget.sourceQuote != null)
-          : await remote.updateInvoice(draft);
+      final saved = _persistedInvoice ?? (widget.initialInvoice == null
+          ? await remote.createInvoice(draft, copyQuotePhotos: _quoteSourceLocked && widget.sourceQuote != null)
+          : await remote.updateInvoice(draft));
+      _persistedInvoice = saved;
       persisted = saved;
       if (!active()) return;
       if (!send) {
@@ -904,28 +948,28 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         Navigator.of(context).pop(saved);
         return;
       }
-      var current = await remote.invoiceDetail(saved.id);
+      var current = await remote.invoiceDetail(saved.id, includeAttachments: false);
       persisted = current;
       if (!active()) return;
       if (current.clientEmail.trim().isEmpty) {
         _notice('Add a customer email address before sending the invoice.');
       } else {
         // Send to Customer is the explicit delivery action. No extra invoice screen.
-        final preferences = await DocumentPreferencesRepository.shared.load();
+        String? template;
+        try { template = (await DocumentPreferencesRepository.shared.load()).texts['invoice_email_message']; } catch (_) { /* Optional custom message must not prevent delivery. */ }
           if (!active()) return;
-          final template = preferences.texts['invoice_email_message'];
           final message = template == null ? null : DocumentPreferences.render(template, {
             'client': current.clientName, 'number': current.number,
             'date': DocumentPreferences.date(current.dueDate),
             'amount': quoteMoney(current.totalMinor, current.currency),
           });
-          current = await remote.approveInvoice(current.id);
+          if (current.lifecycleStatus == 'draft') current = await remote.approveInvoice(current.id);
           persisted = current;
           if (!active()) return;
-          await remote.sendIssuedInvoice(current.id, recipientEmail: current.clientEmail,
+          if (current.lifecycleStatus != 'sent') await remote.sendIssuedInvoice(current.id, recipientEmail: current.clientEmail,
             mode: 'pdf', message: message);
           if (!active()) return;
-          current = await remote.invoiceDetail(current.id);
+          current = await remote.invoiceDetail(current.id, includeAttachments: false);
           persisted = current;
           if (!active()) return;
           if (current.lifecycleStatus != 'sent') throw StateError('Invoice delivery status not verified.');
@@ -941,8 +985,10 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
               }
             },
             onPreviewQuote: (successContext) async {
+              final detail = await remote.invoiceDetail(delivered.id);
+              if (!successContext.mounted) return;
               await Sign2DigitalNavigation.open<void>(successContext, InvoicePreviewScreen(
-                invoice: delivered, repository: remote, creationPreview: true));
+                invoice: detail, repository: remote, creationPreview: true));
             },
           ));
           if (active() && ModalRoute.of(context)?.isCurrent == true) {
@@ -958,7 +1004,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         // Never resubmit the creation request after a successful save.
         final saved = persisted;
         if (!await Sign2DigitalSubscriptionGate.handle(context, error) && active()) {
-          _notice('Invoice saved. Check delivery history before retrying.');
+          final reason = error is SignApiException ? error.message : 'Unable to confirm invoice delivery.';
+          _notice('Invoice saved. $reason');
         }
         if (!active()) return;
         if (active()) Navigator.of(context).pop(saved);
@@ -1114,7 +1161,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
               Sign2DigitalAiVoiceButton(onPressed: _voice),
               const SizedBox(height: 20),
             ],
-            if (widget.sourceQuote != null) ...[
+            if (widget.sourceQuote != null && _quoteSourceLocked) ...[
               Text('${AppStrings.of(context).tr('Quote')} # ${widget.sourceQuote!.quoteNumber}',
                 style: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600, color: AppColors.primary)),
               const SizedBox(height: 20),
@@ -1130,7 +1177,11 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                 color: AppColors.secondaryText)),
             const SizedBox(height: 20),
             ],
-            Sign2DigitalInputField(
+            if (_repository is RemoteInvoiceRepository) Sign2DigitalSelectionField(
+              key: const Key('invoice-create-client'), label: 'Client', hintText: 'Select client', iconAsset: '',
+              leadingIcon: Icons.person_outline, value: _client.text.isEmpty ? null : _client.text,
+              trailing: const Icon(Icons.keyboard_arrow_down, color: AppColors.placeholder), onTap: _chooseClient,
+            ) else Sign2DigitalInputField(
               key: const Key('invoice-create-client'),
               label: 'Client',
               hintText: 'e.g, Marc dupont',
