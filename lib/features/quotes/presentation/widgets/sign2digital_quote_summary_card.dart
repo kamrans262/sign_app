@@ -15,6 +15,7 @@ class Sign2DigitalQuoteSummaryCard extends StatelessWidget {
     this.subtitleGap = 5,
     this.titleOverride,
     this.customerName,
+    this.amountText,
     this.documentDate,
     this.status,
     this.onTap,
@@ -32,7 +33,7 @@ class Sign2DigitalQuoteSummaryCard extends StatelessWidget {
   final double subtitleGap;
   /// Optional document-list layout. Existing compact signing cards stay unchanged.
   final String? titleOverride;
-  final String? customerName;
+  final String? customerName, amountText;
   final DateTime? documentDate;
   final String? status;
   final VoidCallback? onTap;
@@ -180,6 +181,11 @@ class Sign2DigitalQuoteSummaryCard extends StatelessWidget {
           fontFamily: 'Inter', fontSize: 14,
           fontWeight: FontWeight.w500, color: AppColors.placeholder,
         )),
+      if (amountText != null) ...[
+        const SizedBox(height: 5),
+        Text(amountText!, style: const TextStyle(fontFamily: 'Inter', fontSize: 14,
+          fontWeight: FontWeight.w600, color: AppColors.dark)),
+      ],
     ],
   );
 
