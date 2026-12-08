@@ -519,25 +519,34 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       return;
     }
     List<JobModel>? jobs;
+    var initial = _record;
+    final company = ActiveCompanySession.companyId;
     if(widget.repository is RemoteInvoiceRepository){
       try{
-        jobs=await (widget.repository as RemoteInvoiceRepository).jobs();
+        final remote = widget.repository as RemoteInvoiceRepository;
+        jobs = await remote.jobs();
+        initial = await remote.invoiceDetail(_record.id);
       }catch(_){
-        _notice('Unable to load current jobs.');
+        if (mounted) _notice('Could not open document details.');
         return;
       }
     }
-    if(!mounted)return;
+    if (!mounted || company != ActiveCompanySession.companyId) return;
+    if (initial.status != InvoiceStatus.draft || initial.lifecycleStatus != 'draft') {
+      setState(() => _record = initial);
+      _notice('Approved invoices cannot be edited.');
+      return;
+    }
     final updated = await Sign2DigitalNavigation.push<InvoiceRecord>(context,
       MaterialPageRoute<InvoiceRecord>(
         builder: (_) => AddInvoiceScreen(
-          initialInvoice: _record,
+          initialInvoice: initial,
           jobs:jobs,
           repository: widget.repository,
         ),
       ),
     );
-    if (!mounted || updated == null) { return; }
+    if (!mounted || company != ActiveCompanySession.companyId || updated == null) { return; }
     if (updated.id != _record.id) {
       _notice('Invoice identifier changed. No changes were applied.');
       return;
