@@ -137,6 +137,8 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final language = Localizations.localeOf(context).languageCode;
+    final unread = {'fr': 'non lues', 'de': 'ungelesen', 'it': 'non lette'}[language] ?? 'unread';
     final rows = _snapshot?.records ?? const <InAppNotification>[];
     return Scaffold(
       backgroundColor: AppColors.white,
@@ -149,7 +151,7 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
           child: Row(children: [
             Expanded(child: Text(
-              '${_snapshot?.unreadCount ?? 0} unread',
+              '${_snapshot?.unreadCount ?? 0} $unread',
               style: const TextStyle(fontFamily: 'Inter', fontSize: 14,
                   fontWeight: FontWeight.w600, color: AppColors.dark),
             )),
