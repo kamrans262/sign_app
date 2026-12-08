@@ -236,7 +236,8 @@ void main() {
         const Color(0xFF166282));
     await tester.tap(addButton);
     await tester.pumpAndSettle();
-    expect(find.text('Add invoice item'), findsOneWidget);
+    expect(find.byKey(const Key('invoice-item-editor-title')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('invoice-item-editor-title')), matching: find.text('Add Additional Item'), matchRoot: true), findsOneWidget);
     expect(find.byKey(const Key('invoice-item-description')), findsOneWidget);
     await tester.enterText(
         find.byKey(const Key('invoice-item-description')),
@@ -263,7 +264,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Enter a description, valid quantity and price.'),
         findsOneWidget);
-    expect(find.text('Add invoice item'), findsOneWidget);
+    expect(find.byKey(const Key('invoice-item-editor-title')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('invoice-item-editor-title')), matching: find.text('Add Additional Item'), matchRoot: true), findsOneWidget);
     await tester.enterText(
         find.byKey(const Key('invoice-item-description')), 'Materials');
     await tester.enterText(
@@ -291,7 +293,8 @@ void main() {
     await _scroll(tester, 'invoice-add-item');
     await tester.tap(find.byKey(const Key('invoice-add-item')));
     await tester.pumpAndSettle();
-    expect(find.text('Add invoice item'), findsOneWidget);
+    expect(find.byKey(const Key('invoice-item-editor-title')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('invoice-item-editor-title')), matching: find.text('Add Additional Item'), matchRoot: true), findsOneWidget);
     expect(Theme.of(tester.element(
         find.byKey(const Key('invoice-item-description')))).brightness,
         Brightness.light);
