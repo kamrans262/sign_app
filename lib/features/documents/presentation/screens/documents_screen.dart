@@ -11,6 +11,9 @@ import '../../../../core/widgets/sign2digital_search_field.dart';
 import '../../../../core/widgets/sign2digital_primary_button.dart';
 import '../../../clients/presentation/widgets/sign2digital_details_tabs.dart';
 import 'document_details_screen.dart';
+import '../../../invoices/data/remote_invoice_repository.dart';
+import '../../../invoices/domain/invoice_record.dart';
+import '../../../invoices/presentation/screens/invoice_details_screen.dart';
 import 'general_document_details_screen.dart';
 import 'create_addendum_screen.dart';
 import '../../../quotes/presentation/widgets/sign2digital_quote_summary_card.dart';
@@ -34,9 +37,11 @@ class DocumentsScreen extends StatefulWidget {
     this.refreshRevision = 0,
     this.requestAddendumSignature,
     this.jobId,
+    this.invoiceRepository,
   });
 
   final DocumentRepository? repository;
+  final InvoiceRepository? invoiceRepository;
   final ValueChanged<DocumentRecord>? onDocumentTap;
   /// Optional deep link from Home; the usual Documents tab starts at All.
   final DocumentCategory? initialCategory;
@@ -82,13 +87,19 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   final TextEditingController _search = TextEditingController();
   late final DocumentRepository _repository;
   List<DocumentRecord> _documents = const [];
+  Map<String, InvoiceRecord> _invoices = const {};
+  int _loadGeneration = 0;
   DocumentCategory? _category;
   DocumentBrowseType _advancedType = DocumentBrowseType.all;
   DocumentSortOrder _sort = DocumentSortOrder.asListed;
   bool _loading = true;
   String? _error;
 
-  static const _tabs = ['All', 'Quotes', 'Contacts', 'Reports', 'Addends'];
+  static const _tabs = ['All', 'Quotes', 'Contacts', 'Reports', 'Addends', 'Invoices'];
+  static const _tabCategories = [null, DocumentCategory.quotes, DocumentCategory.contacts,
+    DocumentCategory.reports, DocumentCategory.addends, DocumentCategory.invoices];
+  int get _tabIndex => _tabCategories.contains(_category) ? _tabCategories.indexOf(_category) : 0;
+  InvoiceRepository get _invoiceRepository => widget.invoiceRepository ?? RemoteInvoiceRepository.shared;
 
   @override
   void initState() {
@@ -107,7 +118,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       setState(() => _category = widget.initialCategory);
     }
     if (oldWidget.refreshRevision != widget.refreshRevision ||
-        oldWidget.jobId != widget.jobId) {
+        oldWidget.jobId != widget.jobId || oldWidget.invoiceRepository != widget.invoiceRepository) {
       _load();
     }
   }
@@ -116,6 +127,8 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
       RemoteDocumentRepository.shared.listDocuments(jobId: widget.jobId);
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
+    final company = ActiveCompanySession.companyId;
     setState(() {
       _loading = true;
       _error = null;
@@ -125,13 +138,31 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
               MobileAuthRepository.shared.isSignedIn
           ? await _liveDocuments()
           : await _repository.listDocuments();
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration || company != ActiveCompanySession.companyId) return;
+      final live = MobileAuthRepository.shared.isSignedIn && (_repository is RemoteDocumentRepository);
+      final invoices = (live || widget.invoiceRepository != null) && ActiveCompanySession.canRead('invoices')
+          ? await _invoiceRepository.listInvoices() : <InvoiceRecord>[];
+      if (!mounted || generation != _loadGeneration || company != ActiveCompanySession.companyId) return;
+      final scoped = invoices.where((i) => widget.jobId == null || i.jobId == widget.jobId).toList();
+      final invoiceRecords = <DocumentRecord>[
+        for (final invoice in scoped) DocumentRecord(
+          id: invoice.id, category: DocumentCategory.invoices,
+          number: invoice.number, title: 'Invoice # ${invoice.number}',
+          project: invoice.project, customer: invoice.clientName,
+          timestamp: invoice.createdAt ?? invoice.date, status: invoice.status.label,
+          demoOnly: invoice.demoOnly, jobId: invoice.jobId,
+          createdAt: invoice.createdAt, updatedAt: invoice.updatedAt),
+      ];
+      final invoiceIds = scoped.map((i) => i.id).toSet();
+      final merged = [...records.where((d) => !invoiceIds.contains(d.id)), ...invoiceRecords];
+      if (scoped.isNotEmpty) merged.sort((a,b) => b.timestamp.compareTo(a.timestamp));
       setState(() {
-        _documents = latestQuotationCards(records);
+        _invoices = {for (final i in scoped) i.id: i};
+        _documents = latestQuotationCards(merged);
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration || company != ActiveCompanySession.companyId) return;
       setState(() {
         _loading = false;
         _error = 'Documents could not be loaded';
@@ -142,7 +173,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   void _selectCategory(int index) {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
-      _category = index == 0 ? null : DocumentCategory.values[index - 1];
+      _category = _tabCategories[index];
       _advancedType = DocumentBrowseType.all;
     });
   }
@@ -305,6 +336,23 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     final handler = widget.onDocumentTap;
     if (handler != null) {
       handler(record);
+      return;
+    }
+    final invoice = _invoices[record.id];
+    if (invoice != null && record.category == DocumentCategory.invoices) {
+      if (!ActiveCompanySession.canRead('invoices')) return;
+      final company = ActiveCompanySession.companyId;
+      try {
+        final detail = _invoiceRepository is RemoteInvoiceRepository
+          ? await _invoiceRepository.invoiceDetail(invoice.id) : invoice;
+        if (!mounted || company != ActiveCompanySession.companyId) return;
+        await Sign2DigitalNavigation.open<void>(context, InvoiceDetailsScreen(
+          invoice: detail, repository: _invoiceRepository, fromDocuments: true));
+        if (mounted && company == ActiveCompanySession.companyId) await _load();
+      } catch (_) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: LocalizedUiText('Could not open document details.')));
+      }
       return;
     }
     final live = MobileAuthRepository.shared.isSignedIn &&
@@ -478,8 +526,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                         ),
                         Sign2DigitalDetailsTabs(
                           labels: _tabs,
-                          selectedIndex: _category == null
-                              ? 0 : _category!.index + 1,
+                          selectedIndex: _tabIndex,
                           onSelected: _selectCategory,
                         ),
                       ],
@@ -546,8 +593,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                       child: Sign2DigitalQuoteSummaryCard(
                         key: Key('document-card-${record.id}'),
                         quoteNumber: record.number,
-                        titleOverride: record.title,
-                        projectName: record.project,
+                        titleOverride: _invoices.containsKey(record.id)
+                          ? '${AppStrings.of(context).tr('Invoice')} # ${record.number}' : record.title,
+                        projectName: _invoices[record.id]?.formattedAmount ?? record.project,
                         customerName: record.customer,
                         documentDate: record.timestamp,
                         status: record.status,
