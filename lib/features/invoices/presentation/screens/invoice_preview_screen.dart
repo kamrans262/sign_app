@@ -34,6 +34,7 @@ class InvoicePreviewScreen extends StatefulWidget {
     this.photoSource,
     this.onShare,
     this.onDownload,
+    this.creationPreview = false,
   });
 
   final InvoiceRecord invoice;
@@ -42,6 +43,7 @@ class InvoicePreviewScreen extends StatefulWidget {
   final ValueChanged<int>? onNavigationSelected;
   final JobPhotoSource? photoSource;
   final InvoicePreviewPdfAction? onShare, onDownload;
+  final bool creationPreview;
 
   @override
   State<InvoicePreviewScreen> createState() => _InvoicePreviewScreenState();
@@ -94,7 +96,7 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
           QuoteReviewWorkItem(
             id: 'invoice-line-$i',
             title: record.items[i].description,
-            description: record.items[i].description,
+            description: '',
             quantity: record.items[i].quantity.toString(),
             unitPrice: record.items[i].unitPriceMinor == null
                 ? '' : (record.items[i].unitPriceMinor! / 100)
@@ -170,7 +172,7 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
   }
 
   bool get _editableAttachments =>
-      _record.demoOnly || _record.lifecycleStatus=='draft';
+      !widget.creationPreview && (_record.demoOnly || _record.lifecycleStatus=='draft');
 
   Widget _photos() => LayoutBuilder(
     builder: (context, bounds) => GridView.builder(
@@ -302,9 +304,9 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
                 const SizedBox(height: 20),
                 sections.terms(),
                 const SizedBox(height: 20),
-                _photos(),
+                if (_record.photos.isNotEmpty || _editableAttachments) _photos(),
                 const SizedBox(height: 25),
-                Row(children: [
+                if (!widget.creationPreview) Row(children: [
                   Expanded(child: Sign2DigitalOutlinedButton(
                     key: const Key('invoice-preview-share'),
                     label: 'Share', primaryOutline: true,
@@ -324,7 +326,7 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
           )),
         )),
       ])),
-      bottomNavigationBar: Sign2DigitalBottomNavigationBar(
+      bottomNavigationBar: widget.creationPreview ? null : Sign2DigitalBottomNavigationBar(
         selectedIndex: widget.selectedNavigationIndex,
         onSelected: _navigate),
     );
