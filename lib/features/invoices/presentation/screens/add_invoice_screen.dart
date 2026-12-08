@@ -812,6 +812,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   }
 
   Future<void> _cancel() async {
+    if (_persistedInvoice != null) { Navigator.of(context).pop(_persistedInvoice); return; }
     if (await _confirmDiscard() && mounted) {
       Navigator.of(context).pop();
     }
@@ -892,6 +893,12 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     if (_saving || _loadingDefaults) return;
     FocusManager.instance.primaryFocus?.unfocus();
     try {
+      if (_persistedInvoice != null && _repository is RemoteInvoiceRepository) {
+        final saved = await _repository.invoiceDetail(_persistedInvoice!.id);
+        if (!mounted) return;
+        await Sign2DigitalNavigation.open<void>(context, InvoicePreviewScreen(invoice: saved, repository: _repository, creationPreview: true));
+        return;
+      }
       ClientProfile? client;
       final company = ActiveCompanySession.companyId;
       final jobId = _job?.id;
@@ -920,7 +927,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() { _saving = true; _error = null; });
     final company = ActiveCompanySession.companyId;
-    InvoiceRecord? persisted;
+    InvoiceRecord? persisted = _persistedInvoice;
+    var stage = 'Save Draft';
     bool active() => mounted && company == ActiveCompanySession.companyId;
     try {
       final draft = _draft();
@@ -948,11 +956,13 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         Navigator.of(context).pop(saved);
         return;
       }
+      stage = 'Load invoice';
       var current = await remote.invoiceDetail(saved.id, includeAttachments: false);
       persisted = current;
       if (!active()) return;
       if (current.clientEmail.trim().isEmpty) {
-        _notice('Add a customer email address before sending the invoice.');
+        setState(() => _error = 'Add a customer email address before sending the invoice.');
+        return;
       } else {
         // Send to Customer is the explicit delivery action. No extra invoice screen.
         String? template;
@@ -963,14 +973,19 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
             'date': current.dueDate == null ? '' : AppDisplayFormats.longDate(context, current.dueDate!),
             'amount': quoteMoney(current.totalMinor, current.currency),
           });
+          stage = 'Approve Invoice';
           if (current.lifecycleStatus == 'draft') current = await remote.approveInvoice(current.id);
           persisted = current;
+          _persistedInvoice = current;
           if (!active()) return;
+          stage = 'Send to Customer';
           if (current.lifecycleStatus != 'sent') await remote.sendIssuedInvoice(current.id, recipientEmail: current.clientEmail,
             mode: 'pdf', message: message);
           if (!active()) return;
+          stage = 'Verify invoice delivery';
           current = await remote.invoiceDetail(current.id, includeAttachments: false);
           persisted = current;
+          _persistedInvoice = current;
           if (!active()) return;
           if (current.lifecycleStatus != 'sent') throw StateError('Invoice delivery status not verified.');
           final delivered = current;
@@ -1002,13 +1017,12 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       if (!active()) return;
       if (persisted != null) {
         // Never resubmit the creation request after a successful save.
-        final saved = persisted;
+        _persistedInvoice = persisted;
         if (!await Sign2DigitalSubscriptionGate.handle(context, error) && active()) {
-          final reason = error is SignApiException ? error.message : 'Unable to confirm invoice delivery.';
-          _notice('Invoice saved. $reason');
+          final reason = error is SignApiException ? error.message : AppStrings.of(context).tr('Unable to confirm invoice delivery.');
+          final status = error is SignApiException && error.statusCode != null ? ' (HTTP ${error.statusCode})' : '';
+          setState(() => _error = '${AppStrings.of(context).tr(stage)}: $reason$status');
         }
-        if (!active()) return;
-        if (active()) Navigator.of(context).pop(saved);
       } else if (!await Sign2DigitalSubscriptionGate.handle(context, error) && active()) {
         setState(() => _error = 'Could not save the invoice. Review the details and try again.');
       }
@@ -1128,7 +1142,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           const SizedBox(height: 8),
         ],
         Row(children: [
-          Expanded(child: _draftAction('Save Draft', const Key('invoice-create-save'), () => _save())),
+          Expanded(child: _draftAction(_persistedInvoice == null ? 'Save Draft' : 'Done', const Key('invoice-create-save'), () { if (_persistedInvoice != null) { Navigator.of(context).pop(_persistedInvoice); } else { _save(); } })),
           const SizedBox(width: 10),
           Expanded(child: _draftAction('Preview', const Key('invoice-create-preview'), _previewDraft)),
         ]),
@@ -1152,7 +1166,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
             const SupportAiPromptHint(module: 'invoices') : null),
       Expanded(child: Center(child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
-        child: ListView(
+        child: IgnorePointer(ignoring: _saving || _persistedInvoice != null, child: ListView(
           key: const Key('invoice-create-scroll'),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
@@ -1239,7 +1253,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
 
           ],
         ),
-      ))),
+      )))),
       _bottomButtons(),
     ])),
   ));
