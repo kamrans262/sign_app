@@ -93,13 +93,17 @@ class SignApiClient {
     request.headers.addAll(headers);
     if (data != null) request.body = jsonEncode(data);
 
+    // PDF generation and synchronous SMTP can exceed the normal JSON timeout.
+    final invoiceDelivery = method == 'POST' &&
+        RegExp(r'^/api/v1/invoices/[1-9][0-9]*/(issue|send)$').hasMatch(endpoint);
+    final timeout = Duration(seconds: invoiceDelivery ? 90 : 20);
     try {
       final streamed = await _http
           .send(request)
-          .timeout(const Duration(seconds: 20));
+          .timeout(timeout);
       final response = await http.Response
           .fromStream(streamed)
-          .timeout(const Duration(seconds: 20));
+          .timeout(timeout);
       return _decode(response);
     } on SignApiException {
       rethrow;
