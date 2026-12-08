@@ -56,9 +56,13 @@ class Sign2DigitalFinancialDocumentSections {
   Widget _dateLine(String label, String value, double labelWidth) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      SizedBox(width: labelWidth, child: LocalizedUiText(label,
-        textAlign: TextAlign.right,
-        style: _text(12, weight: FontWeight.w600))),
+      SizedBox(width: labelWidth, child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerRight,
+        child: LocalizedUiText(label, textAlign: TextAlign.right,
+          maxLines: 1, softWrap: false,
+          style: _text(12, weight: FontWeight.w600)),
+      )),
       const SizedBox(width: 6),
       Expanded(child: FittedBox(
         fit: BoxFit.scaleDown,
@@ -87,8 +91,8 @@ class Sign2DigitalFinancialDocumentSections {
       );
       final narrow = constraints.maxWidth < 320;
       final dateWidth = narrow ? constraints.maxWidth
-          : constraints.maxWidth < 420 ? constraints.maxWidth * .52 : 210.0;
-      final labelWidth = (dateWidth * .44).clamp(64.0, 92.0).toDouble();
+          : constraints.maxWidth < 420 ? constraints.maxWidth * .56 : 225.0;
+      final labelWidth = (dateWidth * .48).clamp(72.0, 108.0).toDouble();
       final dates = SizedBox(
         key: const Key('quote-preview-date-block'),
         width: dateWidth,
