@@ -28,6 +28,9 @@ import '../../../jobs/domain/job_model.dart';
 import '../../services/invoice_pdf_service.dart';
 import 'add_invoice_screen.dart';
 import 'invoice_preview_screen.dart';
+import '../../../quotes/presentation/widgets/sign2digital_quote_summary_card.dart';
+import '../../../quotes/presentation/widgets/sign2digital_financial_document_sections.dart';
+import '../../../quotes/presentation/screens/document_signed_success_screen.dart';
 import '../widgets/mark_invoice_paid_dialog.dart';
 
 typedef InvoicePdfAction = Future<void> Function(
@@ -44,8 +47,10 @@ class InvoiceDetailsScreen extends StatefulWidget {
     this.onSend,
     this.selectedNavigationIndex = 4,
     this.onNavigationSelected,
+    this.fromDocuments = false,
   });
 
+  final bool fromDocuments;
   final InvoiceRecord invoice;
   final InvoiceRepository repository;
   final InvoicePdfAction? onDownload, onSend;
@@ -104,7 +109,13 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       ..showSnackBar(SnackBar(content: Text(AppStrings.of(context).tr(message))));
   }
 
-  Widget _summary() => Row(
+  Widget _summary() => widget.fromDocuments ? Sign2DigitalQuoteSummaryCard(
+    key: const Key('invoice-document-summary'), quoteNumber: _record.number,
+    titleOverride: '${AppStrings.of(context).tr('Invoice')} # ${_record.number}',
+    projectName: _record.project.isEmpty ? AppStrings.of(context).tr('Not linked to a job') : _record.project,
+    customerName: _record.clientName, documentDate: _record.date,
+    status: _record.status.label, detailsStyle: true,
+  ) : Row(
     key: const Key('invoice-detail-summary'),
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -118,7 +129,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       Expanded(child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(_record.project,
+          Text('${AppStrings.of(context).tr('Invoice')} # ${_record.number}',
             maxLines: 2, overflow: TextOverflow.ellipsis,
             key: const Key('invoice-details-project'),
             style: const TextStyle(fontFamily: 'Inter',
@@ -163,7 +174,8 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     final invoice = _record;
     final payments = invoice.payments;
     final rows = <Sign2DigitalInformationRow>[
-      Sign2DigitalInformationRow('Job', invoice.project, onCopy: _copyJob),
+      if (invoice.jobId != null && invoice.project.isNotEmpty)
+        Sign2DigitalInformationRow('Job', invoice.project, onCopy: _copyJob),
       Sign2DigitalInformationRow('Date', _date(invoice.date)),
       Sign2DigitalInformationRow('Client', invoice.clientName),
       Sign2DigitalInformationRow('Issue Date', _date(invoice.date)),
@@ -536,7 +548,87 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     }
   }
 
+  Widget _documentPreview() {
+    final sections = Sign2DigitalFinancialDocumentSections(document: invoicePreviewDocument(_record),
+      documentTitle: 'Invoice', dateLabel: 'Due Date:', showSignature: false);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      sections.invoiceOrQuoteDocument(),
+      const SizedBox(height: 20), sections.paymentDetails(),
+      const SizedBox(height: 20), sections.terms(),
+      if (_record.photos.isNotEmpty) ...[
+        const SizedBox(height: 20),
+        const LocalizedUiText('Attached Photos', style: TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600, fontSize: 14)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final photo in _record.photos)
+            if (!photo.name.toLowerCase().endsWith('.pdf')) SizedBox(width: 96, height: 76,
+              child: Image.memory(photo.bytes, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined)))
+            else const Icon(Icons.picture_as_pdf_outlined),
+        ]),
+      ],
+    ]);
+  }
+
+  Future<void> _sendDraftFromDocuments() async {
+    if (_busy || !_isDraft || _record.demoOnly || !ActiveCompanySession.canWrite('invoices')) return;
+    final repository = widget.repository;
+    if (repository is! RemoteInvoiceRepository) return;
+    final company = ActiveCompanySession.companyId;
+    setState(() => _busy = true);
+    bool active() => mounted && company == ActiveCompanySession.companyId;
+    try {
+      if (!await _confirmLiveSend() || !active()) return;
+      final approved = await repository.approveInvoice(_record.id);
+      if (!active()) return;
+      setState(() => _record = approved);
+      await repository.sendIssuedInvoice(approved.id, recipientEmail: approved.clientEmail, mode: 'pdf', message: _deliveryMessage);
+      if (!active()) return;
+      final sent = await repository.invoiceDetail(approved.id);
+      if (!active()) return;
+      setState(() => _record = sent);
+      if (sent.lifecycleStatus != 'sent') throw StateError('Invoice delivery not verified.');
+      await Sign2DigitalNavigation.open<void>(context, DocumentSignedSuccessScreen.created(
+        title: 'Invoice Created!', documentLabel: 'Invoice', number: sent.number,
+        projectName: sent.clientName, sent: true, createdAt: sent.createdAt ?? sent.sentAt,
+        onPreviewQuote: (successContext) async {
+          await Sign2DigitalNavigation.open<void>(successContext, InvoicePreviewScreen(
+            invoice: sent, repository: repository, creationPreview: true));
+        },
+      ));
+    } catch (error) {
+      if (active()) {
+        try { final latest = await repository.invoiceDetail(_record.id); if (active()) setState(() => _record = latest); } catch (_) {}
+        if (active() && !await Sign2DigitalSubscriptionGate.handle(context, error)) {
+          _notice('Invoice action failed. Check delivery history before retrying.');
+        }
+      }
+    } finally { if (mounted) setState(() => _busy = false); }
+  }
+
+  Widget _documentActions() {
+    final canWrite = ActiveCompanySession.canWrite('invoices');
+    if (_tab == 2 && canWrite && _record.status.canMarkPaid) {
+      return Sign2DigitalPrimaryButton(label: 'Mark as Paid', labelWeight: FontWeight.w600, enabled: !_busy, onPressed: _markPaid);
+    }
+    if (_tab > 1) return const SizedBox.shrink();
+    final draft = _isDraft;
+    return Row(children: [
+      Expanded(child: Sign2DigitalOutlinedButton(
+        key: Key(draft ? 'invoice-details-edit' : 'invoice-details-download'),
+        label: draft ? 'Edit' : 'Download', primaryOutline: true, compactLabel: true,
+        enabled: !_busy && (draft ? canWrite : _canDeliver),
+        onPressed: draft ? _edit : () => _pdf(share: false))),
+      const SizedBox(width: 10),
+      Expanded(child: Sign2DigitalPrimaryButton(
+        key: Key(draft ? 'invoice-details-send-draft' : 'invoice-details-send'),
+        label: 'Send to Customer', height: 52, compactLabel: true, labelWeight: FontWeight.w600,
+        enabled: !_busy && canWrite && (draft || _canDeliver),
+        onPressed: draft ? _sendDraftFromDocuments : () => _pdf(share: true))),
+    ]);
+  }
+
   Widget _actions() {
+    if (widget.fromDocuments) return _documentActions();
     // Only the Items tab exposes document output, and only after approval
     // can the customer-facing issued PDF be downloaded.
     if (_tab == 1) {
@@ -611,7 +703,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     backgroundColor: AppColors.white,
     body: SafeArea(child: Column(children: [
       Sign2DigitalHeader(
-        translateTitle: true, title: 'Invoices',
+        translateTitle: true, title: widget.fromDocuments ? 'Documents' : 'Invoices',
         onBack: () => Navigator.of(context).maybePop(),
       ),
       Expanded(child: Center(child: ConstrainedBox(
@@ -631,20 +723,20 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                   color: AppColors.lightBorder),
               ),
               Sign2DigitalDetailsTabs(
-                labels: const ['Details', 'Items', 'Payments', 'History'],
+                labels: widget.fromDocuments ? const ['Details', 'Preview', 'Payments', 'History'] : const ['Details', 'Items', 'Payments', 'History'],
                 selectedIndex: _tab,
                 onSelected: (value) => setState(() => _tab = value),
               ),
             ]),
             const SizedBox(height: 20),
             if (_tab == 0) _details()
-            else if (_tab == 1) _items()
+            else if (_tab == 1) widget.fromDocuments ? _documentPreview() : _items()
             else if (_tab == 2) _payments()
             else _history(),
           ],
         ),
       ))),
-      if (_tab < 2)
+      if (_tab < 2 || (widget.fromDocuments && _tab == 2 && _record.status.canMarkPaid))
         Center(child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
           child: Padding(
