@@ -1053,14 +1053,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         return;
       } else {
         // Send to Customer is the explicit delivery action. No extra invoice screen.
-        String? template;
-        try { template = (await DocumentPreferencesRepository.shared.load()).texts['invoice_email_message']; } catch (_) { /* Optional custom message must not prevent delivery. */ }
-          if (!active()) return;
-          final message = DocumentPreferences.render(template?.trim().isNotEmpty == true ? template! : AppStrings.of(context).tr(DocumentPreferences.invoiceEmail), {
-            'client': current.clientName, 'number': current.number,
-            'date': current.dueDate == null ? '' : AppDisplayFormats.longDate(context, current.dueDate!),
-            'amount': quoteMoney(current.totalMinor, current.currency),
-          });
+        // Laravel renders the saved invoice and company email template at delivery.
           stage = 'Approve Invoice';
           if (current.lifecycleStatus == 'draft') current = await remote.approveInvoice(current.id);
           persisted = current;
@@ -1068,7 +1061,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           if (!active()) return;
           stage = 'Send to Customer';
           if (!current.deliveryConfirmed) await remote.sendIssuedInvoice(current.id, recipientEmail: current.clientEmail,
-            mode: 'pdf', message: message);
+            mode: 'pdf');
           if (!active()) return;
           stage = 'Verify invoice delivery';
           current = await remote.invoiceDetail(current.id, includeAttachments: false);
