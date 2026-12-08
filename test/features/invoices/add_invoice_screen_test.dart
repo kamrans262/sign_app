@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:sign2digital/features/jobs/data/local_job_photo_source.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +12,18 @@ import 'package:sign2digital/features/invoices/presentation/screens/add_invoice_
 import 'package:sign2digital/features/invoices/services/invoice_voice_extraction_service.dart';
 import 'package:sign2digital/features/labour/data/demo_labour_repository.dart';
 import 'package:sign2digital/features/jobs/services/voice_recorder_service.dart';
+
+const _quotePng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aA1sAAAAASUVORK5CYII=';
+const _extraPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC';
+
+class _PhotoSource implements JobPhotoSource {
+  @override
+  Future<List<LocalJobPhotoSelection>> upload() async => [
+    LocalJobPhotoSelection(name: 'extra.png', bytes: base64Decode(_extraPng), sourceKey: 'extra'),
+  ];
+  @override
+  Future<LocalJobPhotoSelection?> camera() async => (await upload()).single;
+}
 
 class _Invoices extends InvoiceRepository {
   InvoiceRecord? saved;
@@ -184,10 +198,11 @@ void main() {
       date: DateTime(2026, 12, 8), vatBasisPoints: 810,
       approvedLocally: true, serverStatus: 'approved',
       items: [QuoteReviewWorkItem(id: '1', title: 'Original work', description: '',
-        quantity: '1', unitPrice: '200.00')],
+        quantity: '1', unitPrice: '200.00', photos: [_quotePng])],
     );
     await _launch(tester, AddInvoiceScreen(repository: repository,
       depositRepository: _Deposits(), jobs: const [], sourceQuote: quote,
+      photoSource: _PhotoSource(),
       initialIban: 'CH93 0076 2011 6238 5295 7',
       initialItems: const [InvoiceLineItem(description: 'Original work',
         quantity: 1, unitPriceMinor: 20000)],
@@ -197,11 +212,22 @@ void main() {
     expect(find.text('Quote # Q-031'), findsOneWidget);
     await _scroll(tester, 'invoice-add-item');
     expect(find.text('Original work'), findsOneWidget);
+    await _scroll(tester, 'invoice-create-photo-gallery');
+    expect(find.byKey(const ValueKey('invoice-photo-quote-photo-1')), findsOneWidget);
+    await _scroll(tester, 'invoice-add-item');
     await tester.tap(find.byKey(const Key('invoice-add-item')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('invoice-item-notes')), findsNothing);
     await tester.enterText(find.byKey(const Key('invoice-item-description')), 'Extra work');
     await tester.enterText(find.byKey(const Key('invoice-item-quantity')), '1');
     await tester.enterText(find.byKey(const Key('invoice-item-unit-price')), '50.00');
+    await tester.ensureVisible(find.byKey(const Key('invoice-item-upload')));
+    await tester.tap(find.byKey(const Key('invoice-item-upload')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('invoice-item-camera')));
+    await tester.tap(find.byKey(const Key('invoice-item-camera')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('invoice-item-apply')));
     await tester.tap(find.byKey(const Key('invoice-item-apply')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('invoice-create-preview')));
@@ -216,6 +242,9 @@ void main() {
     expect(repository.saved?.sourceQuoteId, 31);
     expect(repository.saved?.totalMinor, 27025);
     expect(repository.saved?.items.length, 2);
+    expect(repository.saved?.photos.length, 2);
+    expect(repository.saved?.photos.map((p) => p.name), ['quote-photo-1.png','extra.png']);
+    expect(quote.items.single.photos.length, 1);
     expect(quote.items.length, 1);
     expect(tester.takeException(), isNull);
   });
