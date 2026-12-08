@@ -4,6 +4,7 @@ import '../../../profile/data/document_preferences_repository.dart';
 import '../../../jobs/data/local_job_photo_source.dart';
 import '../../../clients/data/remote_client_repository.dart';
 import '../../../clients/domain/client_profile.dart';
+import '../../../company/data/remote_company_repository.dart';
 import 'invoice_preview_screen.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
 import '../../../../core/widgets/sign2digital_subscription_gate.dart';
@@ -95,6 +96,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   JobModel? _job;
   ClientProfile? _selectedClient;
   bool _pickingClient = false;
+  bool _pickingJob = false;
+  int _clientLoadGeneration = 0;
   InvoiceRecord? _persistedInvoice;
   DateTime? _issueDate, _dueDate;
   int _depositPaidMinor = 0;
@@ -162,7 +165,11 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
             ? RemoteDepositRepository.shared:const DemoDepositRepository());
     final initial = widget.initialInvoice;
     _invoiceTerms = initial?.terms ?? _sampleTerms;
-    if (initial == null && DocumentPreferencesRepository.shared.available) _loadDefaults();
+    if (initial == null && DocumentPreferencesRepository.shared.available) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadDefaults();
+      });
+    }
     _draftId=initial?.id ??
         'local-invoice-${DateTime.now().microsecondsSinceEpoch}';
     _invoiceType=initial?.invoiceType??'final';
@@ -183,6 +190,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     if (initial == null && widget.initialJob != null) {
       _job = widget.initialJob;
       _client.text = widget.sourceQuote?.clientName ?? _job!.clientName;
+      if (widget.sourceQuote == null && _notes.text.isEmpty) _notes.text = _job!.description;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _job != null) _refreshDeposits(_job!.id);
       });
@@ -202,20 +210,44 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       }
       if (_job == null) { _voiceJobHint = initial.project; }
     }
+    if (_repository is RemoteInvoiceRepository && _clientId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _loadClientDetails(); });
+    }
+  }
+
+  Future<void> _loadClientDetails() async {
+    final id = int.tryParse(_clientId ?? '');
+    final company = ActiveCompanySession.companyId;
+    if (id == null || !ActiveCompanySession.canRead('clients')) return;
+    final generation = ++_clientLoadGeneration;
+    try {
+      final client = await RemoteClientRepository.shared.getClient(id);
+      if (!mounted || generation != _clientLoadGeneration || company != ActiveCompanySession.companyId || _clientId != client.id) return;
+      setState(() { _selectedClient = client; if (_client.text.trim().isEmpty) _client.text = client.companyName.isEmpty ? client.fullName : client.companyName; });
+    } catch (_) { /* Existing verified source snapshots remain usable. */ }
   }
 
   Future<void> _loadDefaults() async {
     if (_loadingDefaults) return;
     setState(() { _loadingDefaults = true; _defaultsFailed = false; });
     try {
+      final company = ActiveCompanySession.companyId;
       final prefs = await DocumentPreferencesRepository.shared.load();
-      if (!mounted) return;
+      if (!mounted || company != ActiveCompanySession.companyId) return;
       setState(() {
         _defaultVatBasisPoints = prefs.vatBasisPoints;
         final terms = prefs.texts['invoice_terms'];
         _invoiceTerms = terms == null || terms.trim().isEmpty
             ? AppStrings.of(context).tr(_sampleTerms) : terms;
       });
+      if (company != null && _iban.text.trim().isEmpty) {
+        try {
+          final profile = await RemoteCompanyRepository.shared.byId(company.toString());
+          if (mounted && company == ActiveCompanySession.companyId && _iban.text.trim().isEmpty && profile != null && profile.iban.trim().isNotEmpty) {
+            setState(() => _iban.text = profile.iban);
+          }
+        } catch (_) { /* IBAN is optional when no verified company value is available. */ }
+      }
     } catch (_) {
       if (mounted) setState(() => _defaultsFailed = true);
     } finally {
@@ -449,13 +481,16 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         setState(() { _job = null; _sourceQuoteId = null; _sourceAddendaIds = []; _sourceVatBasisPoints = null;
           _items.clear(); _availableDepositCandidates = []; _depositPaidMinor = 0; _notes.clear(); });
       }
-      setState(() { _selectedClient = client; _client.text = client.companyName; _error = null; });
+      setState(() { _selectedClient = client; _client.text = client.companyName.isEmpty ? client.fullName : client.companyName; _error = null; });
     } catch (_) { if (mounted) _notice('Unable to load clients. Please try again.'); }
     finally { _pickingClient = false; }
   }
 
   Future<void> _chooseJob() async {
-    if (_quoteSourceLocked) return;
+    if (_pickingJob || _saving || _persistedInvoice != null) return;
+    _pickingJob = true;
+    final company = ActiveCompanySession.companyId;
+    final fixedJobId = widget.initialInvoice?.jobId ?? (_quoteSourceLocked ? widget.sourceQuote?.jobId : null);
     final search = TextEditingController();
     try {
       final job = await Sign2DigitalSelectionSheet.showCustom<JobModel>(
@@ -475,7 +510,10 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                   decoration: const InputDecoration(hintText: 'Search jobs'),
                 )),
               Expanded(child: ListView(children: [
-                for (final item in _jobs.where((j) => j.matches(search.text)))
+                for (final item in _jobs.where((j) => j.category != JobCategory.archived && j.matches(search.text) &&
+                    (fixedJobId == null || j.id == fixedJobId) &&
+                    (!_quoteSourceLocked || j.clientId == _clientId) &&
+                    (widget.initialInvoice == null || j.id == widget.initialInvoice!.jobId)))
                   ListTile(
                     key: Key('invoice-pick-job-${item.id}'),
                     selected: _job?.id == item.id,
@@ -490,22 +528,32 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           )),
         ),
       );
-      if (job != null && mounted) {
+      if (job != null && mounted && company == ActiveCompanySession.companyId && job.id != _job?.id) {
+        final changingClient = _clientId != null && _clientId != job.clientId;
+        final changingSourceJob = _sourceAddendaIds.isNotEmpty && _job?.id != job.id;
+        if (changingClient || changingSourceJob) {
+          final confirmed = await Sign2DigitalConfirmationDialog.show(context,
+            title: 'Change Client?', message: 'Changing the client removes the linked quote or job and imported work. Add the work for the new client.',
+            confirmLabel: 'Change Client');
+          if (!confirmed || !mounted || company != ActiveCompanySession.companyId) return;
+        }
         setState(() {
+          if (changingClient || changingSourceJob) {
+            _items.clear(); _notes.clear(); _sourceQuoteId = null;
+            _sourceAddendaIds = []; _sourceVatBasisPoints = null;
+          }
+          if (_selectedClient?.id != job.clientId) _selectedClient = null;
           _job = job;
-          _selectedClient = null;
           _client.text = job.clientName;
-          _voiceJobHint = null;
-          _error = null;
-          _depositPaidMinor = 0;
-          _availableDepositCandidates=[];
-          _sourceQuoteId=null;
-          _sourceAddendaIds=[];
-          _sourceVatBasisPoints=null;
+          if (!_quoteSourceLocked && _notes.text.trim().isEmpty) _notes.text = job.description;
+          _voiceJobHint = null; _error = null; _depositPaidMinor = 0;
+          _availableDepositCandidates = [];
         });
-        await _refreshDeposits(job.id);
+        await _loadClientDetails();
+        if (mounted && company == ActiveCompanySession.companyId && _job?.id == job.id) await _refreshDeposits(job.id);
       }
     } finally {
+      _pickingJob = false;
       search.dispose();
     }
   }
@@ -682,6 +730,18 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
 
   Future<void> _applyVoice(InvoiceVoiceSuggestion result) async {
     if (!mounted) { return; }
+    // A verified source controls identity and pricing context. Voice adds work, not a replacement quotation.
+    if (_quoteSourceLocked || _sourceAddendaIds.isNotEmpty) {
+      setState(() {
+        _items.addAll(result.items.map((line) => InvoiceLineItem(description: line.description,
+          quantity: line.quantity, unitPriceMinor: line.unitPriceMinor)));
+        if (result.notes?.trim().isNotEmpty == true) {
+          _notes.text = [_notes.text.trim(), result.notes!.trim()].where((s) => s.isNotEmpty).join('\n');
+        }
+        _error = null;
+      });
+      return;
+    }
     JobModel? matched;
     final reference = result.jobReference?.toLowerCase();
     if (reference != null) {
@@ -693,6 +753,10 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           break;
         }
       }
+    }
+    // Do not allow dictated names to silently overwrite a verified customer or job.
+    if (_repository is RemoteInvoiceRepository) {
+      if (matched != null && (_clientId != null && _clientId != matched.clientId || _job != null && _job!.id != matched.id || widget.initialInvoice != null && widget.initialInvoice!.jobId != matched.id)) matched = null;
     }
     final conflicts = <bool>[
       matched != null && _job != null && _job!.id != matched.id,
@@ -726,9 +790,14 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     setState(() {
       if (matched != null && (replace || _job == null)) {
         _job = matched;
+        if (_repository is RemoteInvoiceRepository) {
+          _client.text = matched.clientName;
+          if (_selectedClient?.id != matched.clientId) _selectedClient = null;
+        }
         _depositPaidMinor = 0;
+        _availableDepositCandidates = [];
       }
-      if (result.clientName != null &&
+      if (_repository is! RemoteInvoiceRepository && result.clientName != null &&
           (replace || _client.text.trim().isEmpty)) {
         _client.text = result.clientName!;
       }
@@ -758,7 +827,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       _voiceJobHint = matched == null ? result.jobReference : null;
     });
     if (matched != null && _job?.id == matched.id) {
-      await _refreshDeposits(matched.id);
+      await _loadClientDetails();
+      if (mounted && _job?.id == matched.id) await _refreshDeposits(matched.id);
     }
     if (reference != null && matched == null) {
       _notice('Select the matching job for ${result.jobReference}.');
@@ -1171,26 +1241,22 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
           children: [
-            if (!_quoteSourceLocked) ...[
-              Sign2DigitalAiVoiceButton(onPressed: _voice),
-              const SizedBox(height: 20),
-            ],
+            Sign2DigitalAiVoiceButton(onPressed: _voice),
+            const SizedBox(height: 20),
             if (widget.sourceQuote != null && _quoteSourceLocked) ...[
               Text('${AppStrings.of(context).tr('Quote')} # ${widget.sourceQuote!.quoteNumber}',
                 style: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600, color: AppColors.primary)),
               const SizedBox(height: 20),
             ],
-            if (!_standaloneQuoteInvoice) ...[
             Sign2DigitalSelectionField(
               key: const Key('invoice-create-job'),
               label: 'Job / Project',
               hintText: _voiceJobHint ?? 'e.g, Site renovation',
               iconAsset: 'assets/icons/description.svg',
               value: _job?.title, onTap: _chooseJob,
-              trailing: _quoteSourceLocked ? null : const Icon(Icons.keyboard_arrow_down_rounded,
+              trailing: const Icon(Icons.keyboard_arrow_down_rounded,
                 color: AppColors.secondaryText)),
             const SizedBox(height: 20),
-            ],
             if (_repository is RemoteInvoiceRepository) Sign2DigitalSelectionField(
               key: const Key('invoice-create-client'), label: 'Client', hintText: 'Select client', iconAsset: '',
               leadingIcon: Icons.person_outline, value: _client.text.isEmpty ? null : _client.text,
@@ -1203,9 +1269,9 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
               readOnly: _quoteSourceLocked,
               textCapitalization: TextCapitalization.words),
             const SizedBox(height: 20),
-            Text(widget.initialInvoice == null
+            Text(widget.initialInvoice == null && _persistedInvoice == null
                 ? '${AppStrings.of(context).tr('Invoice Number')}: ${AppStrings.of(context).tr('Assigned automatically on save')}'
-                : '${AppStrings.of(context).tr('Invoice Number')}: ${widget.initialInvoice!.number}',
+                : '${AppStrings.of(context).tr('Invoice Number')}: ${(_persistedInvoice ?? widget.initialInvoice)!.number}',
               key: const Key('invoice-auto-number-label'),
               style: const TextStyle(fontFamily: 'Inter', fontSize: 14,
                 color: AppColors.secondaryText)),
