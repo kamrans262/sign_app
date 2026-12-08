@@ -979,7 +979,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
               hintText: _voiceJobHint ?? 'e.g, Site renovation',
               iconAsset: 'assets/icons/description.svg',
               value: _job?.title, onTap: _chooseJob,
-              trailing: const Icon(Icons.keyboard_arrow_down_rounded,
+              trailing: widget.sourceQuote != null ? null : const Icon(Icons.keyboard_arrow_down_rounded,
                 color: AppColors.secondaryText)),
             const SizedBox(height: 20),
             Sign2DigitalInputField(
@@ -987,6 +987,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
               label: 'Client',
               hintText: 'e.g, Marc dupont',
               iconAsset: 'assets/icons/user.svg', controller: _client,
+              readOnly: widget.sourceQuote != null,
               textCapitalization: TextCapitalization.words),
             const SizedBox(height: 20),
             Text(widget.initialInvoice == null
