@@ -182,7 +182,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       _dueDate = _issueDate!.add(const Duration(days: 30));
     }
     _sourceAddendaIds=[...?initial?.sourceAddendaIds];
-    _iban.text = initial?.iban ?? widget.initialIban;
+    _iban.text = initial?.iban ?? (widget.initialIban.trim().isNotEmpty ? widget.initialIban : widget.sourceQuote?.payment?.iban ?? '');
     _items.addAll(initial?.items ?? widget.initialItems);
     _number.text = initial?.number ??
         (_repository is RemoteInvoiceRepository
@@ -490,7 +490,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     if (_pickingJob || _saving || _persistedInvoice != null) return;
     _pickingJob = true;
     final company = ActiveCompanySession.companyId;
-    final fixedJobId = widget.initialInvoice?.jobId ?? (_quoteSourceLocked ? widget.sourceQuote?.jobId : null);
+    final fixedJobId = widget.initialInvoice?.jobId ?? (_quoteSourceLocked ? (widget.sourceQuote?.jobId ?? (widget.sourceQuote == null ? _job?.id : null)) : null);
     final search = TextEditingController();
     try {
       final job = await Sign2DigitalSelectionSheet.showCustom<JobModel>(
@@ -730,6 +730,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
 
   Future<void> _applyVoice(InvoiceVoiceSuggestion result) async {
     if (!mounted) { return; }
+    final company = ActiveCompanySession.companyId;
     // A verified source controls identity and pricing context. Voice adds work, not a replacement quotation.
     if (_quoteSourceLocked || _sourceAddendaIds.isNotEmpty) {
       setState(() {
@@ -758,9 +759,21 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     if (_repository is RemoteInvoiceRepository) {
       if (matched != null && (_clientId != null && _clientId != matched.clientId || _job != null && _job!.id != matched.id || widget.initialInvoice != null && widget.initialInvoice!.jobId != matched.id)) matched = null;
     }
+    final matchedJob = matched;
+    ClientProfile? suggestedClient;
+    if (_repository is RemoteInvoiceRepository && _clientId == null && matchedJob == null && result.clientName?.trim().isNotEmpty == true && ActiveCompanySession.canRead('clients')) {
+      try {
+        final name = result.clientName!.trim().toLowerCase();
+        final matches = (await RemoteClientRepository.shared.listClients()).where((client) =>
+          client.companyName.trim().toLowerCase() == name || client.fullName.trim().toLowerCase() == name).toList();
+        if (matches.length == 1) suggestedClient = matches.single;
+      } catch (_) { /* An unmatched name must be selected explicitly. */ }
+      if (!mounted || company != ActiveCompanySession.companyId) return;
+    }
+    final matchedClient = suggestedClient;
     final conflicts = <bool>[
       matched != null && _job != null && _job!.id != matched.id,
-      result.clientName != null && _client.text.trim().isNotEmpty &&
+      _repository is! RemoteInvoiceRepository && result.clientName != null && _client.text.trim().isNotEmpty &&
           _client.text.trim() != result.clientName,
       result.iban != null && _iban.text.trim().isNotEmpty &&
           _iban.text.trim() != result.iban,
@@ -786,13 +799,18 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         confirmKey: const Key('invoice-ai-replace'),
       );
     }
-    if (!mounted) { return; }
+    if (!mounted || company != ActiveCompanySession.companyId) return;
     setState(() {
-      if (matched != null && (replace || _job == null)) {
-        _job = matched;
+      if (matchedClient != null && _clientId == null) {
+        _selectedClient = matchedClient;
+        _client.text = matchedClient.companyName.isEmpty ? matchedClient.fullName : matchedClient.companyName;
+      }
+      if (matchedJob != null && (replace || _job == null)) {
+        _job = matchedJob;
         if (_repository is RemoteInvoiceRepository) {
-          _client.text = matched.clientName;
-          if (_selectedClient?.id != matched.clientId) _selectedClient = null;
+          _client.text = matchedJob.clientName;
+          if (_selectedClient?.id != matchedJob.clientId) _selectedClient = null;
+          if (_notes.text.trim().isEmpty) _notes.text = matchedJob.description;
         }
         _depositPaidMinor = 0;
         _availableDepositCandidates = [];
@@ -826,9 +844,9 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       _error = null;
       _voiceJobHint = matched == null ? result.jobReference : null;
     });
-    if (matched != null && _job?.id == matched.id) {
+    if (matchedJob != null && _job?.id == matchedJob.id) {
       await _loadClientDetails();
-      if (mounted && _job?.id == matched.id) await _refreshDeposits(matched.id);
+      if (mounted && company == ActiveCompanySession.companyId && _job?.id == matchedJob.id) await _refreshDeposits(matchedJob.id);
     }
     if (reference != null && matched == null) {
       _notice('Select the matching job for ${result.jobReference}.');
