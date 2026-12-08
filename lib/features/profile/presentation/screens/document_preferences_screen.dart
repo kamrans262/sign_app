@@ -188,7 +188,9 @@ class _DefaultTextsScreenState extends State<DefaultTextsScreen> {
               leadingIcon: Icons.description_outlined, controller: _controllers[entry.key],
               minLines: 3, maxLines: null, maxLength: entry.key.endsWith('_message') ? 2000 : 6000,
               readOnly: !ActiveCompanySession.isOwner, onChanged: (_) => _reset.remove(entry.key)),
-            Text(entry.key.endsWith('_terms') ? '{client}  {date}  {amount}' : '{client}  {number}  {date}  {amount}',
+            Text(entry.key == 'invoice_email_message'
+                ? '{client}  {number}  {date}  {amount}  {company}\n{details}  {quotation}  {job}  {additional_items}  {items}  {amount_due}'
+                : entry.key.endsWith('_terms') ? '{client}  {date}  {amount}' : '{client}  {number}  {date}  {amount}',
               style: const TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.secondaryText)),
             if (ActiveCompanySession.isOwner) Align(alignment: Alignment.centerRight,
               child: TextButton(onPressed: () {
