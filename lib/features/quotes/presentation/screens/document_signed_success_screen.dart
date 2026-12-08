@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sign2digital/core/localization/localized_ui_text.dart';
 import 'package:sign2digital/core/localization/app_strings.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
+import '../../../../core/localization/app_display_formats.dart';
 import 'package:printing/printing.dart';
 
 import '../../domain/quote_signed_display_data.dart';
@@ -23,7 +24,8 @@ class DocumentSignedSuccessScreen extends StatelessWidget {
     this.quotationSent = false,
     this.onPreviewQuote,
   }) : _signedData = data, _createdTitle = null, _createdNumber = null,
-       _createdProject = null, _createdLabel = null;
+       _createdProject = null, _createdLabel = null,
+       _createdSent = false, _createdAt = null, _createdBy = null;
 
   /// Confirmed creation only, without fabricating signature or delivery data.
   const DocumentSignedSuccessScreen.created({
@@ -32,14 +34,23 @@ class DocumentSignedSuccessScreen extends StatelessWidget {
     required String documentLabel,
     required String number,
     required String projectName,
+    bool sent = false,
+    DateTime? createdAt,
+    String? createdBy,
+    this.onPreviewQuote,
+    this.onClose,
   }) : _signedData = null, _createdTitle = title, _createdNumber = number,
        _createdProject = projectName, _createdLabel = documentLabel,
+       _createdSent = sent, _createdAt = createdAt, _createdBy = createdBy,
        businessSignaturePending = false, quotationSent = false,
-       onViewSignedDocument = null, onClose = null, onPreviewQuote = null;
+       onViewSignedDocument = null;
 
   final QuoteSignedDisplayData? _signedData;
   QuoteSignedDisplayData get data => _signedData!;
   final String? _createdTitle, _createdNumber, _createdProject, _createdLabel;
+  final bool _createdSent;
+  final DateTime? _createdAt;
+  final String? _createdBy;
   bool get _creationOnly => _createdTitle != null;
   final VoidCallback? onViewSignedDocument;
   final VoidCallback? onClose;
@@ -158,7 +169,7 @@ class DocumentSignedSuccessScreen extends StatelessWidget {
                           fontWeight: FontWeight.w700, color: AppColors.dark)),
                       const SizedBox(height: 10),
                       LocalizedUiText(
-                        _creationOnly ? 'Your document has been created successfully.' : quotationSent ? 'The quotation has been sent to the customer for signature.' : businessSignaturePending
+                        _creationOnly ? (_createdSent ? 'The invoice has been sent to the customer.' : 'Your document has been created successfully.') : quotationSent ? 'The quotation has been sent to the customer for signature.' : businessSignaturePending
                           ? 'Your signature has been saved. '
                             'The customer signature is still pending.'
                           : 'Thank you. Your signatures have been successfully added to the document',
@@ -179,26 +190,35 @@ class DocumentSignedSuccessScreen extends StatelessWidget {
                         ),
                       ],
                       const SizedBox(height: 20),
-                      if (_creationOnly)
+                      if (_creationOnly) ...[
                         Sign2DigitalQuoteSummaryCard(
                           quoteNumber: _createdNumber!, projectName: _createdProject!,
                           titleOverride: '${AppStrings.of(context).tr(_createdLabel!)} # $_createdNumber',
                           linkedStyle: true,
-                        )
-                      else ...[
+                        ),
+                        if (_createdAt != null || _createdBy != null) ...[
+                          const SizedBox(height: 20),
+                          Sign2DigitalOutlinedContainer(child: Column(children: [
+                            if (_createdBy != null) _detailRow('Created by:', _createdBy!),
+                            if (_createdAt != null && _createdBy != null) const Divider(height: 1, color: AppColors.lightBorder),
+                            if (_createdAt != null) _detailRow('Date and Time:',
+                              '${AppDisplayFormats.longDate(context, _createdAt!.toLocal())} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(_createdAt!.toLocal()))}'),
+                          ])),
+                        ],
+                      ] else ...[
                         _quoteCard(),
                         const SizedBox(height: 20),
                         _detailsCard(),
                       ],
                       const Spacer(),
                       const SizedBox(height: 40),
-                      if (_creationOnly)
+                      if (_creationOnly && onPreviewQuote == null)
                         Sign2DigitalPrimaryButton(
                           key: const Key('document-created-done'), label: 'Done',
                           labelWeight: FontWeight.w600,
-                          onPressed: () => Navigator.of(context).pop(),
+                          onPressed: onClose ?? () => Navigator.of(context).pop(),
                         )
-                      else if (quotationSent)
+                      else if (quotationSent || _creationOnly)
                         Row(children: [
                           Expanded(child: SizedBox(
                             height: 48,
@@ -209,9 +229,9 @@ class DocumentSignedSuccessScreen extends StatelessWidget {
                                 side: const BorderSide(color: AppColors.primary),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                               ),
-                              child: const LocalizedUiText('Preview', style: TextStyle(
+                              child: const FittedBox(fit: BoxFit.scaleDown, child: LocalizedUiText('Preview', maxLines: 1, softWrap: false, style: TextStyle(
                                 fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w600,
-                              )),
+                              ))),
                             ),
                           )),
                           const SizedBox(width: 10),
@@ -219,6 +239,7 @@ class DocumentSignedSuccessScreen extends StatelessWidget {
                           key: const Key('quotation-sent-done'),
                           label: 'Done', labelWeight: FontWeight.w600,
                           onPressed: onClose ?? () {
+                            if (_creationOnly) { Navigator.of(context).pop(); return; }
                             if (!Sign2DigitalNavigation.selectDashboardTab(context, 0)) {
                               Navigator.of(context).popUntil((route) => route.isFirst);
                             }
