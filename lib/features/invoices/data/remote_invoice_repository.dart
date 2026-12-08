@@ -64,7 +64,9 @@ class RemoteInvoiceRepository extends InvoiceRepository {
     List<LocalJobPhotoSelection> photos=const [],
   }){
     final row=_map(raw);
-    final id=_int(row['id']),job=_int(row['job_id']);
+    final id=_int(row['id']);
+    final job=row['job_id']==null?null:_int(row['job_id']);
+    final sourceQuote=row['quote_id']==null?null:_int(row['quote_id']);
     final total=_int(row['total_minor']),version=_int(row['lock_version']);
     final status=switch(row['status']){
       'draft'=>InvoiceStatus.draft,
@@ -77,13 +79,13 @@ class RemoteInvoiceRepository extends InvoiceRepository {
       'void'=>InvoiceStatus.voided,
       _=>throw const SignApiException('Invalid invoice lifecycle.'),
     };
-    if(id<1||job<1||total<1||version<1||
+    if(id<1||(job!=null&&job<1)||(job==null&&(sourceQuote==null||sourceQuote<1))||total<1||version<1||
         row['currency']!='CHF'||_int(row['company_id'])!=company){
       throw const SignApiException('Invalid or cross-company invoice.');
     }
     return InvoiceRecord(
       id:'invoice-$id',number:(row['number']??'').toString(),
-      project:(row['job']??'').toString(),jobId:'$job',
+      project:(row['job']??'').toString(),jobId:job?.toString(),
       clientName:(row['client_name']??'').toString(),
       amount:total/100.0,date:_date(row['invoice_date']),
       dueDate:_date(row['due_date']),
@@ -98,7 +100,7 @@ class RemoteInvoiceRepository extends InvoiceRepository {
       clientPhone:(row['client_phone']??'').toString(),
       lockVersion:version,invoiceType:(row['type']??'final').toString(),
       lifecycleStatus:(row['lifecycle_status']??'draft').toString(),
-      sourceQuoteId:row['quote_id']==null?null:_int(row['quote_id']),
+      sourceQuoteId:sourceQuote,
       sourceAddendaIds:[
         if(row['source_addenda_ids'] is List)
           for(final raw in row['source_addenda_ids'] as List)_int(raw),
@@ -332,7 +334,8 @@ class RemoteInvoiceRepository extends InvoiceRepository {
 
   static Map<String,dynamic> _fields(InvoiceRecord draft){
     final job=int.tryParse(draft.jobId??'');
-    if(job==null||job<1||draft.items.isEmpty||
+    if((job==null && (draft.sourceQuoteId==null || draft.sourceQuoteId!<1 || draft.invoiceType!='final'))||
+        (job!=null&&job<1)||draft.items.isEmpty||
         draft.dueDate==null||draft.totalMinor==null||draft.totalMinor!<=0||
         !const ['final','deposit'].contains(draft.invoiceType)){
       throw const SignApiException('Select a saved job and actual invoice items.');
@@ -361,7 +364,7 @@ class RemoteInvoiceRepository extends InvoiceRepository {
       'vat_basis_points':draft.vatBasisPoints,
       'iban':draft.iban.trim(),'notes':draft.notes.trim(),
       'terms':draft.terms.trim(),'items':items,
-      'allocate_deposits':draft.invoiceType=='final',
+      'allocate_deposits':job!=null && draft.invoiceType=='final',
       if(draft.id.startsWith('invoice-'))'lock_version':draft.lockVersion,
     };
     if(RegExp(r'^[A-Za-z0-9._-]{8,100}$').hasMatch(draft.id)&&
