@@ -191,7 +191,7 @@ class Sign2DigitalFinancialDocumentSections {
                     label: 'Subtotal',
                     value: quoteMoney(document.subtotalMinor, document.currency)),
                   Builder(builder: (context) => Sign2DigitalDocumentAmountRow(
-                    label: '${AppStrings.of(context).tr('VAT')} (${quotePercentText(document.vatBasisPoints)}%)',
+                    label: '${Localizations.localeOf(context).languageCode == 'en' && invoiceDepositPaidMinor == null ? 'Tax' : AppStrings.of(context).tr('VAT')} (${quotePercentText(document.vatBasisPoints)}%)',
                     value: quoteMoney(document.vatMinor, document.currency))),
                   Sign2DigitalDocumentAmountRow(
                     label: 'Total',
