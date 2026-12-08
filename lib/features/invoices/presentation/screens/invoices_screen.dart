@@ -21,6 +21,121 @@ import 'add_invoice_screen.dart';
 import '../../../jobs/domain/job_model.dart';
 import '../../../labour/data/demo_labour_repository.dart';
 import 'invoice_details_screen.dart';
+import '../../../../core/widgets/sign2digital_selection_sheet.dart';
+import '../../../quotes/data/remote_quote_repository.dart';
+import '../../../quotes/domain/quote_review_models.dart';
+
+/// Entry point shared by Home and the existing quotation details screen.
+Future<void> openInvoiceCreation(BuildContext context, {int? quoteId}) async {
+  final company = ActiveCompanySession.companyId;
+  if (company == null || !ActiveCompanySession.canWrite('invoices')) return;
+  final repository = RemoteInvoiceRepository.shared;
+  void notice(String message) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: LocalizedUiText(message)));
+  }
+  bool getActive() => context.mounted && ActiveCompanySession.companyId == company;
+  try {
+    final jobs = await repository.jobs();
+    if (!getActive()) return;
+    QuoteReviewDraft? source;
+    if (quoteId == null && ActiveCompanySession.canRead('quotes')) {
+      final quotes = await RemoteQuoteRepository.shared.listQuotes();
+      if (!getActive()) return;
+      final options = quotes.where((q) => q.serverId != null &&
+          q.approvedLocally && q.currency == 'CHF').toList();
+      final selected = await Sign2DigitalSelectionSheet.showCustom<String>(
+        context: context, title: 'Create Invoice',
+        subtitle: 'Select a quotation or create an invoice manually',
+        icon: Icons.receipt_long_outlined, isScrollControlled: true,
+        builder: (sheet) => SafeArea(child: SizedBox(
+          height: MediaQuery.sizeOf(sheet).height * .55,
+          child: ListView(children: [
+            ListTile(leading: const Icon(Icons.add),
+              title: const LocalizedUiText('Create Invoice Manually'),
+              onTap: () => Navigator.of(sheet).pop('manual')),
+            for (final quote in options)
+              ListTile(title: Text(quote.quoteNumber),
+                subtitle: Text(quote.clientName),
+                onTap: () => Navigator.of(sheet).pop(quote.serverId.toString())),
+          ]),
+        )),
+      );
+      if (!getActive() || selected == null) return;
+      if (selected != 'manual') quoteId = int.tryParse(selected);
+    }
+    JobModel? job;
+    final items = <InvoiceLineItem>[];
+    if (quoteId != null) {
+      final selectedQuote = await RemoteQuoteRepository.shared.getQuote(quoteId);
+      source = selectedQuote;
+      if (!getActive()) return;
+      if (!selectedQuote.approvedLocally || selectedQuote.currency != 'CHF' || selectedQuote.serverId != quoteId) {
+        notice('Only approved CHF quotations can be converted into invoices.');
+        return;
+      }
+      final matching = jobs.where((j) => j.clientId == selectedQuote.clientId &&
+          (selectedQuote.jobId == null || j.id == selectedQuote.jobId)).toList();
+      if (matching.isEmpty) {
+        notice('Create a job for this client before converting the quotation.');
+        return;
+      }
+      if (matching.length == 1) {
+        job = matching.first;
+      } else {
+        job = await Sign2DigitalSelectionSheet.showCustom<JobModel>(
+          context: context, title: 'Select Job / Project',
+          subtitle: 'Select the job for this quotation',
+          icon: Icons.work_outline, isScrollControlled: true,
+          builder: (sheet) => SafeArea(child: SizedBox(
+            height: MediaQuery.sizeOf(sheet).height * .5,
+            child: ListView(children: [
+              for (final item in matching) ListTile(title: Text(item.title),
+                onTap: () => Navigator.of(sheet).pop(item)),
+            ]),
+          )),
+        );
+        if (!getActive() || job == null) return;
+      }
+      for (final item in selectedQuote.items) {
+        final line = InvoiceLineItem(description: quoteWorkItemDocumentText(item),
+          quantity: int.tryParse(item.quantity.trim()) ?? 0,
+          unitPriceMinor: item.priceMinor);
+        if (!line.valid || line.unitPriceMinor == null || line.description.length > 1000) {
+          notice('Review the quotation work items before creating an invoice.');
+          return;
+        }
+        items.add(line);
+      }
+      if (items.isEmpty) {
+        notice('Review the quotation work items before creating an invoice.');
+        return;
+      }
+    }
+    if (!getActive()) return;
+    await Sign2DigitalNavigation.open<InvoiceRecord>(context, AddInvoiceScreen(
+      repository: repository, jobs: jobs, initialJob: job,
+      sourceQuote: source, initialItems: items,
+      initialIban: source?.payment?.iban ?? '',
+      vatBasisPoints: source?.vatBasisPoints ?? 0,
+      onCreated: (editorContext, created) async {
+        if (!editorContext.mounted || ActiveCompanySession.companyId != company) return;
+        try {
+          final detail = await repository.invoiceDetail(created.id);
+          if (!editorContext.mounted || ActiveCompanySession.companyId != company) return;
+          await Sign2DigitalNavigation.open<void>(editorContext,
+            InvoiceDetailsScreen(invoice: detail, repository: repository));
+        } catch (_) {
+          if (editorContext.mounted) ScaffoldMessenger.of(editorContext).showSnackBar(
+            const SnackBar(content: LocalizedUiText('Invoice draft saved.')));
+        }
+      },
+    ));
+  } catch (_) {
+    notice('Unable to load approved invoice sources.');
+  }
+}
+
 
 enum InvoiceSort {
   newest('Date (newest)'),
