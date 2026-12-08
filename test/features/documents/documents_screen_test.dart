@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:sign2digital/features/invoices/domain/invoice_record.dart';
+import 'package:sign2digital/features/invoices/presentation/screens/invoice_details_screen.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +20,17 @@ class _DocumentSource implements DocumentRepository {
   Future<List<DocumentRecord>> listDocuments() => load();
 }
 
+class _InvoiceSource extends InvoiceRepository {
+  @override
+  Future<List<InvoiceRecord>> listInvoices() async => [InvoiceRecord(
+    id: 'invoice-41', number: 'INV-041', project: '', clientName: 'Marie Dubois',
+    amount: 108.10, date: DateTime(2026, 12, 8), status: InvoiceStatus.draft,
+    items: const [InvoiceLineItem(description: 'Work', quantity: 1, unitPriceMinor: 10000)],
+    vatBasisPoints: 810, sourceQuoteId: 31)];
+  @override
+  Future<InvoiceRecord> markAsPaid(String id) => throw UnsupportedError('Not supported');
+}
+
 Future<DocumentRepository> _fixtureRepository(WidgetTester tester) async {
   // Read the authentic demo fixtures outside FakeAsync. Native private-file
   // cache IO cannot be awaited by pumpAndSettle's virtual-frame loop.
@@ -30,6 +43,22 @@ Future<DocumentRepository> _fixtureRepository(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('latest invoice is listed in Documents and opens quote-style details', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: DocumentsScreen(
+      repository: _DocumentSource(() async => []), invoiceRepository: _InvoiceSource()))));
+    await tester.pumpAndSettle();
+    expect(find.text('Invoice # INV-041'), findsOneWidget);
+    expect(find.text('Marie Dubois'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('document-card-invoice-41')));
+    await tester.pumpAndSettle();
+    expect(find.byType(InvoiceDetailsScreen), findsOneWidget);
+    expect(find.text('Preview'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('details-tab-1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('quote-preview-document-title')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test('five independent UI fixtures preserve the selected quote IDs',
       () async {
     final records = await const DemoDocumentRepository().listDocuments();
