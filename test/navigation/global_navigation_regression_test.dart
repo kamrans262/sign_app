@@ -174,11 +174,18 @@ void main() {
       tester.element(find.byType(AddInvoiceScreen)));
     expect(addInvoiceRoute?.isCurrent, isTrue,
       reason: 'Add Invoice must own the active route before bottom navigation');
-    final moreFromForm = find.descendant(
-      of: find.byType(AddInvoiceScreen),
+    // Creation follows the quotation screen: sticky document actions,
+    // with the existing header Back instead of global bottom navigation.
+    expect(find.descendant(of: find.byType(AddInvoiceScreen),
+      matching: find.byKey(const Key('dashboard-tab-4'))), findsNothing);
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded).hitTestable().first);
+    await tester.pumpAndSettle();
+    expect(find.byType(InvoicesScreen), findsOneWidget);
+    expect(find.byType(AddInvoiceScreen), findsNothing);
+    await tester.tap(find.descendant(
+      of: find.byType(InvoicesScreen),
       matching: find.byKey(const Key('dashboard-tab-4')),
-    ).hitTestable().first;
-    await tester.tap(moreFromForm);
+    ).hitTestable().first);
     await _frame(tester);
     expect(find.byType(MoreScreen), findsOneWidget);
     expect(ModalRoute.of(
