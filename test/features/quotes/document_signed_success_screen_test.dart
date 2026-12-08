@@ -81,22 +81,29 @@ void main() {
     expect(find.text('Quote Created!'),findsNothing);
   });
 
-  testWidgets('quotation sent reuses success screen with only Done', (tester) async {
+  testWidgets('quotation sent shows Preview and Done in the same row', (tester) async {
     var closed = 0;
+    var previews = 0;
     await tester.pumpWidget(MaterialApp(home: DocumentSignedSuccessScreen(
       businessSignaturePending: true, quotationSent: true,
       data: QuoteSignedDisplayData(documentId: 'confirmed-email', quoteNumber: 'Q-12',
         projectName: 'Roof repair', signerName: 'Owner', signedAt: DateTime.utc(2026, 12, 7)),
       onClose: () => closed++,
+      onPreviewQuote: (_) async { previews++; },
     )));
     await tester.pumpAndSettle();
     expect(find.text('Quote Created!'), findsOneWidget);
     expect(find.text('The quotation has been sent to the customer for signature.'), findsOneWidget);
     expect(find.text('Document Signed!'), findsNothing);
-    expect(find.text('Preview'), findsNothing);
+    final preview = find.text('Preview');
+    expect(preview, findsOneWidget);
     expect(find.text('Close'), findsNothing);
+    await tester.ensureVisible(preview);
+    await tester.tap(preview);
+    expect(previews, 1);
     final done = find.byKey(const Key('quotation-sent-done'));
     await tester.ensureVisible(done);
+    expect((tester.getCenter(preview).dy - tester.getCenter(done).dy).abs(), lessThan(1));
     await tester.tap(done);
     expect(closed, 1);
     expect(tester.takeException(), isNull);
