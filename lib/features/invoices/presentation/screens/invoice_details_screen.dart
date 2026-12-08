@@ -1,4 +1,3 @@
-import '../../../profile/data/document_preferences_repository.dart';
 import '../../../../core/services/sign_api_client.dart';
 import '../../../../core/widgets/sign2digital_input_field.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
@@ -419,14 +418,10 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       return false;
     }
     final company = ActiveCompanySession.companyId;
-    final preferences = await DocumentPreferencesRepository.shared.load();
+    final repository = widget.repository;
+    if (repository is! RemoteInvoiceRepository) return false;
+    final preview = await repository.invoiceEmailPreview(_record.id);
     if (!mounted || company != ActiveCompanySession.companyId) return false;
-    final template = preferences.texts['invoice_email_message'];
-    _deliveryMessage = DocumentPreferences.render(template?.trim().isNotEmpty == true ? template! : AppStrings.of(context).tr(DocumentPreferences.invoiceEmail), {
-      'client': _record.clientName, 'number': _record.number,
-      'date': _record.dueDate == null ? '' : AppDisplayFormats.longDate(context, _record.dueDate!),
-      'amount': quoteMoney(_record.totalMinor, _record.currency),
-    });
     return await showSign2DigitalBottomSheet<bool>(
       context:context,showDragHandle:true,isScrollControlled:true,
       builder:(sheetContext)=>SafeArea(child:SingleChildScrollView(child:Padding(
@@ -442,8 +437,8 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
               color:AppColors.dark)),
           const SizedBox(height:20),
           Sign2DigitalInputField(label: 'Message', hintText: 'Message', iconAsset: '',
-            leadingIcon: Icons.email_outlined, initialValue: _deliveryMessage ?? '',
-            minLines: 2, maxLines: 4, maxLength: 2000, onChanged: (v) => _deliveryMessage = v),
+            leadingIcon: Icons.email_outlined, initialValue: preview,
+            minLines: 2, maxLines: 4, maxLength: 8000, onChanged: (v) => _deliveryMessage = v == preview ? null : v),
           const SizedBox(height:20),
           Sign2DigitalPrimaryButton(label:'Confirm Send',
             onPressed:()=>Navigator.of(sheetContext).pop(company == ActiveCompanySession.companyId)),
@@ -605,10 +600,6 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     try {
       if (_record.clientEmail.trim().isEmpty) { _notice('Add a customer email address before sending the invoice.'); return; }
       _deliveryMessage = null;
-      try {
-        final template = (await DocumentPreferencesRepository.shared.load()).texts['invoice_email_message'];
-        _deliveryMessage = DocumentPreferences.render(template?.trim().isNotEmpty == true ? template! : AppStrings.of(context).tr(DocumentPreferences.invoiceEmail), {'client': _record.clientName, 'number': _record.number, 'date': _record.dueDate == null ? '' : AppDisplayFormats.longDate(context, _record.dueDate!), 'amount': quoteMoney(_record.totalMinor, _record.currency)});
-      } catch (_) { /* Default email is sufficient. */ }
       if (!active()) return;
       final approved = await repository.approveInvoice(_record.id);
       if (!active()) return;
