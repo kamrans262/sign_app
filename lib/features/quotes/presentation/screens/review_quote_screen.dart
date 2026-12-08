@@ -818,6 +818,11 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     Navigator.of(context).pushReplacement<void, void>(MaterialPageRoute<void>(
       builder: (_) => DocumentSignedSuccessScreen(
         businessSignaturePending: true, quotationSent: true,
+        onPreviewQuote: (successContext) async {
+          await Sign2DigitalNavigation.push<void>(successContext, MaterialPageRoute<void>(
+            builder: (_) => QuotePreviewScreen(quote: quote, tracking: request.tracking),
+          ));
+        },
         data: QuoteSignedDisplayData(
           documentId: request.tracking.requestId ?? 'quote-${quote.serverId}',
           quoteNumber: quote.quoteNumber,
