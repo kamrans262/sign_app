@@ -199,7 +199,23 @@ class DocumentSignedSuccessScreen extends StatelessWidget {
                           onPressed: () => Navigator.of(context).pop(),
                         )
                       else if (quotationSent)
-                        Sign2DigitalPrimaryButton(
+                        Row(children: [
+                          Expanded(child: SizedBox(
+                            height: 48,
+                            child: OutlinedButton(
+                              onPressed: onPreviewQuote == null ? null : () => onPreviewQuote!(context),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.primary,
+                                side: const BorderSide(color: AppColors.primary),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              child: const LocalizedUiText('Preview', style: TextStyle(
+                                fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w600,
+                              )),
+                            ),
+                          )),
+                          const SizedBox(width: 10),
+                          Expanded(child: Sign2DigitalPrimaryButton(
                           key: const Key('quotation-sent-done'),
                           label: 'Done', labelWeight: FontWeight.w600,
                           onPressed: onClose ?? () {
@@ -207,7 +223,8 @@ class DocumentSignedSuccessScreen extends StatelessWidget {
                               Navigator.of(context).popUntil((route) => route.isFirst);
                             }
                           },
-                        )
+                        )),
+                        ])
                       else ...[
                       Sign2DigitalPrimaryButton(
                         label: businessSignaturePending
