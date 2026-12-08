@@ -74,7 +74,7 @@ void main() {
         matching: find.byType(Scrollable),
       ).first;
       for (final id in [
-        'create-quote','new-job','add-client','create-document',
+        'create-quote','new-job','add-client','create-invoice',
         'add-expense','add-time',
       ]) {
         final action = find.byKey(Key('home-action-$id'));
