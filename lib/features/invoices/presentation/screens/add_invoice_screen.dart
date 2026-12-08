@@ -169,7 +169,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     _sourceQuoteId=initial?.sourceQuoteId ?? widget.sourceQuote?.serverId;
     _sourceVatBasisPoints=widget.sourceQuote?.vatBasisPoints;
     if (widget.sourceQuote != null) _client.text = widget.sourceQuote!.clientName;
-    if (initial == null && _repository is RemoteInvoiceRepository || widget.sourceQuote != null) {
+    if (initial == null && (_repository is RemoteInvoiceRepository || widget.sourceQuote != null)) {
       final now = DateTime.now();
       _issueDate = DateTime(now.year, now.month, now.day);
       _dueDate = _issueDate!.add(const Duration(days: 30));
@@ -194,8 +194,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       _dueDate = initial.dueDate;
       _depositPaidMinor = initial.depositPaidMinor;
       for (final candidate in _jobs) {
-        if (!_standaloneQuoteInvoice && (candidate.id == initial.jobId ||
-            (initial.jobId == null && candidate.title == initial.project))) {
+        if (initial.jobId != null && candidate.id == initial.jobId ||
+            (initial.demoOnly && initial.jobId == null && candidate.title == initial.project)) {
           _job = candidate;
           break;
         }
@@ -856,7 +856,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         number: _number.text.trim(),
         project: job?.title ?? initial?.project ?? '', jobId: job?.id,
         clientId: _clientId,
-        clientName: client?.fullName.trim().isNotEmpty == true ? client!.fullName : _client.text.trim(),
+        clientName: _client.text.trim(),
         amount: total / 100,
         date: issued, dueDate: due,
         status: initial?.status ?? InvoiceStatus.draft,
@@ -916,7 +916,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
 
   Future<void> _save({bool send = false}) async {
     if (_saving || _loadingDefaults) return;
-    if (_defaultsFailed) { await _loadDefaults(); if (!mounted || _defaultsFailed) return; }
+    if (_defaultsFailed) { await _loadDefaults(); if (!mounted) return; }
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() { _saving = true; _error = null; });
     final company = ActiveCompanySession.companyId;
