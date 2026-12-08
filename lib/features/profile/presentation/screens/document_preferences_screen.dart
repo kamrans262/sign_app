@@ -136,6 +136,8 @@ class _DefaultTextsScreenState extends State<DefaultTextsScreen> {
     'quote_terms' => AppStrings.of(context).tr(DocumentPreferences.quoteTerms),
     'quote_email_message' => DocumentPreferences.quoteEmail,
     'quote_short_message' => DocumentPreferences.quoteShort,
+    'invoice_terms' => AppStrings.of(context).tr(DocumentPreferences.invoiceTerms),
+    'invoice_email_message' => AppStrings.of(context).tr(DocumentPreferences.invoiceEmail),
     _ => '',
   };
 
@@ -146,8 +148,8 @@ class _DefaultTextsScreenState extends State<DefaultTextsScreen> {
       final result = await _repo.load();
       if (!mounted) return;
       for (final key in _labels.keys) {
-        (_controllers[key] ??= TextEditingController()).text = result.texts[key] ?? _default(key);
-        if (!result.texts.containsKey(key)) _reset.add(key); else _reset.remove(key);
+        (_controllers[key] ??= TextEditingController()).text = (result.texts[key]?.trim().isNotEmpty ?? false) ? result.texts[key]! : _default(key);
+        if (!(result.texts[key]?.trim().isNotEmpty ?? false)) _reset.add(key); else _reset.remove(key);
       }
     } catch (_) {
       if (mounted) setState(() => _failed = true);
