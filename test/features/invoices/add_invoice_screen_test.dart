@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:sign2digital/features/deposits/domain/deposit_record.dart';
 import 'package:sign2digital/features/invoices/domain/invoice_record.dart';
+import 'package:sign2digital/features/quotes/domain/quote_review_models.dart';
 import 'package:sign2digital/features/invoices/presentation/screens/add_invoice_screen.dart';
 import 'package:sign2digital/features/invoices/services/invoice_voice_extraction_service.dart';
 import 'package:sign2digital/features/labour/data/demo_labour_repository.dart';
@@ -168,6 +169,43 @@ void main() {
     expect(find.text('Amount Due'), findsOneWidget);
     await _scroll(tester, 'invoice-create-save');
     expect(find.text('Create Invoice'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('standalone quote conversion imports items and allows extra work', (tester) async {
+    final repository = _Invoices();
+    final quote = QuoteReviewDraft(
+      id: 'quote-31', serverId: 31, clientId: '7',
+      clientName: 'Marie Dubois', quoteNumber: 'Q-031',
+      date: DateTime(2026, 12, 8), vatBasisPoints: 810,
+      approvedLocally: true, serverStatus: 'approved',
+      items: [QuoteReviewWorkItem(id: '1', title: 'Original work',
+        quantity: '1', unitPrice: '200.00')],
+    );
+    await _launch(tester, AddInvoiceScreen(repository: repository,
+      depositRepository: _Deposits(), jobs: const [], sourceQuote: quote,
+      initialItems: const [InvoiceLineItem(description: 'Original work',
+        quantity: 1, unitPriceMinor: 20000)],
+    ));
+    expect(find.byKey(const Key('invoice-create-job')), findsNothing);
+    expect(find.text('Quote # Q-031'), findsOneWidget);
+    await _scroll(tester, 'invoice-add-item');
+    expect(find.text('Original work'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('invoice-add-item')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('invoice-item-description')), 'Extra work');
+    await tester.enterText(find.byKey(const Key('invoice-item-quantity')), '1');
+    await tester.enterText(find.byKey(const Key('invoice-item-unit-price')), '50.00');
+    await tester.tap(find.byKey(const Key('invoice-item-apply')));
+    await tester.pumpAndSettle();
+    await _scroll(tester, 'invoice-create-save');
+    await tester.tap(find.byKey(const Key('invoice-create-save')));
+    await tester.pumpAndSettle();
+    expect(repository.saved?.jobId, isNull);
+    expect(repository.saved?.sourceQuoteId, 31);
+    expect(repository.saved?.totalMinor, 27025);
+    expect(repository.saved?.items.length, 2);
+    expect(quote.items.length, 1);
     expect(tester.takeException(), isNull);
   });
 
