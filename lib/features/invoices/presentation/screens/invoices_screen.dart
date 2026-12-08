@@ -112,18 +112,6 @@ Future<void> _openInvoiceCreation(BuildContext context, {int? quoteId}) async {
       sourceQuote: source, initialItems: items,
       initialIban: source?.payment?.iban ?? '',
       vatBasisPoints: source?.vatBasisPoints ?? 0,
-      onCreated: (editorContext, created) async {
-        if (!editorContext.mounted || ActiveCompanySession.companyId != company) return;
-        try {
-          final detail = await repository.invoiceDetail(created.id);
-          if (!editorContext.mounted || ActiveCompanySession.companyId != company) return;
-          await Sign2DigitalNavigation.open<void>(editorContext,
-            InvoiceDetailsScreen(invoice: detail, repository: repository));
-        } catch (_) {
-          if (editorContext.mounted) ScaffoldMessenger.of(editorContext).showSnackBar(
-            const SnackBar(content: LocalizedUiText('Invoice draft saved.')));
-        }
-      },
     ));
   } catch (_) {
     notice('Unable to load approved invoice sources.');
