@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import '../../../../core/services/sign_api_client.dart';
 import '../../../profile/data/document_preferences_repository.dart';
 import '../../../jobs/data/local_job_photo_source.dart';
@@ -468,7 +469,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     }
     setState((){
       _itemPhotos.clear();
-      _inheritedPhotos..clear()..addAll(importedPhotos);
+      if (widget.initialInvoice == null) _inheritedPhotos..clear()..addAll(importedPhotos);
       _items..clear()..addAll(lines);
       final kind=selected['kind'];
       _sourceQuoteId=kind=='approved_quote'?selected['id'] as int:null;
@@ -684,11 +685,11 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         if (!mounted || !sheet.mounted || company != ActiveCompanySession.companyId) return;
         final next = [...selectedPhotos];
         final other = [..._inheritedPhotos, ..._items.where((item) => !identical(item, previous)).expand((item) => _itemPhotos[item] ?? const <LocalJobPhotoSelection>[])];
-        final seen = [...other, ...next].map((p) => base64Encode(p.bytes)).toSet();
+        final seen = [...other, ...next].map((p) => sha256.convert(p.bytes).toString()).toSet();
         for (final photo in picked) {
           DeviceJobPhotoSource.validate(photo.name, photo.bytes);
           if (photo.bytes.length > 10 * 1024 * 1024) throw const FormatException('Invoice attachment exceeds 10 MB.');
-          if (!seen.add(base64Encode(photo.bytes))) continue;
+          if (!seen.add(sha256.convert(photo.bytes).toString())) continue;
           if (other.length + next.length >= _maxPhotos) throw const FormatException('Maximum 20 attachments.');
           next.add(photo);
         }
@@ -979,8 +980,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     final seen = <String>{};
     for (final item in quote?.items ?? <QuoteReviewWorkItem>[]) {
       for (final encoded in item.photos) {
-        if (!seen.add(encoded)) continue;
         final bytes = base64Decode(encoded);
+        if (!seen.add(sha256.convert(bytes).toString())) continue;
         final png = bytes.length > 3 && bytes[0] == 137 && bytes[1] == 80;
         final index = photos.length + 1;
         photos.add(LocalJobPhotoSelection(name: 'quote-photo-$index.${png ? 'png' : 'jpg'}',
@@ -1049,9 +1050,9 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     FocusManager.instance.primaryFocus?.unfocus();
     try {
       if (_persistedInvoice != null && _repository is RemoteInvoiceRepository) {
-        final saved = await _repository.invoiceDetail(_persistedInvoice!.id);
+        final saved = await _repository.invoiceDetail(_persistedInvoice!.id, includeAttachments: !_photosPending);
         if (!mounted) return;
-        await Sign2DigitalNavigation.open<void>(context, InvoicePreviewScreen(invoice: saved, repository: _repository, creationPreview: true));
+        await Sign2DigitalNavigation.open<void>(context, InvoicePreviewScreen(invoice: _photosPending ? saved.withPhotos(_allPhotos) : saved, repository: _repository, creationPreview: true));
         return;
       }
       ClientProfile? client;
@@ -1114,8 +1115,14 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         _photosPending = false;
       }
       if (!send) {
+        // Return the authoritative saved photos (including any copied quote images).
+        var result = saved;
+        if (_allPhotos.isNotEmpty) {
+          try { result = await remote.invoiceDetail(saved.id); } catch (_) { /* Draft is already saved; refresh on next open. */ }
+        }
+        if (!active()) return;
         _notice('Invoice draft saved.');
-        Navigator.of(context).pop(saved);
+        Navigator.of(context).pop(result);
         return;
       }
       stage = 'Load invoice';
@@ -1193,13 +1200,14 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       final width = (bounds.maxWidth - 16) / 3;
       return Wrap(spacing: 8, runSpacing: 8, children: [
         for (final photo in images) SizedBox(width: width, child: Sign2DigitalPhotoPreview(
+          key: ValueKey('invoice-photo-${photo.sourceKey}'),
           bytes: photo.bytes, showDemo: false, compactTile: true,
           showRemove: onRemove != null, onRemove: () => onRemove?.call(photos.indexOf(photo)))),
       ]);
     });
   }
 
-  Widget _invoicePhotos() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+  Widget _invoicePhotos() => Column(key: const Key('invoice-create-photo-gallery'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     const LocalizedUiText('Attached Photos', style: TextStyle(fontFamily: 'Inter', fontSize: 16,
       fontWeight: FontWeight.w600, color: AppColors.dark)),
     const SizedBox(height: 10),
