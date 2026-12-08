@@ -18,6 +18,7 @@ abstract final class Sign2DigitalConfirmationDialog {
     String cancelLabel = 'Cancel',
     Key? confirmKey,
     Key? cancelKey,
+    bool matchDocumentActions = false,
   }) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -48,7 +49,15 @@ abstract final class Sign2DigitalConfirmationDialog {
                 decoration: TextDecoration.none)),
             const SizedBox(height: 20),
             Row(children: [
-              Expanded(child: Sign2DigitalOutlinedButton(
+              Expanded(child: matchDocumentActions ? SizedBox(height: 48, child: OutlinedButton(
+                key: cancelKey, onPressed: () => Navigator.of(dialog).pop(false),
+                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8),
+                  side: const BorderSide(color: AppColors.primary),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+                child: FittedBox(fit: BoxFit.scaleDown, child: Text(AppStrings.of(dialog).tr(cancelLabel),
+                  maxLines: 1, style: const TextStyle(fontFamily: 'Inter', fontSize: 16,
+                    fontWeight: FontWeight.w600, color: AppColors.primary))),
+              )) : Sign2DigitalOutlinedButton(
                 key: cancelKey,
                 label: AppStrings.of(dialog).tr(cancelLabel),
                 primaryOutline: true,
@@ -58,7 +67,8 @@ abstract final class Sign2DigitalConfirmationDialog {
               Expanded(child: Sign2DigitalPrimaryButton(
                 key: confirmKey,
                 label: AppStrings.of(dialog).tr(confirmLabel),
-                compactLabel: true,
+                compactLabel: !matchDocumentActions,
+                labelWeight: matchDocumentActions ? FontWeight.w600 : null,
                 onPressed: () => Navigator.of(dialog).pop(true),
               )),
             ]),
