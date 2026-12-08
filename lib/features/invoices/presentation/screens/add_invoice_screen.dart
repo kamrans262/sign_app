@@ -1053,7 +1053,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
             label: 'Subtotal', value: _money(_subtotalMinor)),
           const SizedBox(height: 15),
           Sign2DigitalDocumentAmountRow(
-            label: 'VAT (${quotePercentText(_vatBasisPoints)}%)',
+            label: '${AppStrings.of(context).tr('VAT')} (${quotePercentText(_vatBasisPoints)}%)',
             value: _money(_vatMinor)),
           const SizedBox(height: 15),
           Sign2DigitalDocumentAmountRow(
