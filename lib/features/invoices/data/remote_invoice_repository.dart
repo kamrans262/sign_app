@@ -67,6 +67,7 @@ class RemoteInvoiceRepository extends InvoiceRepository {
     final id=_int(row['id']);
     final job=row['job_id']==null?null:_int(row['job_id']);
     final sourceQuote=row['quote_id']==null?null:_int(row['quote_id']);
+    final client=_int(row['client_id']);
     final total=_int(row['total_minor']),version=_int(row['lock_version']);
     final status=switch(row['status']){
       'draft'=>InvoiceStatus.draft,
@@ -79,7 +80,7 @@ class RemoteInvoiceRepository extends InvoiceRepository {
       'void'=>InvoiceStatus.voided,
       _=>throw const SignApiException('Invalid invoice lifecycle.'),
     };
-    if(id<1||(job!=null&&job<1)||(job==null&&(sourceQuote==null||sourceQuote<1))||total<1||version<1||
+    if(id<1||(job!=null&&job<1)||(job==null&&(sourceQuote==null||sourceQuote<1)&&client<1)||total<1||version<1||
         row['currency']!='CHF'||_int(row['company_id'])!=company){
       throw const SignApiException('Invalid or cross-company invoice.');
     }
@@ -274,7 +275,7 @@ class RemoteInvoiceRepository extends InvoiceRepository {
 
   @override
   // ignore: avoid_renaming_method_parameters
-  Future<InvoiceRecord> invoiceDetail(String identifier) async {
+  Future<InvoiceRecord> invoiceDetail(String identifier, {bool includeAttachments = true}) async {
     final company=_company(),id=_id(identifier);
     final data=_data(await _api.get('/api/v1/invoices/$id',
       companyScoped:true));
@@ -313,7 +314,7 @@ class RemoteInvoiceRepository extends InvoiceRepository {
         ),
     ];
     final files=<LocalJobPhotoSelection>[];
-    for(final raw in data['attachments'] as List){
+    for(final raw in includeAttachments ? data['attachments'] as List : const []){
       final row=_map(raw),id=_int(_map(raw)['id']);
       final mime=(row['mime_type']??'').toString();
       if(id<1||!const ['image/png','image/jpeg','application/pdf'].contains(mime)){
@@ -338,7 +339,8 @@ class RemoteInvoiceRepository extends InvoiceRepository {
 
   static Map<String,dynamic> _fields(InvoiceRecord draft){
     final job=int.tryParse(draft.jobId??'');
-    if((job==null && (draft.sourceQuoteId==null || draft.sourceQuoteId!<1 || draft.invoiceType!='final'))||
+    final client=int.tryParse(draft.clientId??'');
+    if((job==null && ((draft.sourceQuoteId==null || draft.sourceQuoteId!<1) && (client==null||client<1) || draft.invoiceType!='final'))||
         (job!=null&&job<1)||draft.items.isEmpty||
         draft.dueDate==null||draft.totalMinor==null||draft.totalMinor!<=0||
         !const ['final','deposit'].contains(draft.invoiceType)){
@@ -360,6 +362,7 @@ class RemoteInvoiceRepository extends InvoiceRepository {
     ].join('-');
     final result=<String,dynamic>{
       'job_id':job,'quote_id':draft.sourceQuoteId,
+      if(client!=null && client>0) 'client_id':client,
       'addenda_ids':draft.sourceAddendaIds,
       'invoice_type':draft.invoiceType,
       if (draft.id.startsWith('invoice-'))
@@ -430,8 +433,9 @@ class RemoteInvoiceRepository extends InvoiceRepository {
   @override
   // ignore: avoid_renaming_method_parameters
   Future<InvoiceRecord> approveInvoice(String identifier) async {
-    final company=_company(),before=await invoiceDetail(identifier);
+    final company=_company(),before=await invoiceDetail(identifier, includeAttachments:false);
     _check(company);
+    if(before.lifecycleStatus=='approved' || before.lifecycleStatus=='sent') return before;
     if(before.lifecycleStatus!='draft'){
       throw const SignApiException('Only draft invoices can be approved.');
     }
@@ -444,12 +448,12 @@ class RemoteInvoiceRepository extends InvoiceRepository {
     if(_record(data['invoice'],company).lifecycleStatus!='approved'){
       throw const SignApiException('Invoice approval not confirmed.');
     }
-    return invoiceDetail(identifier);
+    return invoiceDetail(identifier, includeAttachments:false);
   }
 
   @override
   Future<InvoiceRecord> markAsPaid(String identifier) async {
-    final company=_company(),before=await invoiceDetail(identifier);
+    final company=_company(),before=await invoiceDetail(identifier, includeAttachments:false);
     _check(company);
     if(before.status==InvoiceStatus.paid)return before;
     final due=before.amountDueMinor;
