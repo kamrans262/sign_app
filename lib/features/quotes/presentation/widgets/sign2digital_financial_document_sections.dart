@@ -18,11 +18,13 @@ class Sign2DigitalFinancialDocumentSections {
     this.showSignature = true,
     this.signatureEvidence,
     this.customerSignature, this.customerSignedDate,
+    this.invoiceDepositPaidMinor, this.invoiceReceivedMinor, this.invoiceAmountDueMinor,
   });
 
   final QuoteReviewDraft document;
   final String documentTitle, dateLabel;
   final bool showSignature;
+  final int? invoiceDepositPaidMinor, invoiceReceivedMinor, invoiceAmountDueMinor;
   /// Optional verified signing evidence inside the existing quotation card.
   /// The original Jobs → Quotes layout remains the default unchanged.
   final Widget? signatureEvidence;
@@ -188,20 +190,28 @@ class Sign2DigitalFinancialDocumentSections {
                   Sign2DigitalDocumentAmountRow(
                     label: 'Subtotal',
                     value: quoteMoney(document.subtotalMinor, document.currency)),
-                  Sign2DigitalDocumentAmountRow(
-                    label: 'Tax (${quotePercentText(document.vatBasisPoints)}%)',
-                    value: quoteMoney(document.vatMinor, document.currency)),
+                  Builder(builder: (context) => Sign2DigitalDocumentAmountRow(
+                    label: '${AppStrings.of(context).tr('VAT')} (${quotePercentText(document.vatBasisPoints)}%)',
+                    value: quoteMoney(document.vatMinor, document.currency))),
                   Sign2DigitalDocumentAmountRow(
                     label: 'Total',
                     value: quoteMoney(document.totalMinor, document.currency),
                     highlight: true),
-                  Sign2DigitalDocumentAmountRow(
-                    label: document.depositFixedMinor == null ? 'Deposit due (${quotePercentText(document.depositBasisPoints)}%)' : 'Deposit due',
-                    value: quoteMoney(document.depositMinor, document.currency)),
-                  Sign2DigitalDocumentAmountRow(
-                    label: 'Remaining after deposit',
-                    value: quoteMoney(document.remainingAfterDepositMinor,
-                        document.currency)),
+                  if (invoiceDepositPaidMinor != null) ...[
+                    if (invoiceDepositPaidMinor! > 0) Sign2DigitalDocumentAmountRow(
+                      label: 'Deposit Paid', value: quoteMoney(invoiceDepositPaidMinor, document.currency)),
+                    if ((invoiceReceivedMinor ?? 0) > 0) Sign2DigitalDocumentAmountRow(
+                      label: 'Amount Received', value: quoteMoney(invoiceReceivedMinor, document.currency)),
+                    if (invoiceAmountDueMinor != null) Sign2DigitalDocumentAmountRow(
+                      label: 'Amount Due', value: quoteMoney(invoiceAmountDueMinor, document.currency)),
+                  ] else ...[
+                    Sign2DigitalDocumentAmountRow(
+                      label: document.depositFixedMinor == null ? 'Deposit due (${quotePercentText(document.depositBasisPoints)}%)' : 'Deposit due',
+                      value: quoteMoney(document.depositMinor, document.currency)),
+                    Sign2DigitalDocumentAmountRow(
+                      label: 'Remaining after deposit',
+                      value: quoteMoney(document.remainingAfterDepositMinor, document.currency)),
+                  ],
                 ],
               ),
             ),
