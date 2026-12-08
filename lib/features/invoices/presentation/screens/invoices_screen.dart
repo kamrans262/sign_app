@@ -1,4 +1,5 @@
 import 'package:sign2digital/core/localization/app_strings.dart';
+import 'package:sign2digital/core/localization/app_display_formats.dart';
 import 'package:flutter/material.dart';
 import 'package:sign2digital/core/localization/localized_ui_text.dart';
 import '../../../../core/widgets/sign2digital_styled_bottom_sheet.dart';
@@ -354,7 +355,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     // The create route awaited repository.saveDraft before returning.
     // Do not save twice (or falsely report a duplicate as an error).
     await _load();
-    if (mounted) { _notice('Invoice draft saved.'); }
+    if (mounted && draft.lifecycleStatus == 'draft') { _notice('Invoice draft saved.'); }
   }
 
   void _navigation(int index) {
@@ -389,10 +390,10 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
         colorFilter: const ColorFilter.mode(
           AppColors.primary, BlendMode.srcIn)),
     ),
-    title: record.number,
+    title: '${AppStrings.of(context).tr('Invoice')} # ${record.number}',
     titleKey: Key('invoice-title-${record.id}'),
-    subtitle: '${record.project}\n${record.clientName}',
-    dateText: _shortDate(record.date),
+    subtitle: [record.clientName, if (record.project.trim().isNotEmpty) record.project].join('\n'),
+    dateText: AppDisplayFormats.date(context, record.date, english: _shortDate(record.date)),
     trailingValue: record.formattedAmount,
     trailingKey: Key('invoice-amount-${record.id}'),
     status: compact && record.status == InvoiceStatus.pending
