@@ -935,12 +935,19 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
             number: delivered.number, projectName: delivered.clientName,
             sent: true, createdAt: delivered.createdAt ?? delivered.sentAt,
             createdBy: delivered.createdBy,
+            onClose: () {
+              if (!Sign2DigitalNavigation.selectDashboardTab(context, 0)) {
+                Navigator.of(context).pop();
+              }
+            },
             onPreviewQuote: (successContext) async {
               await Sign2DigitalNavigation.open<void>(successContext, InvoicePreviewScreen(
                 invoice: delivered, repository: remote, creationPreview: true));
             },
           ));
-          if (active()) Navigator.of(context).pop(delivered);
+          if (active() && ModalRoute.of(context)?.isCurrent == true) {
+            Navigator.of(context).pop(delivered);
+          }
           return;
         }
       }
