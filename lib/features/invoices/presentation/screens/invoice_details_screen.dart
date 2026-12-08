@@ -65,6 +65,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
   late InvoiceRecord _record;
   int _tab = 0;
   bool _busy = false;
+  bool get _quoteStyle => widget.fromDocuments || !_record.demoOnly;
 
   @override
   void initState() {
@@ -109,7 +110,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       ..showSnackBar(SnackBar(content: Text(AppStrings.of(context).tr(message))));
   }
 
-  Widget _summary() => widget.fromDocuments ? Sign2DigitalQuoteSummaryCard(
+  Widget _summary() => _quoteStyle ? Sign2DigitalQuoteSummaryCard(
     key: const Key('invoice-document-summary'), quoteNumber: _record.number,
     titleOverride: '${AppStrings.of(context).tr('Invoice')} # ${_record.number}',
     projectName: _record.project.isEmpty ? AppStrings.of(context).tr('Not linked to a job') : _record.project,
@@ -624,13 +625,13 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       Expanded(child: Sign2DigitalPrimaryButton(
         key: Key(draft ? 'invoice-details-send-draft' : 'invoice-details-send'),
         label: 'Send to Customer', height: 52, compactLabel: true, labelWeight: FontWeight.w600,
-        enabled: !_busy && canWrite && (draft || _canDeliver),
+        enabled: !_busy && canWrite && (draft ? !_record.demoOnly : _canDeliver),
         onPressed: draft ? _sendDraftFromDocuments : () => _pdf(share: true))),
     ]);
   }
 
   Widget _actions() {
-    if (widget.fromDocuments) return _documentActions();
+    if (_quoteStyle) return _documentActions();
     // Only the Items tab exposes document output, and only after approval
     // can the customer-facing issued PDF be downloaded.
     if (_tab == 1) {
@@ -725,20 +726,20 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
                   color: AppColors.lightBorder),
               ),
               Sign2DigitalDetailsTabs(
-                labels: widget.fromDocuments ? const ['Details', 'Preview', 'Payments', 'History'] : const ['Details', 'Items', 'Payments', 'History'],
+                labels: _quoteStyle ? const ['Details', 'Preview', 'Payments', 'History'] : const ['Details', 'Items', 'Payments', 'History'],
                 selectedIndex: _tab,
                 onSelected: (value) => setState(() => _tab = value),
               ),
             ]),
             const SizedBox(height: 20),
             if (_tab == 0) _details()
-            else if (_tab == 1) widget.fromDocuments ? _documentPreview() : _items()
+            else if (_tab == 1) _quoteStyle ? _documentPreview() : _items()
             else if (_tab == 2) _payments()
             else _history(),
           ],
         ),
       ))),
-      if (_tab < 2 || (widget.fromDocuments && _tab == 2 && _record.status.canMarkPaid))
+      if (_tab < 2 || (_quoteStyle && _tab == 2 && _record.status.canMarkPaid))
         Center(child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
           child: Padding(
