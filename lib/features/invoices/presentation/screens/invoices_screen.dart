@@ -76,32 +76,19 @@ Future<void> _openInvoiceCreation(BuildContext context, {int? quoteId}) async {
       final selectedQuote = await RemoteQuoteRepository.shared.getQuote(quoteId);
       source = selectedQuote;
       if (!getActive()) return;
-      if (!selectedQuote.approvedLocally || selectedQuote.currency != 'CHF' || selectedQuote.serverId != quoteId) {
+      if (!selectedQuote.approvedLocally || selectedQuote.currency != 'CHF' || selectedQuote.serverId != quoteId || selectedQuote.clientId == null) {
         notice('Only approved CHF quotations can be converted into invoices.');
         return;
       }
-      final matching = jobs.where((j) => j.clientId == selectedQuote.clientId &&
-          (selectedQuote.jobId == null || j.id == selectedQuote.jobId)).toList();
-      if (matching.isEmpty) {
-        notice('Create a job for this client before converting the quotation.');
-        return;
-      }
-      if (matching.length == 1) {
-        job = matching.first;
-      } else {
-        job = await Sign2DigitalSelectionSheet.showCustom<JobModel>(
-          context: context, title: 'Select Job / Project',
-          subtitle: 'Select the job for this quotation',
-          icon: Icons.work_outline, isScrollControlled: true,
-          builder: (sheet) => SafeArea(child: SizedBox(
-            height: MediaQuery.sizeOf(sheet).height * .5,
-            child: ListView(children: [
-              for (final item in matching) ListTile(title: Text(item.title),
-                onTap: () => Navigator.of(sheet).pop(item)),
-            ]),
-          )),
-        );
-        if (!getActive() || job == null) return;
+      // Standalone quotes convert directly; linked quotes keep their exact job.
+      if (selectedQuote.jobId != null) {
+        final matching = jobs.where((j) => j.clientId == selectedQuote.clientId &&
+            j.id == selectedQuote.jobId).toList();
+        if (matching.length != 1) {
+          notice('The quotation job is no longer available.');
+          return;
+        }
+        job = matching.single;
       }
       for (final item in selectedQuote.items) {
         final line = InvoiceLineItem(description: quoteWorkItemDocumentText(item),
