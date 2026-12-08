@@ -50,6 +50,8 @@ class AddInvoiceScreen extends StatefulWidget {
     this.currency = 'CHF',
     this.vatBasisPoints = 0,
     this.initialItems = const [],
+    this.sourceQuote,
+    this.onCreated,
     this.initialInvoice,
     this.voiceRecorderFactory,
     this.voiceExtractionService,
@@ -65,6 +67,8 @@ class AddInvoiceScreen extends StatefulWidget {
   final String initialIban, currency;
   final int vatBasisPoints;
   final List<InvoiceLineItem> initialItems;
+  final QuoteReviewDraft? sourceQuote;
+  final Future<void> Function(BuildContext, InvoiceRecord)? onCreated;
   final InvoiceRecord? initialInvoice;
   final VoiceRecorderService Function()? voiceRecorderFactory;
   final InvoiceVoiceExtractionService? voiceExtractionService;
@@ -149,7 +153,13 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     _draftId=initial?.id ??
         'local-invoice-${DateTime.now().microsecondsSinceEpoch}';
     _invoiceType=initial?.invoiceType??'final';
-    _sourceQuoteId=initial?.sourceQuoteId;
+    _sourceQuoteId=initial?.sourceQuoteId ?? widget.sourceQuote?.serverId;
+    _sourceVatBasisPoints=widget.sourceQuote?.vatBasisPoints;
+    if (widget.sourceQuote != null) {
+      final now = DateTime.now();
+      _issueDate = DateTime(now.year, now.month, now.day);
+      _dueDate = _issueDate!.add(const Duration(days: 30));
+    }
     _sourceAddendaIds=[...?initial?.sourceAddendaIds];
     _iban.text = initial?.iban ?? widget.initialIban;
     _items.addAll(initial?.items ?? widget.initialItems);
@@ -158,7 +168,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           ? '' : 'INV-${DateTime.now().microsecondsSinceEpoch}');
     if (initial == null && widget.initialJob != null) {
       _job = widget.initialJob;
-      _client.text = _job!.clientName;
+      _client.text = widget.sourceQuote?.clientName ?? _job!.clientName;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _job != null) _refreshDeposits(_job!.id);
       });
@@ -398,6 +408,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   }
 
   Future<void> _chooseJob() async {
+    if (widget.sourceQuote != null) return;
     final search = TextEditingController();
     try {
       final job = await Sign2DigitalSelectionSheet.showCustom<JobModel>(
@@ -812,6 +823,11 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           final created = await _repository
               .createInvoice(draft);
           if (!mounted) return;
+          if (widget.onCreated != null) {
+            await widget.onCreated!(context, created);
+            if (mounted) Navigator.of(context).pop(created);
+            return;
+          }
           await Navigator.of(context).push<void>(MaterialPageRoute<void>(
             builder: (_) => DocumentSignedSuccessScreen.created(
               title: 'Invoice Created!', documentLabel: 'Invoice',
@@ -866,7 +882,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          if (_repository is RemoteInvoiceRepository)
+          if (_repository is RemoteInvoiceRepository && widget.sourceQuote == null)
             Flexible(child: TextButton(
               key: const Key('invoice-item-options'),
               onPressed: _chooseInvoiceItemAction,
@@ -948,8 +964,15 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
           children: [
-            Sign2DigitalAiVoiceButton(onPressed: _voice),
-            const SizedBox(height: 20),
+            if (widget.sourceQuote == null) ...[
+              Sign2DigitalAiVoiceButton(onPressed: _voice),
+              const SizedBox(height: 20),
+            ],
+            if (widget.sourceQuote != null) ...[
+              Text('${AppStrings.of(context).tr('Quote')} # ${widget.sourceQuote!.quoteNumber}',
+                style: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600, color: AppColors.primary)),
+              const SizedBox(height: 20),
+            ],
             Sign2DigitalSelectionField(
               key: const Key('invoice-create-job'),
               label: 'Job / Project',
