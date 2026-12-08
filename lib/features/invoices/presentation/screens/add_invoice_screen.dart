@@ -1,4 +1,10 @@
+import 'dart:convert';
 import '../../../profile/data/document_preferences_repository.dart';
+import '../../../jobs/data/local_job_photo_source.dart';
+import 'invoice_preview_screen.dart';
+import 'invoice_details_screen.dart';
+import '../../../../core/navigation/sign2digital_navigation.dart';
+import '../../../../core/widgets/sign2digital_subscription_gate.dart';
 import '../../../support/presentation/widgets/support_ai_prompt_hint.dart';
 import '../../../../core/widgets/sign2digital_selection_sheet.dart';
 import 'package:flutter/material.dart';
@@ -11,7 +17,6 @@ import '../../../../core/widgets/sign2digital_confirmation_dialog.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/sign2digital_ai_voice_button.dart';
-import '../../../../core/widgets/sign2digital_bottom_navigation_bar.dart';
 import '../../../../core/widgets/sign2digital_header.dart';
 import '../../../../core/widgets/sign2digital_input_field.dart';
 import '../../../../core/widgets/sign2digital_outlined_button.dart';
@@ -771,10 +776,23 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     }
   }
 
-  Future<void> _save() async {
-    if (_saving || _loadingDefaults) { return; }
-    if (_defaultsFailed) { await _loadDefaults(); if (!mounted || _defaultsFailed) return; }
-    FocusManager.instance.primaryFocus?.unfocus();
+  List<LocalJobPhotoSelection> _sourcePhotos() {
+    final photos = <LocalJobPhotoSelection>[];
+    final seen = <String>{};
+    for (final item in widget.sourceQuote?.items ?? <QuoteReviewWorkItem>[]) {
+      for (final encoded in item.photos) {
+        if (!seen.add(encoded)) continue;
+        final bytes = base64Decode(encoded);
+        final png = bytes.length > 3 && bytes[0] == 137 && bytes[1] == 80;
+        final index = photos.length + 1;
+        photos.add(LocalJobPhotoSelection(name: 'quote-photo-$index.${png ? 'png' : 'jpg'}',
+          bytes: bytes, sourceKey: 'quote-photo-$index'));
+      }
+    }
+    return photos;
+  }
+
+  InvoiceRecord? _draft() {
     final job = _job, issued = _issueDate, due = _dueDate;
     final subtotal = _subtotalMinor;
     final total = _totalMinor;
@@ -788,12 +806,10 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         _items.any((item) => !item.valid)) {
       setState(() => _error = 'Select a job, client, valid IBAN and dates '
         '(due date not before issue date). Price every line item.');
-      return;
+      return null;
     }
-    setState(() { _saving = true; _error = null; });
-    try {
       final initial = widget.initialInvoice;
-      final draft = InvoiceRecord(
+      return InvoiceRecord(
         id: _draftId,
         number: _number.text.trim(),
         project: job?.title ?? initial?.project ?? '', jobId: job?.id,
@@ -822,48 +838,135 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         lifecycleStatus:initial?.lifecycleStatus??'draft',
         sourceQuoteId:_sourceQuoteId,
         sourceAddendaIds:_sourceAddendaIds,
+        billingAddress: widget.sourceQuote?.billingAddress ?? initial?.billingAddress ?? _job?.address ?? '',
+        clientEmail: widget.sourceQuote?.clientEmail ?? initial?.clientEmail ?? '',
+        clientPhone: widget.sourceQuote?.clientPhone ?? initial?.clientPhone ?? '',
+        photos: initial?.photos ?? _sourcePhotos(),
       );
-      if (initial == null) {
-        if (_repository is RemoteInvoiceRepository) {
-          final created = await _repository
-              .createInvoice(draft, copyQuotePhotos: widget.sourceQuote != null);
-          if (!mounted) return;
-          if (widget.onCreated != null) {
-            await widget.onCreated!(context, created);
-            if (mounted) Navigator.of(context).pop(created);
-            return;
-          }
-          await Navigator.of(context).push<void>(MaterialPageRoute<void>(
-            builder: (_) => DocumentSignedSuccessScreen.created(
-              title: 'Invoice Created!', documentLabel: 'Invoice',
-              number: created.number, projectName: created.project,
-            ),
-          ));
-          if (mounted) { Navigator.of(context).pop(created); }
-        } else {
-          await _repository.saveDraft(draft);
-          if (mounted) { Navigator.of(context).pop(draft); }
-        }
-      } else {
-        final saved = await _repository.updateInvoice(draft);
-        if (mounted) { Navigator.of(context).pop(saved); }
-      }
+  }
+
+  Future<void> _previewDraft() async {
+    if (_saving || _loadingDefaults) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    try {
+      final draft = _draft();
+      if (draft == null) return;
+      setState(() => _error = null);
+      await Sign2DigitalNavigation.open<void>(context, InvoicePreviewScreen(
+        invoice: draft, repository: _repository, creationPreview: true));
     } catch (_) {
-      if (mounted) {
-        setState(() => _error =
-          'Could not save the invoice. Review the details and try again.');
-      }
-    } finally {
-      if (mounted) { setState(() => _saving = false); }
+      if (mounted) _notice('Could not open invoice preview.');
     }
   }
 
-  Future<void> _navigate(int index) async {
-    if (index == widget.selectedNavigationIndex || _saving) { return; }
-    if (!await _confirmDiscard() || !mounted) { return; }
-    final callback = widget.onNavigationSelected;
-    Navigator.of(context).pop();
-    callback?.call(index);
+  Future<void> _save({bool send = false}) async {
+    if (_saving || _loadingDefaults) return;
+    if (_defaultsFailed) { await _loadDefaults(); if (!mounted || _defaultsFailed) return; }
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() { _saving = true; _error = null; });
+    final company = ActiveCompanySession.companyId;
+    InvoiceRecord? persisted;
+    bool active() => mounted && company == ActiveCompanySession.companyId;
+    try {
+      final draft = _draft();
+      if (draft == null) return;
+      final remote = _repository;
+      if (remote is! RemoteInvoiceRepository) {
+        if (send) { _notice('Customer delivery requires a connected company.'); return; }
+        if (widget.initialInvoice == null) {
+          await remote.saveDraft(draft);
+          persisted = draft;
+        } else {
+          persisted = await remote.updateInvoice(draft);
+        }
+        if (active()) Navigator.of(context).pop(persisted);
+        return;
+      }
+      final saved = widget.initialInvoice == null
+          ? await remote.createInvoice(draft, copyQuotePhotos: widget.sourceQuote != null)
+          : await remote.updateInvoice(draft);
+      persisted = saved;
+      if (!active()) return;
+      if (!send) {
+        _notice('Invoice draft saved.');
+        Navigator.of(context).pop(saved);
+        return;
+      }
+      var current = await remote.invoiceDetail(saved.id);
+      persisted = current;
+      if (!active()) return;
+      if (current.clientEmail.trim().isEmpty) {
+        _notice('Add a customer email address before sending the invoice.');
+      } else {
+        final confirmed = await Sign2DigitalConfirmationDialog.show(context,
+          title: 'Send Invoice',
+          message: AppStrings.of(context).format('Send the verified issued invoice PDF to {email}?', {'email': current.clientEmail}),
+          confirmLabel: 'Send to Customer',
+          confirmKey: const Key('invoice-create-send-confirm'),
+          icon: Icons.send_outlined);
+        if (!active()) return;
+        if (confirmed == true) {
+          final preferences = await DocumentPreferencesRepository.shared.load();
+          if (!active()) return;
+          final template = preferences.texts['invoice_email_message'];
+          final message = template == null ? null : DocumentPreferences.render(template, {
+            'client': current.clientName, 'number': current.number,
+            'date': DocumentPreferences.date(current.dueDate),
+            'amount': quoteMoney(current.totalMinor, current.currency),
+          });
+          current = await remote.approveInvoice(current.id);
+          persisted = current;
+          if (!active()) return;
+          await remote.sendIssuedInvoice(current.id, recipientEmail: current.clientEmail,
+            mode: 'pdf', message: message);
+          if (!active()) return;
+          current = await remote.invoiceDetail(current.id);
+          persisted = current;
+          if (!active()) return;
+          if (current.lifecycleStatus != 'sent') throw StateError('Invoice delivery status not verified.');
+          final delivered = current;
+          await Sign2DigitalNavigation.open<void>(context, DocumentSignedSuccessScreen.created(
+            title: 'Invoice Created!', documentLabel: 'Invoice',
+            number: delivered.number, projectName: delivered.clientName,
+            sent: true, createdAt: delivered.sentAt,
+            onPreviewQuote: (successContext) async {
+              await Sign2DigitalNavigation.open<void>(successContext, InvoicePreviewScreen(
+                invoice: delivered, repository: remote, creationPreview: true));
+            },
+          ));
+          if (active()) Navigator.of(context).pop(delivered);
+          return;
+        }
+      }
+      // A cancelled or incomplete send leaves the persisted draft available.
+      if (widget.onCreated != null && active()) {
+        await widget.onCreated!(context, current);
+      }
+      if (active()) Navigator.of(context).pop(current);
+    } catch (error) {
+      if (!active()) return;
+      if (persisted != null) {
+        // Never resubmit the creation request after a successful save.
+        final saved = persisted;
+        if (!await Sign2DigitalSubscriptionGate.handle(context, error) && active()) {
+          _notice('Invoice saved. Check delivery history before retrying.');
+        }
+        if (!active()) return;
+        if (widget.initialInvoice == null && _repository is RemoteInvoiceRepository) {
+          try {
+            final latest = await _repository.invoiceDetail(saved.id);
+            if (!active()) return;
+            await Sign2DigitalNavigation.open<void>(context, InvoiceDetailsScreen(
+              invoice: latest, repository: _repository));
+          } catch (_) { /* Saved invoice remains in Documents. */ }
+        }
+        if (active()) Navigator.of(context).pop(saved);
+      } else if (!await Sign2DigitalSubscriptionGate.handle(context, error) && active()) {
+        setState(() => _error = 'Could not save the invoice. Review the details and try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Widget _itemsTable() => Column(
@@ -953,13 +1056,45 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     ),
   );
 
+  Widget _draftAction(String label, Key key, VoidCallback action) => SizedBox(
+    height: 48,
+    child: OutlinedButton(key: key, onPressed: _saving ? null : action,
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        side: const BorderSide(color: AppColors.primary),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+      child: FittedBox(fit: BoxFit.scaleDown, child: LocalizedUiText(label,
+        maxLines: 1, softWrap: false,
+        style: const TextStyle(fontFamily: 'Inter', fontSize: 16,
+          fontWeight: FontWeight.w600, color: AppColors.primary)))),
+  );
+
+  Widget _bottomButtons() => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+    child: Center(child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 900),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          Expanded(child: _draftAction('Save Draft', const Key('invoice-create-save'), () => _save())),
+          const SizedBox(width: 10),
+          Expanded(child: _draftAction('Preview', const Key('invoice-create-preview'), _previewDraft)),
+        ]),
+        const SizedBox(height: 10),
+        Sign2DigitalPrimaryButton(key: const Key('invoice-create-send'),
+          label: 'Send to Customer', labelWeight: FontWeight.w600,
+          loading: _saving, enabled: !_saving && !_loadingDefaults,
+          onPressed: () => _save(send: true)),
+      ]),
+    )),
+  );
+
   @override
   Widget build(BuildContext context) => Theme(
     data: AppTheme.light,
     child: Scaffold(
     backgroundColor: AppColors.white,
-    body: SafeArea(bottom: false, child: Column(children: [
-      Sign2DigitalHeader(translateTitle: true, title: 'Invoices', onBack: _cancel,
+    body: SafeArea(child: Column(children: [
+      Sign2DigitalHeader(translateTitle: true, title: widget.initialInvoice == null ? 'Create Invoice' : 'Edit Invoice', onBack: () { if (!_saving) _cancel(); },
         trailing: widget.initialInvoice == null ?
             const SupportAiPromptHint(module: 'invoices') : null),
       Expanded(child: Center(child: ConstrainedBox(
@@ -1050,25 +1185,10 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                 style: const TextStyle(
                   fontFamily: 'Inter', color: Color(0xFFB42318))),
             ],
-            const SizedBox(height: 25),
-            Row(children: [
-              Expanded(child: Sign2DigitalOutlinedButton(
-                key: const Key('invoice-create-cancel'),
-                label: 'Cancel', primaryOutline: true,
-                enabled: !_saving, onPressed: _cancel)),
-              const SizedBox(width: 10),
-              Expanded(child: Sign2DigitalPrimaryButton(
-                key: const Key('invoice-create-save'),
-                label: widget.initialInvoice == null ? 'Create Invoice' : 'Save Changes',
-                loading: _saving,
-                onPressed: _save)),
-            ]),
           ],
         ),
       ))),
+      _bottomButtons(),
     ])),
-    bottomNavigationBar: Sign2DigitalBottomNavigationBar(
-      selectedIndex: widget.selectedNavigationIndex,
-      onSelected: _navigate),
   ));
 }
