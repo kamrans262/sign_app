@@ -102,24 +102,35 @@ class _HeaderBackButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: 'Back',
-      child: Material(
-        color: AppColors.white,
-        elevation: 0.5,
-        shadowColor: const Color(0x05000000),
-        shape: RoundedRectangleBorder(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(AppRadius.button),
-          side: const BorderSide(color: AppColors.lightBorder),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x1A000000),
+              offset: Offset(0, 4),
+              blurRadius: 24,
+            ),
+          ],
         ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onPressed,
-          child: const SizedBox(
-            width: 40,
-            height: 40,
-            child: Icon(
-              Icons.arrow_back_ios_new_rounded,
-              size: 20,
-              color: AppColors.secondaryText,
+        child: Material(
+          color: AppColors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.button),
+            side: const BorderSide(color: AppColors.lightBorder),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed,
+            child: const SizedBox(
+              width: 40,
+              height: 40,
+              child: Icon(
+                Icons.arrow_back_ios_new_rounded,
+                size: 20,
+                color: AppColors.secondaryText,
+              ),
             ),
           ),
         ),
