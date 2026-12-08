@@ -928,6 +928,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
             title: 'Invoice Created!', documentLabel: 'Invoice',
             number: delivered.number, projectName: delivered.clientName,
             sent: true, createdAt: delivered.createdAt ?? delivered.sentAt,
+            createdBy: delivered.createdBy,
             onPreviewQuote: (successContext) async {
               await Sign2DigitalNavigation.open<void>(successContext, InvoicePreviewScreen(
                 invoice: delivered, repository: remote, creationPreview: true));
