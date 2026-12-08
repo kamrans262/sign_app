@@ -46,11 +46,13 @@ Future<void> _openInvoiceCreation(BuildContext context, {int? quoteId, String? j
     final jobs = await repository.jobs();
     if (!getActive()) return;
     final scopedJobId = jobId ?? initialJob?.id;
-    JobModel? scopedJob;
+    final JobModel? scopedJob;
     if (scopedJobId != null) {
       final matches = jobs.where((j) => j.id == scopedJobId).toList();
       if (matches.length != 1) { notice('Job is no longer available.'); return; }
       scopedJob = matches.single;
+    } else {
+      scopedJob = null;
     }
     QuoteReviewDraft? source;
     if (quoteId == null && ActiveCompanySession.canRead('quotes')) {
