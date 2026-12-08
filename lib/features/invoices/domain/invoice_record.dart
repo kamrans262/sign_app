@@ -165,6 +165,7 @@ class InvoiceRecord {
         photos: photos,
         lockVersion: lockVersion, invoiceType: invoiceType,
         sourceQuoteId: sourceQuoteId, lifecycleStatus: lifecycleStatus,
+        sourceAddendaIds: sourceAddendaIds,
       );
 }
 
