@@ -164,6 +164,17 @@ class RemoteInvoiceRepository extends InvoiceRepository {
     return url;
   }
 
+  Future<String> invoiceEmailPreview(String identifier) async {
+    final company=_company(), id=_id(identifier);
+    final data=_data(await _api.get('/api/v1/invoices/$id/email-preview', companyScoped:true));
+    _check(company);
+    final message=data['message'];
+    if (message is! String || message.trim().isEmpty) {
+      throw const SignApiException('Invalid invoice email preview.');
+    }
+    return message;
+  }
+
   Future<void> sendIssuedInvoice(String identifier,{
     required String recipientEmail,String mode='pdf', String? message,
   }) async {
