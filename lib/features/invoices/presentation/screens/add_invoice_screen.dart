@@ -106,7 +106,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   List<int> _sourceAddendaIds=[];
   int? _sourceVatBasisPoints;
   int? _defaultVatBasisPoints;
-  static const _sampleTerms = 'Payment is due by the stated due date. Please include the invoice number with your payment. Additional work listed on this invoice is charged as agreed. Contact us if you have any questions regarding this invoice.';
+  static const _sampleTerms = DocumentPreferences.invoiceTerms;
   String _invoiceTerms = '';
   bool _loadingDefaults = false;
   bool _defaultsFailed = false;
@@ -958,9 +958,9 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         String? template;
         try { template = (await DocumentPreferencesRepository.shared.load()).texts['invoice_email_message']; } catch (_) { /* Optional custom message must not prevent delivery. */ }
           if (!active()) return;
-          final message = template == null ? null : DocumentPreferences.render(template, {
+          final message = DocumentPreferences.render(template?.trim().isNotEmpty == true ? template! : AppStrings.of(context).tr(DocumentPreferences.invoiceEmail), {
             'client': current.clientName, 'number': current.number,
-            'date': DocumentPreferences.date(current.dueDate),
+            'date': current.dueDate == null ? '' : AppDisplayFormats.longDate(context, current.dueDate!),
             'amount': quoteMoney(current.totalMinor, current.currency),
           });
           if (current.lifecycleStatus == 'draft') current = await remote.approveInvoice(current.id);
