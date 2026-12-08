@@ -1,6 +1,8 @@
 import 'dart:convert';
 import '../../../profile/data/document_preferences_repository.dart';
 import '../../../jobs/data/local_job_photo_source.dart';
+import '../../../clients/data/remote_client_repository.dart';
+import '../../../clients/domain/client_profile.dart';
 import 'invoice_preview_screen.dart';
 import 'invoice_details_screen.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
@@ -791,7 +793,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     return photos;
   }
 
-  InvoiceRecord? _draft() {
+  InvoiceRecord? _draft({ClientProfile? client}) {
     final job = _job, issued = _issueDate, due = _dueDate;
     final subtotal = _subtotalMinor;
     final total = _totalMinor;
@@ -812,7 +814,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         id: _draftId,
         number: _number.text.trim(),
         project: job?.title ?? initial?.project ?? '', jobId: job?.id,
-        clientName: _client.text.trim(),
+        clientName: client?.fullName.trim().isNotEmpty == true ? client!.fullName : _client.text.trim(),
         amount: total / 100,
         date: issued, dueDate: due,
         status: initial?.status ?? InvoiceStatus.draft,
@@ -837,9 +839,9 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         lifecycleStatus:initial?.lifecycleStatus??'draft',
         sourceQuoteId:_sourceQuoteId,
         sourceAddendaIds:_sourceAddendaIds,
-        billingAddress: widget.sourceQuote?.billingAddress ?? initial?.billingAddress ?? _job?.address ?? '',
-        clientEmail: widget.sourceQuote?.clientEmail ?? initial?.clientEmail ?? '',
-        clientPhone: widget.sourceQuote?.clientPhone ?? initial?.clientPhone ?? '',
+        billingAddress: widget.sourceQuote?.billingAddress ?? initial?.billingAddress ?? client?.address ?? '',
+        clientEmail: widget.sourceQuote?.clientEmail ?? initial?.clientEmail ?? client?.email ?? '',
+        clientPhone: widget.sourceQuote?.clientPhone ?? initial?.clientPhone ?? client?.phone ?? '',
         photos: initial?.photos ?? _sourcePhotos(),
       );
   }
@@ -848,7 +850,19 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     if (_saving || _loadingDefaults) return;
     FocusManager.instance.primaryFocus?.unfocus();
     try {
-      final draft = _draft();
+      ClientProfile? client;
+      final company = ActiveCompanySession.companyId;
+      final jobId = _job?.id;
+      if (_repository is RemoteInvoiceRepository && widget.sourceQuote == null && widget.initialInvoice == null && ActiveCompanySession.canRead('clients')) {
+        final id = int.tryParse(_job?.clientId ?? '');
+        if (id != null) {
+          setState(() => _saving = true);
+          try { client = await RemoteClientRepository.shared.getClient(id); }
+          finally { if (mounted) setState(() => _saving = false); }
+          if (!mounted || company != ActiveCompanySession.companyId || jobId != _job?.id) return;
+        }
+      }
+      final draft = _draft(client: client);
       if (draft == null) return;
       setState(() => _error = null);
       await Sign2DigitalNavigation.open<void>(context, InvoicePreviewScreen(
