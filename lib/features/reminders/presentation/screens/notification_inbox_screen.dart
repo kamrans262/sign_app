@@ -148,7 +148,7 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
           onBack: () => Navigator.of(context).maybePop(),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
           child: Row(children: [
             Expanded(child: Text(
               '${_snapshot?.unreadCount ?? 0} $unread',
