@@ -324,6 +324,11 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
       widget.onCreateInvoice!();
       return;
     }
+    if (_repository == RemoteInvoiceRepository.shared && widget.jobId == null && widget.initialJob == null) {
+      await openInvoiceCreation(context);
+      if (mounted) await _load();
+      return;
+    }
     final company=ActiveCompanySession.companyId;
     List<JobModel>? jobs;
     if(_repository is RemoteInvoiceRepository){
