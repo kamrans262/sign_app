@@ -4,7 +4,6 @@ import '../../../jobs/data/local_job_photo_source.dart';
 import '../../../clients/data/remote_client_repository.dart';
 import '../../../clients/domain/client_profile.dart';
 import 'invoice_preview_screen.dart';
-import 'invoice_details_screen.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
 import '../../../../core/widgets/sign2digital_subscription_gate.dart';
 import '../../../support/presentation/widgets/support_ai_prompt_hint.dart';
@@ -103,6 +102,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   List<int> _sourceAddendaIds=[];
   int? _sourceVatBasisPoints;
   int? _defaultVatBasisPoints;
+  static const _sampleTerms = 'Payment is due by the stated due date. Please include the invoice number with your payment. Additional work listed on this invoice is charged as agreed. Contact us if you have any questions regarding this invoice.';
   String _invoiceTerms = '';
   bool _loadingDefaults = false;
   bool _defaultsFailed = false;
@@ -157,7 +157,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         (_repository is RemoteInvoiceRepository
             ? RemoteDepositRepository.shared:const DemoDepositRepository());
     final initial = widget.initialInvoice;
-    _invoiceTerms = initial?.terms ?? '';
+    _invoiceTerms = initial?.terms ?? _sampleTerms;
     if (initial == null && DocumentPreferencesRepository.shared.available) _loadDefaults();
     _draftId=initial?.id ??
         'local-invoice-${DateTime.now().microsecondsSinceEpoch}';
@@ -208,7 +208,9 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       if (!mounted) return;
       setState(() {
         _defaultVatBasisPoints = prefs.vatBasisPoints;
-        _invoiceTerms = prefs.texts['invoice_terms'] ?? '';
+        final terms = prefs.texts['invoice_terms'];
+        _invoiceTerms = terms == null || terms.trim().isEmpty
+            ? AppStrings.of(context).tr(_sampleTerms) : terms;
       });
     } catch (_) {
       if (mounted) setState(() => _defaultsFailed = true);
@@ -564,33 +566,26 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(AppStrings.of(sheet).tr(index == null ? 'Add invoice item' : 'Edit invoice item'),
+                  Text(AppStrings.of(sheet).tr(index == null ? 'Add Additional Item' : 'Edit invoice item'),
                     style: const TextStyle(fontFamily: 'Inter',
                       fontSize: 18, color: AppColors.dark,
                       fontWeight: FontWeight.w600)),
                   const SizedBox(height: 15),
-                  TextFormField(
-                    key: const Key('invoice-item-description'),
-                    initialValue: description,
-                    onChanged: (value) => description = value,
-                    decoration: InputDecoration(labelText: AppStrings.of(sheet).tr('Description'))),
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    key: const Key('invoice-item-quantity'),
-                    initialValue: quantity,
-                    onChanged: (value) => quantity = value,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(labelText: AppStrings.of(sheet).tr('Quantity'))),
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    key: const Key('invoice-item-unit-price'),
-                    initialValue: price,
-                    onChanged: (value) => price = value,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true),
-                    decoration: InputDecoration(
-                      labelText: AppStrings.of(sheet).format('Unit Price ({currency})', {'currency': widget.currency}),
-                      hintText: AppStrings.of(sheet).tr('Leave blank if not priced'))),
+                  Sign2DigitalInputField(inputKey: const Key('invoice-item-description'),
+                    label: 'Description', hintText: 'Description', iconAsset: '',
+                    leadingIcon: Icons.description_outlined, initialValue: description,
+                    onChanged: (value) => description = value),
+                  const SizedBox(height: 15),
+                  Sign2DigitalInputField(inputKey: const Key('invoice-item-quantity'),
+                    label: 'Quantity', hintText: '1', iconAsset: '',
+                    leadingIcon: Icons.numbers, initialValue: quantity,
+                    keyboardType: TextInputType.number, onChanged: (value) => quantity = value),
+                  const SizedBox(height: 15),
+                  Sign2DigitalInputField(inputKey: const Key('invoice-item-unit-price'),
+                    label: AppStrings.of(sheet).format('Unit Price ({currency})', {'currency': widget.currency}),
+                    hintText: 'Leave blank if not priced', iconAsset: '', leadingIcon: Icons.payments_outlined,
+                    initialValue: price, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (value) => price = value),
                   if (error != null) ...[
                     const SizedBox(height: 10),
                     Text(AppStrings.of(sheet).tr(error!), style:
@@ -609,7 +604,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                     ],
                     Expanded(child: Sign2DigitalPrimaryButton(
                       key: const Key('invoice-item-apply'),
-                      label: index == null ? 'Add item' : 'Update item',
+                      label: index == null ? 'Add Additional Item' : 'Update item',
+                      labelWeight: FontWeight.w600,
                       onPressed: () {
                         final qty = int.tryParse(quantity.trim());
                         final unit = price.trim().isEmpty
@@ -814,6 +810,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         id: _draftId,
         number: _number.text.trim(),
         project: job?.title ?? initial?.project ?? '', jobId: job?.id,
+        clientId: widget.sourceQuote?.clientId ?? initial?.clientId ?? job?.clientId,
         clientName: client?.fullName.trim().isNotEmpty == true ? client!.fullName : _client.text.trim(),
         amount: total / 100,
         date: issued, dueDate: due,
@@ -826,7 +823,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
             (_repository is! RemoteInvoiceRepository),
         iban: _iban.text.trim(),
         notes: _notes.text.trim(),
-         terms: DocumentPreferences.render(_invoiceTerms, {
+         terms: DocumentPreferences.render(_invoiceTerms == _sampleTerms ? AppStrings.of(context).tr(_sampleTerms) : _invoiceTerms, {
            'client': _client.text.trim(), 'date': DocumentPreferences.date(due),
            'amount': quoteMoney(total, widget.currency),
          }),
@@ -911,14 +908,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       if (current.clientEmail.trim().isEmpty) {
         _notice('Add a customer email address before sending the invoice.');
       } else {
-        final confirmed = await Sign2DigitalConfirmationDialog.show(context,
-          title: 'Send Invoice',
-          message: AppStrings.of(context).format('Send the verified issued invoice PDF to {email}?', {'email': current.clientEmail}),
-          confirmLabel: 'Send to Customer',
-          confirmKey: const Key('invoice-create-send-confirm'),
-          icon: Icons.send_outlined);
-        if (!active()) return;
-        if (confirmed == true) {
+        // Send to Customer is the explicit delivery action. No extra invoice screen.
+        {
           final preferences = await DocumentPreferencesRepository.shared.load();
           if (!active()) return;
           final template = preferences.texts['invoice_email_message'];
@@ -952,10 +943,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           return;
         }
       }
-      // A cancelled or incomplete send leaves the persisted draft available.
-      if (widget.onCreated != null && active()) {
-        await widget.onCreated!(context, current);
-      }
+      // A missing customer email leaves the saved draft accessible in Documents.
       if (active()) Navigator.of(context).pop(current);
     } catch (error) {
       if (!active()) return;
@@ -966,14 +954,6 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           _notice('Invoice saved. Check delivery history before retrying.');
         }
         if (!active()) return;
-        if (widget.initialInvoice == null && _repository is RemoteInvoiceRepository) {
-          try {
-            final latest = await _repository.invoiceDetail(saved.id);
-            if (!active()) return;
-            await Sign2DigitalNavigation.open<void>(context, InvoiceDetailsScreen(
-              invoice: latest, repository: _repository));
-          } catch (_) { /* Saved invoice remains in Documents. */ }
-        }
         if (active()) Navigator.of(context).pop(saved);
       } else if (!await Sign2DigitalSubscriptionGate.handle(context, error) && active()) {
         setState(() => _error = 'Could not save the invoice. Review the details and try again.');
@@ -1022,7 +1002,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
               foregroundColor: AppColors.primary,
             ),
             icon: const Icon(Icons.add, color: AppColors.primary),
-            label: const LocalizedUiText('Add item',
+            label: LocalizedUiText(_items.isEmpty && !_quoteSourceLocked ? 'Add item' : 'Add Additional Item',
               style: TextStyle(fontFamily: 'Inter', fontSize: 14,
                 fontWeight: FontWeight.w600, color: AppColors.primary)),
           )),
