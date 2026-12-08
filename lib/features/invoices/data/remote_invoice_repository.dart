@@ -108,6 +108,7 @@ class RemoteInvoiceRepository extends InvoiceRepository {
       sentAt:Sign2DigitalServerTimestamp.tryParse(row['sent_at']),
       createdAt:Sign2DigitalServerTimestamp.tryParse(row['created_at']),
       updatedAt:Sign2DigitalServerTimestamp.tryParse(row['updated_at']),
+      createdBy:row['created_by_name']?.toString(),
       items:items,payments:payments,history:history,photos:photos,
       payment:QuotePaymentDetails(iban:(row['iban']??'').toString()),
     );
