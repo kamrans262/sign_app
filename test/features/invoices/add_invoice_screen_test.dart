@@ -206,7 +206,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Invoice Preview'), findsOneWidget);
     expect(repository.saved, isNull);
-    await tester.pageBack();
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('invoice-create-save')));
     await tester.pumpAndSettle();
