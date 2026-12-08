@@ -102,6 +102,9 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   bool _defaultsFailed = false;
   String? _error, _voiceJobHint;
 
+  bool get _quoteSourceLocked => widget.sourceQuote != null || widget.initialInvoice?.sourceQuoteId != null;
+  bool get _standaloneQuoteInvoice => (widget.sourceQuote != null && widget.initialJob == null) ||
+      (widget.initialInvoice?.sourceQuoteId != null && widget.initialInvoice?.jobId == null);
   List<JobModel> get _jobs => widget.jobs ?? LabourDemoJobs.all;
   int get _vatBasisPoints => _sourceVatBasisPoints ??
       widget.initialInvoice?.vatBasisPoints ?? _defaultVatBasisPoints ?? widget.vatBasisPoints;
@@ -156,6 +159,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     _sourceQuoteId=initial?.sourceQuoteId ?? widget.sourceQuote?.serverId;
     _sourceVatBasisPoints=widget.sourceQuote?.vatBasisPoints;
     if (widget.sourceQuote != null) {
+      _client.text = widget.sourceQuote!.clientName;
       final now = DateTime.now();
       _issueDate = DateTime(now.year, now.month, now.day);
       _dueDate = _issueDate!.add(const Duration(days: 30));
@@ -180,8 +184,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       _dueDate = initial.dueDate;
       _depositPaidMinor = initial.depositPaidMinor;
       for (final candidate in _jobs) {
-        if (candidate.id == initial.jobId ||
-            candidate.title == initial.project) {
+        if (!_standaloneQuoteInvoice && (candidate.id == initial.jobId ||
+            (initial.jobId == null && candidate.title == initial.project))) {
           _job = candidate;
           break;
         }
@@ -408,7 +412,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   }
 
   Future<void> _chooseJob() async {
-    if (widget.sourceQuote != null) return;
+    if (_quoteSourceLocked) return;
     final search = TextEditingController();
     try {
       final job = await Sign2DigitalSelectionSheet.showCustom<JobModel>(
@@ -774,10 +778,11 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     final job = _job, issued = _issueDate, due = _dueDate;
     final subtotal = _subtotalMinor;
     final total = _totalMinor;
-    if (job == null || _client.text.trim().isEmpty ||
+    if ((job == null && !_standaloneQuoteInvoice) || _client.text.trim().isEmpty ||
         (_repository is! RemoteInvoiceRepository &&
           _number.text.trim().isEmpty) || issued == null || due == null ||
-        due.isBefore(issued) || !isValidInvoiceIban(_iban.text) ||
+        due.isBefore(issued) ||
+        ((!_quoteSourceLocked || _iban.text.trim().isNotEmpty) && !isValidInvoiceIban(_iban.text)) ||
         _vatBasisPoints < 0 || _vatBasisPoints > 10000 ||
         subtotal == null || total == null || total <= 0 ||
         _items.any((item) => !item.valid)) {
@@ -791,7 +796,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       final draft = InvoiceRecord(
         id: _draftId,
         number: _number.text.trim(),
-        project: job.title, jobId: job.id,
+        project: job?.title ?? initial?.project ?? '', jobId: job?.id,
         clientName: _client.text.trim(),
         amount: total / 100,
         date: issued, dueDate: due,
@@ -882,7 +887,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          if (_repository is RemoteInvoiceRepository && widget.sourceQuote == null)
+          if (_repository is RemoteInvoiceRepository && !_quoteSourceLocked)
             Flexible(child: TextButton(
               key: const Key('invoice-item-options'),
               onPressed: _chooseInvoiceItemAction,
@@ -964,7 +969,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
           children: [
-            if (widget.sourceQuote == null) ...[
+            if (!_quoteSourceLocked) ...[
               Sign2DigitalAiVoiceButton(onPressed: _voice),
               const SizedBox(height: 20),
             ],
@@ -973,21 +978,23 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                 style: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600, color: AppColors.primary)),
               const SizedBox(height: 20),
             ],
+            if (!_standaloneQuoteInvoice) ...[
             Sign2DigitalSelectionField(
               key: const Key('invoice-create-job'),
               label: 'Job / Project',
               hintText: _voiceJobHint ?? 'e.g, Site renovation',
               iconAsset: 'assets/icons/description.svg',
               value: _job?.title, onTap: _chooseJob,
-              trailing: widget.sourceQuote != null ? null : const Icon(Icons.keyboard_arrow_down_rounded,
+              trailing: _quoteSourceLocked ? null : const Icon(Icons.keyboard_arrow_down_rounded,
                 color: AppColors.secondaryText)),
             const SizedBox(height: 20),
+            ],
             Sign2DigitalInputField(
               key: const Key('invoice-create-client'),
               label: 'Client',
               hintText: 'e.g, Marc dupont',
               iconAsset: 'assets/icons/user.svg', controller: _client,
-              readOnly: widget.sourceQuote != null,
+              readOnly: _quoteSourceLocked,
               textCapitalization: TextCapitalization.words),
             const SizedBox(height: 20),
             Text(widget.initialInvoice == null
