@@ -79,7 +79,7 @@ class InvoiceRecord {
     this.lockVersion = 0, this.invoiceType = 'final',
     this.sourceQuoteId, this.lifecycleStatus = 'draft',
     this.sourceAddendaIds = const [],
-    this.createdAt, this.updatedAt,
+    this.createdAt, this.updatedAt, this.createdBy,
   });
 
   final String id, number, project, clientName;
@@ -98,6 +98,7 @@ class InvoiceRecord {
   final List<InvoicePaymentRecord> payments;
   final List<InvoiceHistoryEvent> history;
   final DateTime? sentAt, createdAt, updatedAt;
+  final String? createdBy;
   final String billingAddress, clientEmail, clientPhone, terms;
   final QuotePaymentDetails? payment;
   final List<LocalJobPhotoSelection> photos;
@@ -141,7 +142,7 @@ class InvoiceRecord {
         manuallyPaidAt: manuallyPaidAt, iban: iban,
         dueDate: dueDate, notes: notes, currency: currency,
         vatBasisPoints: vatBasisPoints, depositPaidMinor: depositPaidMinor,
-        items: items, payments: payments, history: history, sentAt: sentAt, createdAt: createdAt, updatedAt: updatedAt,
+        items: items, payments: payments, history: history, sentAt: sentAt, createdAt: createdAt, updatedAt: updatedAt, createdBy: createdBy,
         billingAddress: billingAddress, clientEmail: clientEmail,
         clientPhone: clientPhone, terms: terms, payment: payment,
         photos: List<LocalJobPhotoSelection>.unmodifiable(next),
@@ -159,7 +160,7 @@ class InvoiceRecord {
         iban: iban, dueDate: dueDate, notes: notes,
         currency: currency, vatBasisPoints: vatBasisPoints,
         depositPaidMinor: depositPaidMinor, items: items,
-        payments: payments, history: history, sentAt: sentAt, createdAt: createdAt, updatedAt: updatedAt,
+        payments: payments, history: history, sentAt: sentAt, createdAt: createdAt, updatedAt: updatedAt, createdBy: createdBy,
         billingAddress: billingAddress, clientEmail: clientEmail,
         clientPhone: clientPhone, terms: terms, payment: payment,
         photos: photos,
