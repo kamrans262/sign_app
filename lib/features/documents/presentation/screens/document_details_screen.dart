@@ -42,6 +42,7 @@ import '../../domain/addendum_draft.dart';
 import '../../domain/addendum_signature_request.dart';
 import '../../services/addendum_pdf_service.dart';
 import 'create_addendum_screen.dart';
+import '../../../invoices/presentation/screens/invoices_screen.dart';
 import '../widgets/sign2digital_document_history.dart';
 
 typedef DocumentDetailsLoader = Future<DocumentRecord?> Function(String id);
@@ -959,6 +960,905 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
       context: context,
       builder: (sheet) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (record.category == DocumentCategory.quotes && !record.demoOnly &&
+              ActiveCompanySession.canWrite('invoices') &&
+              (record.quote?.approvedLocally == true || _isVerifiedSignedQuote(record)))
+            ListTile(
+              key: const Key('document-convert-to-invoice'),
+              leading: const Icon(Icons.receipt_long_outlined, color: AppColors.primary),
+              title: const LocalizedUiText('Convert to Invoice'),
+              onTap: () {
+                Navigator.pop(sheet);
+                final related = record.related.where((item) =>
+                  RegExp(r'^quote-[1-9][0-9]*
+              ActiveCompanySession.canWrite('quotes'))
+            ListTile(
+              key: const Key('document-more-request-signature'),
+              leading: const Icon(Icons.draw_outlined,
+                  color: AppColors.primary),
+              title: const LocalizedUiText('Request Signature'),
+              onTap: () {
+                Navigator.pop(sheet);
+                _requestQuoteSignature(record);
+              },
+            ),
+          if (_isApprovedUnsignedQuote(record))
+            ListTile(
+              key: const Key('document-view-document-status'),
+              leading: const Icon(Icons.track_changes_outlined),
+              title: const LocalizedUiText('View Document Status'),
+              onTap: () {
+                Navigator.pop(sheet);
+                _viewQuoteStatus(record);
+              },
+            ),
+          if (_linkedSignedQuote(record) != null)
+            ListTile(
+              key: const Key('document-view-signed-quote'),
+              leading: const Icon(Icons.verified_outlined),
+              title: const LocalizedUiText('View Signed Document'),
+              onTap: () {
+                Navigator.pop(sheet);
+                _openLinkedSignedQuote(record);
+              },
+            ),
+          if (record.category == DocumentCategory.quotes &&
+              record.quote != null && !_isVerifiedSignedQuote(record) &&
+              ['draft', 'approved', 'sent'].contains(record.status.toLowerCase()) &&
+              ActiveCompanySession.canWrite('quotes'))
+            ListTile(
+              key: const Key('document-send-quote'),
+              leading: const Icon(Icons.send_outlined),
+              title: const LocalizedUiText('Send Quote'),
+              onTap: () {
+                Navigator.pop(sheet);
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _sendQuoteToCustomer(record);
+                });
+              },
+            ),
+          if (record.category == DocumentCategory.addends &&
+              record.status.toLowerCase() == 'draft' &&
+              RegExp(r'^addendum-[1-9][0-9]*$').hasMatch(record.id) &&
+              _canApproveAddendum(record))
+            ListTile(
+              key: const Key('addendum-edit-server-draft'),
+              leading: const Icon(Icons.edit_outlined),
+              title: const LocalizedUiText('Edit Addendum Draft'),
+              onTap: () async {
+                Navigator.pop(sheet);
+                await Sign2DigitalNavigation.push<void>(context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => CreateAddendumScreen(
+                      draftId: record.id,
+                      linkedDocument: record.related.firstWhere(
+                        (item) => item.id.startsWith('signed-'),
+                      ),
+                    ),
+                  ),
+                );
+                if (mounted && widget.loadDocument != null) {
+                  await _load();
+                }
+              },
+            ),
+          if (record.category == DocumentCategory.addends &&
+              record.status.toLowerCase() == 'draft' &&
+              RegExp(r'^addendum-[1-9][0-9]*$').hasMatch(record.id) &&
+              _canApproveAddendum(record))
+            ListTile(
+              key: const Key('addendum-approve'),
+              leading: const Icon(Icons.verified_outlined),
+              title: const LocalizedUiText('Review and Approve Addendum'),
+              onTap: () {
+                Navigator.pop(sheet);
+                // Do not open a second modal while the More sheet is still
+                // processing its pop; this affects both Job and Documents.
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _approveAddendum();
+                });
+              },
+            ),
+          if (ActiveCompanySession.canWrite('documents') &&
+              record.category == DocumentCategory.addends &&
+              AddendumDraftSession.load(record.addendumDraftId ?? '')
+                  ?.isCreatedLocally == true &&
+              (AddendumDraftSession.load(record.addendumDraftId ?? '')
+                      ?.serverId == null ||
+                  ['approved','sent'].contains(record.status.toLowerCase())))
+            ListTile(
+              key: const Key('addendum-send-for-signature'),
+              leading: const Icon(Icons.draw_outlined),
+              title: const LocalizedUiText('Send for Signature'),
+              onTap: () {
+                Navigator.pop(sheet);
+                // A second modal cannot open until More begins closing.
+                // Match the existing approval action's post-frame handoff.
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _sendAddendumForSignature();
+                });
+              },
+            ),
+          if (widget.onDownloadAttachment != null &&
+              record.attachments.isNotEmpty)
+            ListTile(
+              key: const Key('document-download-attachment'),
+              leading: const Icon(Icons.download_outlined),
+              title: const LocalizedUiText('Download Attachment'),
+              onTap: () {
+                Navigator.pop(sheet);
+                _chooseAttachment();
+              },
+            ),
+          if (ActiveCompanySession.canWrite('documents') &&
+              widget.onAddAttachment != null &&
+              RegExp(r'^(quote|signed|managed)-').hasMatch(record.id))
+            ListTile(
+              key: const Key('document-add-attachment'),
+              leading: const Icon(Icons.attach_file_outlined),
+              title: const LocalizedUiText('Add Attachment'),
+              onTap: () {
+                Navigator.pop(sheet);
+                _addDocumentFile(newVersion: false);
+              },
+            ),
+          if (ActiveCompanySession.canWrite('documents') &&
+              widget.onAddVersion != null &&
+              record.id.startsWith('managed-'))
+            ListTile(
+              key: const Key('document-add-version'),
+              leading: const Icon(Icons.upload_file_outlined),
+              title: const LocalizedUiText('Add PDF Version'),
+              onTap: () {
+                Navigator.pop(sheet);
+                _addDocumentFile(newVersion: true);
+              },
+            ),
+          if (ActiveCompanySession.canWrite('documents') &&
+              record.category == DocumentCategory.quotes &&
+              (widget.loadDocument == null ||
+                  record.id.startsWith('signed-') &&
+                      record.verifiedSignedPdfAvailable))
+            ListTile(
+              key: const Key('document-create-addendum'),
+              leading: const Icon(Icons.note_add_outlined),
+              title: const LocalizedUiText('Create Addendum'),
+              onTap: () {
+                Navigator.of(sheet).pop();
+                Sign2DigitalNavigation.push<void>(context,MaterialPageRoute<void>(
+                  builder: (_) => CreateAddendumScreen(
+                    linkedDocument: record),
+                ));
+              },
+            ),
+          ListTile(
+          key: const Key('document-copy-reference'),
+          leading: const Icon(Icons.copy_outlined),
+          title: const LocalizedUiText('Copy document reference'),
+          onTap: () async {
+            Navigator.pop(sheet);
+            await Clipboard.setData(ClipboardData(text: record.number));
+            _message('Document reference copied.');
+          },
+        ),
+        ]),
+      ),
+    );
+  }
+
+  void _selectTab(int index) {
+    setState(() {
+      _tab = index;
+      if (index == 1) _pdfFuture = null;
+    });
+    // Re-read the verified signed/unsigned state when opening a quotation
+    // Preview. An approval or customer signature may have completed while
+    // this screen was open; never reuse a cached unsigned PDF after signing.
+    if (index == 1 && widget.loadDocument != null &&
+        _record?.id.startsWith('quote-') == true) {
+      _load();
+    }
+  }
+
+  bool _historyCanPreview(DocumentRecord record) {
+    if (record.category == DocumentCategory.addends &&
+        record.addendumDraftId != null) {
+      return AddendumDraftSession.load(record.addendumDraftId!)
+              ?.isCreatedLocally == true;
+    }
+    if (record.reportKind == ReportKind.workAcceptance) {
+      return !record.demoOnly &&
+          (record.workAcceptance?.verifiedReportPdf?.isNotEmpty ?? false);
+    }
+    if (record.status.toLowerCase() == 'signed' && !record.demoOnly) {
+      return record.verifiedSignedPdfAvailable &&
+          widget.loadSignedPdf != null;
+    }
+    return record.quote != null ||
+        (_linkedSignedQuote(record) != null && widget.loadSignedPdf != null) ||
+        (record.verifiedSignedPdfAvailable && widget.loadSignedPdf != null);
+  }
+
+  Future<void> _openLatestQuotePreview(DocumentRecord record) async {
+    if (_openingQuotePreview) return;
+    setState(() => _openingQuotePreview = true);
+    try {
+      final quoteMatch = RegExp(r'^quote-([1-9][0-9]*)$')
+          .firstMatch(record.id);
+      final relatedQuote = record.related.where(
+        (item) => RegExp(r'^quote-[1-9][0-9]*$').hasMatch(item.id),
+      ).toList();
+      final serverId = quoteMatch != null
+          ? int.parse(quoteMatch.group(1)!)
+          : relatedQuote.isNotEmpty
+              ? int.parse(relatedQuote.first.id.substring(6))
+              : record.quote?.serverId;
+
+      // A production quotation is always reloaded from Laravel. Do not
+      // show saved but potentially stale details after a quote was revised.
+      final isLive = !record.demoOnly &&
+          (widget.loadDocument != null || (serverId != null &&
+              MobileAuthRepository.shared.isSignedIn));
+      if (isLive && (serverId == null || serverId <= 0)) {
+        throw const FormatException('The original quotation is unavailable.');
+      }
+      final latest = isLive
+          ? await RemoteQuoteRepository.shared.getQuote(serverId!)
+          : record.quote?.copy();
+      if (latest == null) {
+        throw const FormatException('No quotation preview data is available.');
+      }
+      DocumentRecord current = record;
+      if (isLive && widget.loadDocument != null) {
+        final loaded = await widget.loadDocument!(record.id);
+        if (loaded == null || loaded.id != record.id) {
+          throw const FormatException('Quotation details changed. Reopen this record.');
+        }
+        current = loaded;
+      }
+      final signedArtifact = record.id.startsWith('signed-') &&
+              current.verifiedSignedPdfAvailable
+          ? current : _linkedSignedQuote(current);
+      Uint8List? signedPdf;
+      if (signedArtifact != null) {
+        if (widget.loadSignedPdf == null) {
+          throw const FormatException('The verified signed PDF is unavailable.');
+        }
+        signedPdf = await widget.loadSignedPdf!(signedArtifact);
+        if (signedPdf == null || signedPdf.isEmpty) {
+          throw const FormatException('The verified signed PDF is unavailable.');
+        }
+      }
+      VerifiedQuoteBusinessSignature? businessSignature;
+      QuoteDocumentTracking? tracking;
+      if (isLive && signedPdf == null && latest.approvedLocally) {
+        final request = await RemoteSignatureRequestRepository.shared.latest(latest);
+        tracking = request?.tracking;
+        if (signedPdf == null && request != null &&
+            request.businessSignedAt != null) {
+          businessSignature = await RemoteSignatureRequestRepository.shared
+              .verifiedBusinessSignature(latest, signingRequest: request);
+        }
+      }
+      if (!mounted) return;
+      await Sign2DigitalNavigation.push<void>(
+        context,
+        MaterialPageRoute<void>(builder: (_) => QuotePreviewScreen(
+          quote: latest,
+          tracking: tracking,
+          verifiedBusinessSignature: businessSignature,
+          verifiedSignedPdf: signedPdf,
+        )),
+      );
+    } catch (error) {
+      if (mounted) _message('Could not open latest quotation: $error');
+    } finally {
+      if (mounted) setState(() => _openingQuotePreview = false);
+    }
+  }
+
+  void _view() {
+    final record = _record;
+    if (record == null) return;
+    setState(() => _action = 0);
+    if (record.category == DocumentCategory.quotes &&
+        (record.quote != null ||
+         RegExp(r'^(quote|signed)-[1-9][0-9]*$').hasMatch(record.id))) {
+      _openLatestQuotePreview(record);
+      return;
+    }
+    // Only the quotation View card opens the separate Quote Preview screen.
+    // All other modules preserve the established Preview-tab behavior.
+    _selectTab(1);
+  }
+
+  /// Draft editing and approval always use the existing Review Quote flow.
+  /// Re-read from the authorized company API before opening an editable quote.
+  Future<void> _reviewDraftQuote(DocumentRecord record) async {
+    if (_quoteActionBusy || !ActiveCompanySession.canWrite('quotes')) return;
+    setState(() => _quoteActionBusy = true);
+    try {
+      final fresh = widget.loadDocument == null
+          ? record : await widget.loadDocument!(record.id);
+      if (!mounted) return;
+      if (fresh == null || fresh.id != record.id ||
+          fresh.status.toLowerCase() != 'draft') {
+        _message('This quotation is no longer a draft. Reopen the document.');
+        if (widget.loadDocument != null) await _load();
+        return;
+      }
+      final quote = fresh.quote;
+      if (quote == null || (!quote.isDemo && quote.serverId == null)) {
+        _message('The saved quotation could not be loaded for editing.');
+        return;
+      }
+      await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+        builder: (_) => ReviewQuoteScreen(
+          initialDraft: quote.copy(),
+          preferInitialDraft: true,
+        ),
+      ));
+      if (mounted && widget.loadDocument != null) await _load();
+    } catch (error) {
+      if (mounted) _message('Could not open quotation for review: $error');
+    } finally {
+      if (mounted) setState(() => _quoteActionBusy = false);
+    }
+  }
+
+  Future<void> _sendQuoteToCustomer(DocumentRecord record) async {
+    if (_quoteActionBusy || !ActiveCompanySession.canWrite('quotes')) return;
+    final company = ActiveCompanySession.companyId;
+    setState(() => _quoteActionBusy = true);
+    try {
+      final fresh = widget.loadDocument == null
+          ? record : await widget.loadDocument!(record.id);
+      if (!mounted || ActiveCompanySession.companyId != company) return;
+      if (fresh == null || fresh.id != record.id) {
+        _message('Quotation status changed. Reopen the document.');
+        return;
+      }
+      if (_isVerifiedSignedQuote(fresh)) {
+        _message('This quote is already signed. Open its verified signed document.');
+        if (widget.loadDocument != null) await _load();
+        return;
+      }
+      if (!['draft', 'approved', 'sent'].contains(fresh.status.toLowerCase())) {
+        _message('Quotation status changed. Reopen the document.');
+        if (widget.loadDocument != null) await _load();
+        return;
+      }
+      var quote = fresh.quote;
+      if (quote == null) {
+        _message('The saved quotation could not be loaded for editing.');
+        return;
+      }
+      final live = MobileAuthRepository.shared.isSignedIn && !quote.isDemo;
+      if (live) {
+        if (quote.serverId == null ||
+            (quote.companyId != null && int.tryParse(quote.companyId!) != company)) {
+          _message('Quotation status changed. Reopen the document.');
+          return;
+        }
+        quote = await RemoteQuoteRepository.shared.getQuote(quote.serverId!);
+        if (!mounted || ActiveCompanySession.companyId != company) return;
+        final current = quote;
+        if (current.serverStatus == 'draft' &&
+            (current.terms.trim().isEmpty || current.approvalIssues.any(
+              (issue) => issue != 'Quote Number is required.'))) {
+          await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+            builder: (_) => ReviewQuoteScreen(initialDraft: current.copy(),
+              preferInitialDraft: true),
+          ));
+          if (mounted && widget.loadDocument != null) await _load();
+          return;
+        }
+        final wasDraft = current.serverStatus.toLowerCase() == 'draft';
+        quote = await RemoteQuoteRepository.shared.approveForSending(current);
+        if (!mounted || ActiveCompanySession.companyId != company) return;
+        QuoteReviewSessionStore.save(quote);
+        DocumentActivitySession.approved(quote);
+        final approved = quote;
+        final request = wasDraft ? null :
+            await RemoteSignatureRequestRepository.shared.latest(approved);
+        if (!mounted || ActiveCompanySession.companyId != company) return;
+        final tracking = request?.tracking;
+        if (tracking?.signed == true || tracking?.completed == true ||
+            tracking?.requestIsActive == true) {
+          await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+            builder: (_) => SignatureRequestScreen(quote: approved.copy()),
+          ));
+        } else {
+          await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+            builder: (_) => SendQuoteScreen(quote: approved.copy(), tracking: tracking),
+          ));
+        }
+      } else {
+        final local = quote.copy();
+        if (local.approvalIssues.isNotEmpty || local.terms.trim().isEmpty) {
+          await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+            builder: (_) => ReviewQuoteScreen(initialDraft: local, preferInitialDraft: true),
+          ));
+        } else {
+          local.approvedLocally = true;
+          await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+            builder: (_) => SendQuoteScreen(quote: local),
+          ));
+        }
+      }
+      if (mounted && widget.loadDocument != null) await _load();
+    } catch (error) {
+      if (mounted && !await Sign2DigitalSubscriptionGate.handle(context, error)) {
+        _message('Could not open Send Quote: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _quoteActionBusy = false);
+    }
+  }
+
+  /// The four existing View / Download / Share / More cards stay intact.
+  /// Two equal-width, status-specific buttons appear beneath the quote detail.
+  /// No new PDF/signing/approval UI is introduced.
+  Widget _quoteBottomActions(DocumentRecord record) {
+    if (record.category != DocumentCategory.quotes) {
+      return const SizedBox.shrink();
+    }
+    final status = _isVerifiedSignedQuote(record)
+        ? 'signed' : record.status.toLowerCase();
+    String? leftLabel, rightLabel;
+    String? leftKey, rightKey;
+    VoidCallback? leftAction, rightAction;
+    var leftEnabled = !_quoteActionBusy;
+    var rightEnabled = !_quoteActionBusy;
+
+    switch (status) {
+      case 'draft':
+        leftLabel = 'Edit';
+        rightLabel = 'Send to Customer';
+        leftKey = 'document-quote-edit';
+        rightKey = 'document-quote-approve';
+        leftAction = () => _reviewDraftQuote(record);
+        rightAction = () => _sendQuoteToCustomer(record);
+        leftEnabled &= ActiveCompanySession.canWrite('quotes') &&
+            record.quote != null;
+        rightEnabled = leftEnabled;
+      case 'approved':
+        leftLabel = 'Download';
+        rightLabel = 'Send to Customer';
+        leftKey = 'document-quote-download';
+        rightKey = 'document-quote-send';
+        leftAction = _doDownload;
+        rightAction = () => _sendQuoteToCustomer(record);
+        leftEnabled &= record.verifiedSignedPdfAvailable ||
+            (record.demoOnly && record.quote != null);
+        rightEnabled &= ActiveCompanySession.canWrite('quotes') &&
+            record.quote?.approvedLocally == true;
+      case 'sent':
+        leftLabel = 'Download';
+        rightLabel = 'View Status';
+        leftKey = 'document-quote-download';
+        rightKey = 'document-quote-status';
+        leftAction = _doDownload;
+        rightAction = () => _viewQuoteStatus(record);
+        leftEnabled &= record.verifiedSignedPdfAvailable ||
+            (record.demoOnly && record.quote != null);
+        rightEnabled &= record.quote?.approvedLocally == true;
+      case 'signed':
+        leftLabel = 'View Signed Document';
+        rightLabel = 'Download Signed PDF';
+        leftKey = 'document-quote-view-signed';
+        rightKey = 'document-quote-download-signed';
+        leftAction = () {
+          if (_linkedSignedQuote(record) != null) {
+            _openLinkedSignedQuote(record);
+          } else if (record.verifiedSignedPdfAvailable) {
+            // A standalone signed artifact is already the authoritative PDF.
+            _selectTab(1);
+          } else {
+            _view();
+          }
+        };
+        rightAction = _doDownload;
+        leftEnabled &= record.verifiedSignedPdfAvailable ||
+            _linkedSignedQuote(record) != null;
+        rightEnabled = leftEnabled;
+      default:
+        return const SizedBox.shrink();
+    }
+    return Padding(
+      key: const Key('document-quote-status-actions'),
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+      child: Row(children: [
+        Expanded(child: Sign2DigitalOutlinedButton(
+          key: Key(leftKey), label: leftLabel,
+          primaryOutline: true, enabled: leftEnabled,
+          // Match the primary action's single-line compact treatment.
+          compactLabel: true,
+          onPressed: leftAction,
+        )),
+        const SizedBox(width: 10),
+        Expanded(child: Sign2DigitalPrimaryButton(
+          key: Key(rightKey), label: rightLabel,
+          compactLabel: true, height: 52, enabled: rightEnabled,
+          onPressed: rightAction,
+        )),
+      ]),
+    );
+  }
+
+  static const _label = TextStyle(
+    fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w500,
+    letterSpacing: -0.3, color: AppColors.placeholder,
+  );
+
+  String _date(DateTime? date) {
+    if (date == null) return 'Not available';
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return AppDisplayFormats.date(context, date, short: true,
+      english: '${months[date.month - 1]} ${date.day}, ${date.year}');
+  }
+
+  bool _canLinkJob(DocumentRecord record) =>
+      !record.demoOnly && (record.jobId == null || record.jobId!.isEmpty) &&
+      record.category == DocumentCategory.quotes &&
+      RegExp(r'^(quote|signed)-[1-9][0-9]*$').hasMatch(record.id) &&
+      ['draft','approved','sent','signed'].contains(record.status.toLowerCase()) &&
+      MobileAuthRepository.shared.isSignedIn &&
+      ActiveCompanySession.canRead('jobs') &&
+      ActiveCompanySession.canRead('documents') &&
+      ActiveCompanySession.canWrite('documents') &&
+      ActiveCompanySession.canWrite('quotes');
+
+  Future<void> _linkJob(DocumentRecord record) async {
+    if (_linkingJob || !_canLinkJob(record)) return;
+    final company = ActiveCompanySession.companyId;
+    setState(() => _linkingJob = true);
+    try {
+      final clientId = record.clientId ?? record.quote?.clientId;
+      if (clientId == null || clientId.isEmpty) {
+        _message('The quotation needs a linked client before selecting a job.');
+        return;
+      }
+      final jobs = (await RemoteJobRepository.shared.listJobs())
+          .where((job) => job.clientId == clientId && job.category != JobCategory.archived)
+          .toList();
+      if (!mounted || company != ActiveCompanySession.companyId) return;
+      final selection = await Sign2DigitalSelectionSheet.showCustom<JobModel>(
+        context: context, title: 'Select Job', icon: Icons.work_outline,
+        subtitle: 'Choose a job for this quotation',
+        builder: (sheet) => jobs.isEmpty
+            ? const Padding(padding: EdgeInsets.all(20),
+                child: LocalizedUiText('No jobs available for this client.'))
+            : ListView.separated(
+                shrinkWrap: true, padding: const EdgeInsets.fromLTRB(14,10,14,14),
+                itemCount: jobs.length,
+                separatorBuilder: (_, __) => const Divider(height: 1),
+                itemBuilder: (_, index) {
+                  final job = jobs[index];
+                  return ListTile(
+                    key: ValueKey('document-link-job-${job.id}'),
+                    title: Text(job.title), subtitle: Text(job.referenceNumber),
+                    onTap: () => Navigator.of(sheet).pop(job),
+                  );
+                },
+              ),
+      );
+      if (selection == null || !mounted || company != ActiveCompanySession.companyId) return;
+      final updated = await RemoteDocumentRepository.shared.linkJob(record.id, selection.id);
+      if (!mounted || company != ActiveCompanySession.companyId) return;
+      if (updated.id != record.id || updated.jobId != selection.id) return;
+      setState(() { _record = updated; _pdfFuture = null; });
+      _message('Job linked successfully.');
+    } on SignApiException catch (error) {
+      if (mounted && company == ActiveCompanySession.companyId) _message(error.message);
+    } catch (_) {
+      if (mounted && company == ActiveCompanySession.companyId) _message('Unable to link job. Please try again.');
+    } finally {
+      if (mounted) setState(() => _linkingJob = false);
+    }
+  }
+
+  Widget _details(DocumentRecord record) {
+    final data = <(String, String)>[
+      ('Document Type:', switch (record.category) {
+        DocumentCategory.quotes => 'Quote',
+        DocumentCategory.contacts => 'Contact',
+        DocumentCategory.reports => 'Report',
+        DocumentCategory.addends => 'Addendum',
+        DocumentCategory.receipts => 'Receipt',
+        DocumentCategory.invoices => 'Invoice',
+        DocumentCategory.other => 'Other',
+      }),
+      (switch (record.category) {
+        DocumentCategory.addends => 'Addendum Number:',
+        DocumentCategory.reports => 'Report Number:',
+        DocumentCategory.receipts => 'Receipt Number:',
+        DocumentCategory.invoices => 'Invoice Number:',
+        DocumentCategory.other || DocumentCategory.contacts =>
+          'Document Number:',
+        DocumentCategory.quotes => 'Quote Number:',
+      }, record.number),
+      ('Job', record.project),
+      ('Client:', record.customer),
+      ('Created By:', _createdByCompany.isNotEmpty
+        ? _createdByCompany : (record.createdBy ?? 'Not available')),
+      ('Created Date:', _date(record.createdAt ?? record.quote?.date)),
+      ('Last Update:', _date(record.updatedAt ?? record.timestamp)),
+      if (!record.demoOnly) ('Version:', 'v${record.version}'),
+      if (!record.demoOnly && record.attachmentNames.isNotEmpty)
+        ('Attachments:', record.attachmentNames.join(', ')),
+      ('Valid Until:', _date(record.validUntil ?? record.quote?.validUntil)),
+      ('Status:', _linkedSignedQuote(record) != null ? 'Signed' : record.status),
+    ];
+    return Sign2DigitalInformationTable(
+      heading: 'Document Information',
+      rows: [
+        for (var i = 0; i < data.length; i++)
+          Sign2DigitalInformationRow(data[i].$1, data[i].$2,
+            isStatus: i == data.length - 1,
+            onTap: data[i].$1 == 'Job' && _canLinkJob(record) && !_linkingJob
+                ? () => _linkJob(record) : null),
+      ],
+    );
+  }
+
+  Widget _actions() => Row(
+    key: const Key('document-detail-actions'),
+    children: [
+      for (var i = 0; i < 4; i++) ...[
+        if (i > 0) const SizedBox(width: 10),
+        Expanded(
+          child: Sign2DigitalSignatureActionCard(
+            key: Key('document-action-$i'),
+            label: ['View', 'Download', 'Share', 'More'][i],
+            icon: [
+              Icons.visibility_outlined, Icons.download_outlined,
+              Icons.link_outlined, Icons.more_horiz,
+            ][i],
+            selected: _action == i,
+            documentStyling: true,
+            height: 74,
+            onTap: [ _view, _doDownload, _doShare, _more ][i],
+          ),
+        ),
+      ],
+    ],
+  );
+
+  Widget _preview(DocumentRecord record) {
+    // Existing M6 drafts and legacy approved quotes without frozen PDF bytes
+    // can still display their current saved fields using the approved
+    // Sign2Digital Quote Preview styling. This is NOT a signed/approved PDF.
+    if (_needsReadOnlyQuotePreview(record)) {
+      final quote = record.quote;
+      if (quote == null) {
+        return const LocalizedUiText(
+          'The saved quote preview is unavailable for this account.',
+          key: Key('document-quote-preview-unavailable'),
+          style: _label,
+        );
+      }
+      final isDraft = record.status.toLowerCase() == 'draft';
+      return Column(
+        key: const Key('document-read-only-quote-preview'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              isDraft
+                  ? 'DRAFT PREVIEW — saved quote details, not an approved PDF.'
+                  : 'UNVERIFIED QUOTE PREVIEW — the original approved PDF '
+                    'is unavailable. These are saved quote details, not '
+                    'the original approved or signed document.',
+              key: const Key('document-quote-preview-notice'),
+              style: const TextStyle(
+                fontFamily: 'Inter', fontSize: 12,
+                fontWeight: FontWeight.w500, color: AppColors.primary,
+              ),
+            ),
+          ),
+          Sign2DigitalFinancialDocumentSections(
+            document: quote, showSignature: false,
+          ).invoiceOrQuoteDocument(),
+        ],
+      );
+    }
+    if (_signed && !record.demoOnly &&
+        (!record.verifiedSignedPdfAvailable || widget.loadSignedPdf == null)) {
+      return const LocalizedUiText(
+        'The verified signed document is not available yet.',
+        key: Key('document-signed-pdf-unavailable'),
+        style: _label,
+      );
+    }
+    final hasWorkAcceptancePdf =
+        record.reportKind == ReportKind.workAcceptance &&
+        !record.demoOnly &&
+        (record.workAcceptance?.verifiedReportPdf?.isNotEmpty ?? false);
+    final addendumReady = record.category == DocumentCategory.addends &&
+        record.addendumDraftId != null &&
+        AddendumDraftSession.load(record.addendumDraftId!)?.isCreatedLocally ==
+            true;
+    if (record.quote == null &&
+        !record.verifiedSignedPdfAvailable &&
+        _linkedSignedQuote(record) == null &&
+        !hasWorkAcceptancePdf && !addendumReady) {
+      return const LocalizedUiText('No document preview is available.', style: _label);
+    }
+    return FutureBuilder<Uint8List?>(
+      future: _pdf(record),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const LocalizedUiText('Unable to load the PDF preview.', style: _label);
+        }
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final bytes = snapshot.data;
+        if (bytes == null) {
+          return const LocalizedUiText('No document preview is available.', style: _label);
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (record.demoOnly)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: LocalizedUiText(
+                  'DEMO PDF — not a verified signed document.',
+                  style: TextStyle(fontFamily: 'Inter', fontSize: 12,
+                    color: AppColors.primary),
+                ),
+              ),
+            SizedBox(
+              height: 480,
+              child: widget.pdfPreviewBuilder?.call(bytes) ?? PdfPreview(
+                key: const Key('document-pdf-preview'),
+                build: (_) async => bytes,
+                allowPrinting: false,
+                allowSharing: false,
+                canChangeOrientation: false,
+                canChangePageFormat: false,
+                useActions: false,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _related(DocumentRecord record) {
+    final linked = record.related.where((item) => item.id != record.id).toList();
+    if (linked.isEmpty) {
+      return const LocalizedUiText('No related documents are available.',
+        key: Key('document-related-empty'), style: _label);
+    }
+    return Column(children: [
+      for (var i = 0; i < linked.length; i++) ...[
+        Sign2DigitalQuoteSummaryCard(
+          quoteNumber: linked[i].number,
+          titleOverride: linked[i].title,
+          projectName: linked[i].project,
+          customerName: linked[i].customer,
+          status: linked[i].status,
+          documentDate: linked[i].timestamp,
+          listStyle: true,
+          onTap: () => Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+            builder: (_) => DocumentDetailsScreen(
+              documentId: linked[i].id,
+              document: widget.loadDocument != null &&
+                      (linked[i].id.startsWith('quote-') &&
+                              !linked[i].verifiedSignedPdfAvailable ||
+                          linked[i].id.startsWith('addendum-'))
+                  ? null : linked[i],
+              loadDocument: widget.loadDocument,
+              loadSignedPdf: widget.loadSignedPdf,
+              onAddVersion: widget.onAddVersion,
+              onAddAttachment: widget.onAddAttachment,
+              onDownloadAttachment: widget.onDownloadAttachment,
+              onViewSignatures: widget.onViewSignatures,
+              onApproveAddendum: widget.onApproveAddendum,
+              requestAddendumSignature: widget.requestAddendumSignature,
+            ),
+          )),
+        ),
+        if (i < linked.length - 1) const SizedBox(height: 20),
+      ],
+    ]);
+  }
+
+  Widget _body(DocumentRecord record) => SingleChildScrollView(
+    key: const Key('document-details-scroll'),
+    padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+    child: Center(child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth:
+          MediaQuery.sizeOf(context).width >= 900 ? double.infinity : 720),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Sign2DigitalQuoteSummaryCard(
+            detailsStyle: true,
+            quoteNumber: record.number,
+            titleOverride: record.title,
+            projectName: record.project,
+             onProjectTap: _canLinkJob(record) && !_linkingJob ? () => _linkJob(record) : null,
+            status: _linkedSignedQuote(record) != null ? 'Signed' : record.status,
+          ),
+          const SizedBox(height: 20),
+          if (_tab != 3) ...[
+            _actions(),
+            const SizedBox(height: 20),
+          ],
+          Stack(children: [
+            const Positioned(
+              bottom: 0, left: 0, right: 0,
+              child: Divider(height: 1, thickness: 1,
+                color: AppColors.lightBorder),
+            ),
+            Sign2DigitalDetailsTabs(
+              labels: tabs, selectedIndex: _tab,
+              onSelected: _selectTab,
+            ),
+          ]),
+          SizedBox(height: _tab == 3 ? 25 : 20),
+          if (_tab == 0) _details(record)
+          else if (_tab == 1) _preview(record)
+          else if (_tab == 2) _related(record)
+          else Sign2DigitalDocumentHistory(
+            document: record,
+            onViewSignatures: widget.onViewSignatures,
+            onOpenDocument: _selectTab,
+            canPreview: _historyCanPreview(record),
+            additionalEvents: _extraHistory),
+        ],
+      ),
+    )),
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.white,
+    body: SafeArea(child: Column(
+      children: [
+        Sign2DigitalHeader(translateTitle: true, title: 'Documents',
+          onBack: () => Navigator.of(context).maybePop()),
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator(
+                  key: Key('document-details-loading')))
+              : _denied
+                  ? const Center(child: LocalizedUiText('Permission denied for this document.'))
+                  : _loadError != null
+                      ? Center(child: TextButton(
+                          key: const Key('document-details-retry'),
+                          onPressed: _load, child: Text('$_loadError Retry')))
+                      : _record == null
+                          ? const Center(child: LocalizedUiText('Document not found.',
+                              key: Key('document-details-missing')))
+                          : _body(_record!),
+        ),
+        // Two equal-width actions for the current quote status. Other
+        // document categories retain their existing footer and four cards.
+        if (_record != null && _tab != 3 &&
+            _record!.category == DocumentCategory.quotes)
+          _quoteBottomActions(_record!),
+      ],
+    )),
+  );
+}
+).hasMatch(item.id));
+                final id = record.quote?.serverId ??
+                    int.tryParse(record.id.startsWith('quote-') ? record.id.substring(6) : '') ??
+                    (related.isNotEmpty ? int.tryParse(related.first.id.substring(6)) : null);
+                if (id == null) { _message('The original quotation is unavailable.'); return; }
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) openInvoiceCreation(context, quoteId: id);
+                });
+              },
+            ),
           if (_isApprovedUnsignedQuote(record) &&
               ActiveCompanySession.canWrite('quotes'))
             ListTile(
