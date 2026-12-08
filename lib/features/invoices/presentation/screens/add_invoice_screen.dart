@@ -2,6 +2,10 @@ import 'dart:convert';
 import '../../../../core/services/sign_api_client.dart';
 import '../../../profile/data/document_preferences_repository.dart';
 import '../../../jobs/data/local_job_photo_source.dart';
+import '../../../jobs/presentation/widgets/sign2digital_photo_source_card.dart';
+import '../../../jobs/presentation/widgets/sign2digital_photo_preview.dart';
+import '../../../quotes/presentation/widgets/sign2digital_quote_shadow_panel.dart';
+import '../../../quotes/data/remote_quote_repository.dart';
 import '../../../clients/data/remote_client_repository.dart';
 import '../../../clients/domain/client_profile.dart';
 import '../../../company/data/remote_company_repository.dart';
@@ -63,6 +67,7 @@ class AddInvoiceScreen extends StatefulWidget {
     this.voiceRecorderFactory,
     this.voiceExtractionService,
     this.datePicker,
+    this.photoSource,
   });
 
   final int selectedNavigationIndex;
@@ -80,6 +85,7 @@ class AddInvoiceScreen extends StatefulWidget {
   final VoiceRecorderService Function()? voiceRecorderFactory;
   final InvoiceVoiceExtractionService? voiceExtractionService;
   final Future<DateTime?> Function(BuildContext, DateTime)? datePicker;
+  final JobPhotoSource? photoSource;
 
   @override
   State<AddInvoiceScreen> createState() => _AddInvoiceScreenState();
@@ -91,6 +97,13 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   final _iban = TextEditingController();
   final _notes = TextEditingController();
   final _items = <InvoiceLineItem>[];
+  final _inheritedPhotos = <LocalJobPhotoSelection>[];
+  final _itemPhotos = Map<InvoiceLineItem, List<LocalJobPhotoSelection>>.identity();
+  late final JobPhotoSource _photoSource;
+  bool _photosPending = false;
+  static const _maxPhotos = 20;
+  List<LocalJobPhotoSelection> get _newPhotos => _items.expand((item) => _itemPhotos[item] ?? const <LocalJobPhotoSelection>[]).toList();
+  List<LocalJobPhotoSelection> get _allPhotos => [..._inheritedPhotos, ..._newPhotos];
   late final InvoiceRepository _repository;
   late final DepositRepository _deposits;
   JobModel? _job;
@@ -164,6 +177,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         (_repository is RemoteInvoiceRepository
             ? RemoteDepositRepository.shared:const DemoDepositRepository());
     final initial = widget.initialInvoice;
+    _photoSource = widget.photoSource ?? DeviceJobPhotoSource();
+    _inheritedPhotos.addAll(initial?.photos ?? _sourcePhotos(widget.sourceQuote));
     _invoiceTerms = initial?.terms ?? _sampleTerms;
     if (initial == null && DocumentPreferencesRepository.shared.available) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -223,6 +238,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     try {
       final client = await RemoteClientRepository.shared.getClient(id);
       if (!mounted || generation != _clientLoadGeneration || company != ActiveCompanySession.companyId || _clientId != client.id) return;
+      if (changing && !_quoteSourceLocked && _job == null) { _itemPhotos.clear(); }
       setState(() { _selectedClient = client; if (_client.text.trim().isEmpty) _client.text = client.companyName.isEmpty ? client.fullName : client.companyName; });
     } catch (_) { /* Existing verified source snapshots remain usable. */ }
   }
@@ -440,7 +456,19 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       _notice('Source has no priced work items. Add invoice items manually.');
       return;
     }
+    final company = ActiveCompanySession.companyId;
+    final importedPhotos = <LocalJobPhotoSelection>[];
+    if (selected['kind'] == 'approved_quote') {
+      try {
+        final quote = await RemoteQuoteRepository.shared.getQuote(selected['id'] as int);
+        if (!mounted || company != ActiveCompanySession.companyId || _job?.id != job.id) return;
+        if (quote.clientId != job.clientId || !quote.approvedLocally) return;
+        importedPhotos.addAll(_sourcePhotos(quote));
+      } catch (_) { if (mounted) _notice('Unable to load approved invoice sources.'); return; }
+    }
     setState((){
+      _itemPhotos.clear();
+      _inheritedPhotos..clear()..addAll(importedPhotos);
       _items..clear()..addAll(lines);
       final kind=selected['kind'];
       _sourceQuoteId=kind=='approved_quote'?selected['id'] as int:null;
@@ -470,7 +498,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
             selected: clients[i].id == _clientId, onTap: () => Navigator.of(sheet).pop(clients[i]))));
       if (client == null || !mounted || company != ActiveCompanySession.companyId) return;
       final changing = _clientId != null && _clientId != client.id;
-      if (changing && widget.initialInvoice != null && (_quoteSourceLocked || _job != null)) {
+      if (changing && widget.initialInvoice != null && (_quoteSourceLocked || _job != null || _inheritedPhotos.isNotEmpty)) {
         _notice('The client of a linked invoice cannot be changed.'); return;
       }
       if (changing && (_quoteSourceLocked || _job != null)) {
@@ -479,7 +507,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           confirmLabel: 'Change Client');
         if (!confirmed || !mounted || company != ActiveCompanySession.companyId) return;
         setState(() { _job = null; _sourceQuoteId = null; _sourceAddendaIds = []; _sourceVatBasisPoints = null;
-          _items.clear(); _availableDepositCandidates = []; _depositPaidMinor = 0; _notes.clear(); });
+          _items.clear(); _itemPhotos.clear(); _inheritedPhotos.clear(); _availableDepositCandidates = []; _depositPaidMinor = 0; _notes.clear(); });
       }
       setState(() { _selectedClient = client; _client.text = client.companyName.isEmpty ? client.fullName : client.companyName; _error = null; });
     } catch (_) { if (mounted) _notice('Unable to load clients. Please try again.'); }
@@ -539,7 +567,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         }
         setState(() {
           if (changingClient || changingSourceJob) {
-            _items.clear(); _notes.clear(); _sourceQuoteId = null;
+            _items.clear(); _itemPhotos.clear(); _inheritedPhotos.clear(); _notes.clear(); _sourceQuoteId = null;
             _sourceAddendaIds = []; _sourceVatBasisPoints = null;
           }
           if (_selectedClient?.id != job.clientId) _selectedClient = null;
@@ -636,11 +664,39 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     // against disposed controllers on iOS.
     final parts = (previous?.description ?? '').split('\n');
     var title = parts.first;
-    var description = parts.skip(1).join('\n');
+    final existingDescription = parts.skip(1).join('\n');
+    final selectedPhotos = <LocalJobPhotoSelection>[...?_itemPhotos[previous]];
+    var picking = false;
+    final company = ActiveCompanySession.companyId;
     var quantity = previous?.quantity.toString() ?? '1';
     var price = previous?.unitPriceMinor == null ? ''
         : (previous!.unitPriceMinor! / 100).toStringAsFixed(2);
     String? error;
+    Future<void> pick(BuildContext sheet, StateSetter update, {required bool camera}) async {
+      if (picking) return;
+      update(() { picking = true; error = null; });
+      try {
+        final List<LocalJobPhotoSelection> picked;
+        if (camera) {
+          final photo = await _photoSource.camera();
+          picked = photo == null ? [] : [photo];
+        } else { picked = await _photoSource.upload(); }
+        if (!mounted || !sheet.mounted || company != ActiveCompanySession.companyId) return;
+        final next = [...selectedPhotos];
+        final other = [..._inheritedPhotos, ..._items.where((item) => !identical(item, previous)).expand((item) => _itemPhotos[item] ?? const <LocalJobPhotoSelection>[])];
+        final seen = [...other, ...next].map((p) => base64Encode(p.bytes)).toSet();
+        for (final photo in picked) {
+          DeviceJobPhotoSource.validate(photo.name, photo.bytes);
+          if (photo.bytes.length > 10 * 1024 * 1024) throw const FormatException('Invoice attachment exceeds 10 MB.');
+          if (!seen.add(base64Encode(photo.bytes))) continue;
+          if (other.length + next.length >= _maxPhotos) throw const FormatException('Maximum 20 attachments.');
+          next.add(photo);
+        }
+        update(() => selectedPhotos..clear()..addAll(next));
+      } catch (e) {
+        if (sheet.mounted) update(() => error = e is FormatException ? e.message : 'Photo could not be saved. Try again or check permissions.');
+      } finally { if (sheet.mounted) update(() => picking = false); }
+    }
     await showSign2DigitalBottomSheet<void>(
         context: context, isScrollControlled: true,
         builder: (sheet) => StatefulBuilder(
@@ -663,10 +719,6 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                     leadingIcon: Icons.description_outlined, initialValue: title,
                     onChanged: (value) => title = value),
                   const SizedBox(height: 15),
-                  Sign2DigitalInputField(inputKey: const Key('invoice-item-notes'),
-                    label: 'Description', hintText: 'Description', iconAsset: '', leadingIcon: Icons.notes,
-                    initialValue: description, onChanged: (value) => description = value),
-                  const SizedBox(height: 15),
                   Sign2DigitalInputField(inputKey: const Key('invoice-item-quantity'),
                     label: 'Quantity', hintText: '1', iconAsset: '',
                     leadingIcon: Icons.numbers, initialValue: quantity,
@@ -677,6 +729,18 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                     hintText: 'Leave blank if not priced', iconAsset: '', leadingIcon: Icons.payments_outlined,
                     initialValue: price, keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     onChanged: (value) => price = value),
+                  const SizedBox(height: 15),
+                  _photoGrid(selectedPhotos, onRemove: picking ? null : (i) => update(() => selectedPhotos.removeAt(i))),
+                  if (selectedPhotos.isNotEmpty) const SizedBox(height: 12),
+                  IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Expanded(child: Sign2DigitalPhotoSourceCard(key: const Key('invoice-item-upload'),
+                      decoration: Sign2DigitalQuoteShadowPanel.decoration, title: 'Upload', description: 'Choose existing photos',
+                      iconAsset: 'assets/icons/cloud-upload-outlined.svg', enabled: !picking, onTap: () => pick(sheet, update, camera: false))),
+                    const SizedBox(width: 16),
+                    Expanded(child: Sign2DigitalPhotoSourceCard(key: const Key('invoice-item-camera'),
+                      decoration: Sign2DigitalQuoteShadowPanel.decoration, title: 'Camera', description: 'Take a photo',
+                      iconAsset: 'assets/icons/camera-outlined.svg', enabled: !picking, onTap: () => pick(sheet, update, camera: true))),
+                  ])),
                   if (error != null) ...[
                     const SizedBox(height: 10),
                     Text(AppStrings.of(sheet).tr(error!), style:
@@ -688,7 +752,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                       TextButton(
                         key: const Key('invoice-item-remove'),
                         onPressed: () {
-                          setState(() => _items.removeAt(index));
+                          if (picking) return;
+                          setState(() { _itemPhotos.remove(_items[index]); _items.removeAt(index); });
                           Navigator.of(sheet).pop();
                         }, child: const LocalizedUiText('Remove')),
                       const Spacer(),
@@ -697,6 +762,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                       key: const Key('invoice-item-apply'),
                       label: index == null ? 'Add Additional Item' : 'Update item',
                       labelWeight: FontWeight.w600,
+                      enabled: !picking,
                       onPressed: () {
                         final qty = int.tryParse(quantity.trim());
                         final unit = price.trim().isEmpty
@@ -705,15 +771,16 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                             qty == null || qty <= 0 || qty > 100000 ||
                             (price.trim().isNotEmpty && unit == null)) {
                           update(() => error =
-                            'Enter a description, valid quantity and price.');
+                            'Enter a title, valid quantity and price.');
                           return;
                         }
                         final value = InvoiceLineItem(
-                          description: [title.trim(), if (description.trim().isNotEmpty) description.trim()].join('\n'),
+                          description: [title.trim(), if (existingDescription.trim().isNotEmpty) existingDescription.trim()].join('\n'),
                           quantity: qty, unitPriceMinor: unit);
                         setState(() {
                           if (index == null) { _items.add(value); }
-                          else { _items[index] = value; }
+                          else { _itemPhotos.remove(_items[index]); _items[index] = value; }
+                          _itemPhotos[value] = List.of(selectedPhotos);
                           _error = null;
                         });
                         Navigator.of(sheet).pop();
@@ -834,6 +901,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         _notes.text = result.notes!;
       }
       if (result.items.isNotEmpty && (replace || _items.isEmpty)) {
+        _itemPhotos.clear();
         _items
           ..clear()
           ..addAll(result.items.map((line) => InvoiceLineItem(
@@ -906,11 +974,10 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     }
   }
 
-  List<LocalJobPhotoSelection> _sourcePhotos() {
+  List<LocalJobPhotoSelection> _sourcePhotos(QuoteReviewDraft? quote) {
     final photos = <LocalJobPhotoSelection>[];
-    if (!_quoteSourceLocked) return photos;
     final seen = <String>{};
-    for (final item in widget.sourceQuote?.items ?? <QuoteReviewWorkItem>[]) {
+    for (final item in quote?.items ?? <QuoteReviewWorkItem>[]) {
       for (final encoded in item.photos) {
         if (!seen.add(encoded)) continue;
         final bytes = base64Decode(encoded);
@@ -973,7 +1040,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         billingAddress: _selectedClient?.address ?? (_quoteSourceLocked ? widget.sourceQuote?.billingAddress : null) ?? initial?.billingAddress ?? client?.address ?? '',
         clientEmail: _selectedClient?.email ?? (_quoteSourceLocked ? widget.sourceQuote?.clientEmail : null) ?? initial?.clientEmail ?? client?.email ?? '',
         clientPhone: _selectedClient?.phone ?? (_quoteSourceLocked ? widget.sourceQuote?.clientPhone : null) ?? initial?.clientPhone ?? client?.phone ?? '',
-        photos: initial?.photos ?? _sourcePhotos(),
+        photos: List.unmodifiable(_allPhotos),
       );
   }
 
@@ -1034,11 +1101,18 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         return;
       }
       final saved = _persistedInvoice ?? (widget.initialInvoice == null
-          ? await remote.createInvoice(draft, copyQuotePhotos: _quoteSourceLocked && widget.sourceQuote != null)
+          ? await remote.createInvoice(draft, copyQuotePhotos: _quoteSourceLocked)
           : await remote.updateInvoice(draft));
       _persistedInvoice = saved;
       persisted = saved;
       if (!active()) return;
+      if (_newPhotos.isNotEmpty && saved.lifecycleStatus == 'draft') {
+        stage = 'Attached Photos';
+        _photosPending = true;
+        await remote.appendPhotos(saved.id, _newPhotos);
+        if (!active()) return;
+        _photosPending = false;
+      }
       if (!send) {
         _notice('Invoice draft saved.');
         Navigator.of(context).pop(saved);
@@ -1111,6 +1185,26 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       if (mounted) setState(() => _saving = false);
     }
   }
+
+  Widget _photoGrid(List<LocalJobPhotoSelection> photos, {void Function(int)? onRemove}) {
+    final images = photos.where((p) => !p.name.toLowerCase().endsWith('.pdf')).toList();
+    if (images.isEmpty) return const SizedBox.shrink();
+    return LayoutBuilder(builder: (context, bounds) {
+      final width = (bounds.maxWidth - 16) / 3;
+      return Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final photo in images) SizedBox(width: width, child: Sign2DigitalPhotoPreview(
+          bytes: photo.bytes, showDemo: false, compactTile: true,
+          showRemove: onRemove != null, onRemove: () => onRemove?.call(photos.indexOf(photo)))),
+      ]);
+    });
+  }
+
+  Widget _invoicePhotos() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    const LocalizedUiText('Attached Photos', style: TextStyle(fontFamily: 'Inter', fontSize: 16,
+      fontWeight: FontWeight.w600, color: AppColors.dark)),
+    const SizedBox(height: 10),
+    _photoGrid(_allPhotos),
+  ]);
 
   Widget _itemsTable() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1223,7 +1317,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           const SizedBox(height: 8),
         ],
         Row(children: [
-          Expanded(child: _draftAction(_persistedInvoice == null ? 'Save Draft' : 'Done', const Key('invoice-create-save'), () { if (_persistedInvoice != null) { Navigator.of(context).pop(_persistedInvoice); } else { _save(); } })),
+          Expanded(child: _draftAction(_persistedInvoice == null || _photosPending ? 'Save Draft' : 'Done', const Key('invoice-create-save'), () { if (_persistedInvoice != null && !_photosPending) { Navigator.of(context).pop(_persistedInvoice); } else { _save(); } })),
           const SizedBox(width: 10),
           Expanded(child: _draftAction('Preview', const Key('invoice-create-preview'), _previewDraft)),
         ]),
@@ -1310,6 +1404,9 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
             _itemsTable(),
             const SizedBox(height: 10),
             _summary(),
+            if (_allPhotos.any((p) => !p.name.toLowerCase().endsWith('.pdf'))) ...[
+              const SizedBox(height: 20), _invoicePhotos(),
+            ],
             const SizedBox(height: 20),
             Sign2DigitalInputField(
               key: const Key('invoice-create-notes'),
