@@ -188,10 +188,12 @@ void main() {
     );
     await _launch(tester, AddInvoiceScreen(repository: repository,
       depositRepository: _Deposits(), jobs: const [], sourceQuote: quote,
+      initialIban: 'CH93 0076 2011 6238 5295 7',
       initialItems: const [InvoiceLineItem(description: 'Original work',
         quantity: 1, unitPriceMinor: 20000)],
     ));
-    expect(find.byKey(const Key('invoice-create-job')), findsNothing);
+    expect(find.byKey(const Key('invoice-create-job')), findsOneWidget);
+    expect(find.byKey(const Key('create-with-ai-voice-button')), findsOneWidget);
     expect(find.text('Quote # Q-031'), findsOneWidget);
     await _scroll(tester, 'invoice-add-item');
     expect(find.text('Original work'), findsOneWidget);
@@ -214,6 +216,40 @@ void main() {
     expect(repository.saved?.sourceQuoteId, 31);
     expect(repository.saved?.totalMinor, 27025);
     expect(repository.saved?.items.length, 2);
+    expect(quote.items.length, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('quote voice appends extra work without replacing the quotation', (tester) async {
+    final repository = _Invoices();
+    final voice = _Voice();
+    final recorder = _Recorder();
+    final quote = QuoteReviewDraft(id: 'quote-32', serverId: 32, clientId: '7',
+      clientName: 'Marie Dubois', quoteNumber: 'Q-032', date: DateTime(2026, 12, 8),
+      vatBasisPoints: 810, approvedLocally: true, serverStatus: 'approved',
+      items: [QuoteReviewWorkItem(id: '1', title: 'Original work', description: '',
+        quantity: '1', unitPrice: '200.00')]);
+    await _launch(tester, AddInvoiceScreen(repository: repository,
+      depositRepository: _Deposits(), jobs: const [], sourceQuote: quote,
+      initialIban: 'CH93 0076 2011 6238 5295 7',
+      initialItems: const [InvoiceLineItem(description: 'Original work',
+        quantity: 1, unitPriceMinor: 20000)],
+      voiceRecorderFactory: () => recorder, voiceExtractionService: voice));
+    await tester.tap(find.byKey(const Key('create-with-ai-voice-button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const Key('voice-save')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    voice.completer.complete(const InvoiceVoiceSuggestion(clientName: 'Another client',
+      items: [InvoiceVoiceLine(description: 'Extra work', quantity: 1, unitPriceMinor: 5000)]));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('invoice-create-save')));
+    await tester.pumpAndSettle();
+    expect(repository.saved?.clientName, 'Marie Dubois');
+    expect(repository.saved?.sourceQuoteId, 32);
+    expect(repository.saved?.totalMinor, 27025);
+    expect(repository.saved?.items.map((i) => i.description), ['Original work','Extra work']);
     expect(quote.items.length, 1);
     expect(tester.takeException(), isNull);
   });
