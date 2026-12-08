@@ -157,7 +157,7 @@ void main() {
   testWidgets('Figma fields, shared document table and summary are present',
       (tester) async {
     await _launch(tester, const AddInvoiceScreen());
-    expect(find.text('Invoices'), findsOneWidget);
+    expect(find.text('Create Invoice'), findsOneWidget);
     expect(find.text('Create with AI Voice'), findsOneWidget);
     await _scroll(tester, 'invoice-create-due-date');
     expect(find.text('Due Date'), findsOneWidget);
@@ -168,7 +168,11 @@ void main() {
     expect(find.text('Deposit Paid'), findsOneWidget);
     expect(find.text('Amount Due'), findsOneWidget);
     await _scroll(tester, 'invoice-create-save');
-    expect(find.text('Create Invoice'), findsOneWidget);
+    expect(find.text('Save Draft'), findsOneWidget);
+    expect(find.text('Preview'), findsOneWidget);
+    expect(find.text('Send to Customer'), findsOneWidget);
+    expect(tester.getCenter(find.byKey(const Key('invoice-create-save'))).dy,
+      tester.getCenter(find.byKey(const Key('invoice-create-preview'))).dy);
     expect(tester.takeException(), isNull);
   });
 
@@ -179,7 +183,7 @@ void main() {
       clientName: 'Marie Dubois', quoteNumber: 'Q-031',
       date: DateTime(2026, 12, 8), vatBasisPoints: 810,
       approvedLocally: true, serverStatus: 'approved',
-      items: [QuoteReviewWorkItem(id: '1', title: 'Original work',
+      items: [QuoteReviewWorkItem(id: '1', title: 'Original work', description: '',
         quantity: '1', unitPrice: '200.00')],
     );
     await _launch(tester, AddInvoiceScreen(repository: repository,
@@ -198,7 +202,12 @@ void main() {
     await tester.enterText(find.byKey(const Key('invoice-item-unit-price')), '50.00');
     await tester.tap(find.byKey(const Key('invoice-item-apply')));
     await tester.pumpAndSettle();
-    await _scroll(tester, 'invoice-create-save');
+    await tester.tap(find.byKey(const Key('invoice-create-preview')));
+    await tester.pumpAndSettle();
+    expect(find.text('Invoice Preview'), findsOneWidget);
+    expect(repository.saved, isNull);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('invoice-create-save')));
     await tester.pumpAndSettle();
     expect(repository.saved?.jobId, isNull);
