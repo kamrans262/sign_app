@@ -53,13 +53,14 @@ class Sign2DigitalFinancialDocumentSections {
         child: child,
       );
 
-  Widget _dateLine(String label, String value) => Row(
-    crossAxisAlignment: CrossAxisAlignment.center,
+  Widget _dateLine(String label, String value, double labelWidth) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Flexible(child: LocalizedUiText(label, textAlign: TextAlign.right,
+      SizedBox(width: labelWidth, child: LocalizedUiText(label,
+        textAlign: TextAlign.right,
         style: _text(12, weight: FontWeight.w600))),
       const SizedBox(width: 6),
-      Flexible(flex: 2, child: FittedBox(
+      Expanded(child: FittedBox(
         fit: BoxFit.scaleDown,
         alignment: Alignment.centerLeft,
         child: Text(value, maxLines: 1, softWrap: false,
@@ -70,11 +71,11 @@ class Sign2DigitalFinancialDocumentSections {
 
   Widget _billingSection() => LayoutBuilder(
     builder: (context, constraints) {
-      final billTo = Column(
+      final heading = LocalizedUiText('Bill To:',
+        style: _text(14, weight: FontWeight.w600));
+      final client = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          LocalizedUiText('Bill To:', style: _text(14, weight: FontWeight.w600)),
-          const SizedBox(height: 9),
           for (final value in [
             document.clientName, document.billingAddress,
             document.clientEmail, document.clientPhone,
@@ -84,31 +85,33 @@ class Sign2DigitalFinancialDocumentSections {
           ],
         ],
       );
-      final dates = Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _dateLine('Date:', _date(context, document.date)),
-          const SizedBox(height: 9),
-          _dateLine(dateLabel, _date(context, document.validUntil)),
-        ],
+      final narrow = constraints.maxWidth < 320;
+      final dateWidth = narrow ? constraints.maxWidth
+          : constraints.maxWidth < 420 ? constraints.maxWidth * .52 : 210.0;
+      final labelWidth = (dateWidth * .44).clamp(64.0, 92.0).toDouble();
+      final dates = SizedBox(
+        key: const Key('quote-preview-date-block'),
+        width: dateWidth,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _dateLine('Date:', _date(context, document.date), labelWidth),
+            const SizedBox(height: 9),
+            _dateLine(dateLabel, _date(context, document.validUntil), labelWidth),
+          ],
+        ),
       );
-      if (constraints.maxWidth < 340) {
-        return Column(crossAxisAlignment: CrossAxisAlignment.start,
-          children: [billTo, const SizedBox(height: 15), dates]);
-      }
-      // Keep the right edge of the dates aligned with the Quote number above.
-      // A compact right-hand column moves the dates right on portrait phones,
-      // while the bill-to details retain the remaining available space.
-      final dateWidth = constraints.maxWidth < 420
-          ? constraints.maxWidth * .52 : 210.0;
-      return Row(crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: billTo),
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        heading,
+        const SizedBox(height: 9),
+        if (narrow) ...[
+          client, const SizedBox(height: 15), dates,
+        ] else Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: client),
           const SizedBox(width: 12),
-          SizedBox(key: const Key('quote-preview-date-block'),
-            width: dateWidth, child: Padding(
-              padding: const EdgeInsets.only(top: 28), child: dates)),
-        ]);
+          dates,
+        ]),
+      ]);
     },
   );
 
