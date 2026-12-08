@@ -595,7 +595,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                         quoteNumber: record.number,
                         titleOverride: _invoices.containsKey(record.id)
                           ? '${AppStrings.of(context).tr('Invoice')} # ${record.number}' : record.title,
-                        projectName: _invoices[record.id]?.formattedAmount ?? record.project,
+                        projectName: _invoices.containsKey(record.id) && record.project.isEmpty
+                            ? AppStrings.of(context).tr('Not linked to a job') : record.project,
+                        amountText: _invoices[record.id]?.formattedAmount,
                         customerName: record.customer,
                         documentDate: record.timestamp,
                         status: record.status,
