@@ -29,6 +29,8 @@ class DocumentPreferences {
 
   static const quoteTerms = 'This quotation is valid until the stated date. Work begins upon acceptance and receipt of the agreed deposit, where applicable. Additional work requires customer approval and may incur extra charges. Estimated schedules may change due to unforeseen circumstances or material availability. Payment follows the agreed terms. Applicable taxes are shown in the quotation.';
   static const quoteEmail = 'Hi {client},\n\nPlease find your quote attached.\n\nIf you have any questions please let me know.\n\nBest Regards\nSign2Digital';
+  static const invoiceTerms = 'Payment is due by the stated due date. Please include the invoice number with your payment. Additional work listed on this invoice is charged as agreed. Contact us if you have any questions regarding this invoice.';
+  static const invoiceEmail = 'Hello {client},\n\nPlease find your invoice {number} attached.\n\nPayment is due by {date}. Please contact us if you have any questions.\n\nBest regards,\nSign2Digital';
   static const quoteShort = 'Hi {client},\n\nPlease find your quote {number} attached.\n\nBest regards,\nSign2Digital';
 }
 
