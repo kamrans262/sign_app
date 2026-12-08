@@ -44,8 +44,8 @@ QuoteReviewDraft invoicePreviewDocument(InvoiceRecord record, {bool includePhoto
         for (var i = 0; i < record.items.length; i++)
           QuoteReviewWorkItem(
             id: 'invoice-line-$i',
-            title: record.items[i].description,
-            description: '',
+            title: record.items[i].description.split('\n').first,
+            description: record.items[i].description.split('\n').skip(1).join('\n'),
             photos: i == 0 && includePhotos ? [for (final photo in record.photos) if (!photo.name.toLowerCase().endsWith('.pdf')) base64Encode(photo.bytes)] : null,
             quantity: record.items[i].quantity.toString(),
             unitPrice: record.items[i].unitPriceMinor == null
