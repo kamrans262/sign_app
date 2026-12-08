@@ -248,6 +248,8 @@ void main() {
     final date = find.text('3 November 2026');
     final valid = find.text('28 November 2026');
     expect(block, findsOneWidget);
+    final clientName = find.text('Flutter Db');
+    expect((tester.getTopLeft(date).dy - tester.getTopLeft(clientName).dy).abs(), lessThan(1));
     expect((tester.getTopLeft(date).dx - tester.getTopLeft(valid).dx).abs(),
       lessThan(1));
     expect((tester.getTopRight(block).dx -
