@@ -12,6 +12,7 @@ InvoiceRecord _invoice({
   List<InvoicePaymentRecord> payments = const [],
   List<InvoiceHistoryEvent> history = const [],
   String lifecycleStatus = 'draft',
+  DateTime? sentAt,
 }) => InvoiceRecord(
   id: 'detail-test',
   number: 'INV-2026-0098',
@@ -24,6 +25,7 @@ InvoiceRecord _invoice({
   jobId: 'labour-demo-riverside',
   status: status,
   lifecycleStatus: lifecycleStatus,
+  sentAt: sentAt,
   vatBasisPoints: 810,
   items: items,
   payments: payments,
@@ -39,12 +41,14 @@ Future<void> _open(WidgetTester tester, InvoiceRecord invoice, {
   InvoiceRepository? repository,
   InvoicePdfAction? onDownload,
   InvoicePdfAction? onSend,
+  bool fromDocuments = false,
 }) async {
   await tester.pumpWidget(MaterialApp(home: InvoiceDetailsScreen(
     invoice: invoice,
     repository: repository ?? const DemoInvoiceRepository(),
     onDownload: onDownload,
     onSend: onSend,
+    fromDocuments: fromDocuments,
   )));
   await tester.pumpAndSettle();
 }
@@ -78,6 +82,44 @@ Future<void> _selectTab(WidgetTester tester, int index) async {
 
 void main() {
   setUp(DemoInvoiceRepository.clearLocalChanges);
+
+  testWidgets('document invoice actions follow actual delivery and payment', (tester) async {
+    await _open(tester, _invoice(status: InvoiceStatus.draft, items: _items), fromDocuments: true);
+    final edit = find.byKey(const Key('invoice-details-edit'));
+    final preview = find.byKey(const Key('invoice-details-preview'));
+    final send = find.byKey(const Key('invoice-details-send-draft'));
+    final paid = find.byKey(const Key('invoice-details-mark-paid'));
+    expect(edit, findsOneWidget);
+    expect(preview, findsOneWidget);
+    expect(send, findsOneWidget);
+    expect(tester.getCenter(edit).dy, tester.getCenter(preview).dy);
+    expect(tester.getSize(send).width, greaterThan(tester.getSize(edit).width));
+    await tester.pumpWidget(const SizedBox());
+    await _open(tester, _invoice(status: InvoiceStatus.pending, lifecycleStatus: 'approved', items: _items), fromDocuments: true);
+    expect(send, findsOneWidget);
+    expect(paid, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await _open(tester, _invoice(status: InvoiceStatus.pending, lifecycleStatus: 'sent', items: _items), fromDocuments: true);
+    expect(send, findsNothing);
+    expect(edit, findsNothing);
+    expect(paid, findsOneWidget);
+    expect(tester.getCenter(preview).dy, tester.getCenter(paid).dy);
+    await tester.pumpWidget(const SizedBox());
+    await _open(tester, _invoice(status: InvoiceStatus.paid, lifecycleStatus: 'sent', items: _items), fromDocuments: true);
+    expect(edit, findsNothing);
+    expect(send, findsNothing);
+    expect(paid, findsNothing);
+    expect(preview, findsOneWidget);
+    expect(find.byKey(const Key('invoice-details-download')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('Payment pending is not proof of email delivery', () {
+    expect(_invoice(lifecycleStatus: 'approved').deliveryConfirmed, isFalse);
+    expect(_invoice(lifecycleStatus: 'sent').deliveryConfirmed, isTrue);
+    expect(_invoice(lifecycleStatus: 'approved', sentAt: DateTime(2026, 12, 8)).deliveryConfirmed, isTrue);
+  });
+
 
   testWidgets('Details reuse real status, calculated amounts and copy job',
       (tester) async {
