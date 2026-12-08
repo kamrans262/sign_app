@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -20,7 +21,7 @@ import '../../domain/invoice_record.dart';
 import '../../data/remote_invoice_repository.dart';
 import '../../services/invoice_pdf_service.dart';
 
-QuoteReviewDraft invoicePreviewDocument(InvoiceRecord record) {
+QuoteReviewDraft invoicePreviewDocument(InvoiceRecord record, {bool includePhotos = true}) {
     return QuoteReviewDraft(
       id: record.id,
       jobId: record.jobId,
@@ -45,6 +46,7 @@ QuoteReviewDraft invoicePreviewDocument(InvoiceRecord record) {
             id: 'invoice-line-$i',
             title: record.items[i].description,
             description: '',
+            photos: i == 0 && includePhotos ? [for (final photo in record.photos) if (!photo.name.toLowerCase().endsWith('.pdf')) base64Encode(photo.bytes)] : null,
             quantity: record.items[i].quantity.toString(),
             unitPrice: record.items[i].unitPriceMinor == null
                 ? '' : (record.items[i].unitPriceMinor! / 100)
@@ -105,7 +107,7 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
       'Sign2Digital_Invoice_${_record.number.replaceAll(
         RegExp(r'[^A-Za-z0-9_-]'), '_')}.pdf';
 
-  QuoteReviewDraft get _document => invoicePreviewDocument(_record);
+  QuoteReviewDraft get _document => invoicePreviewDocument(_record, includePhotos: widget.creationPreview);
 
   void _notice(String text) {
     if (!mounted) { return; }
@@ -181,7 +183,7 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: bounds.maxWidth < 320 ? 1 : 2,
+        crossAxisCount: 3,
         mainAxisSpacing: 15,
         crossAxisSpacing: 15,
         mainAxisExtent: 120,
@@ -289,12 +291,14 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 sections.invoiceOrQuoteDocument(),
+                if (!widget.creationPreview && (_record.photos.isNotEmpty || _editableAttachments)) ...[
+                  const SizedBox(height: 20), _photos(),
+                ],
                 const SizedBox(height: 20),
                 sections.paymentDetails(),
                 const SizedBox(height: 20),
                 sections.terms(),
                 const SizedBox(height: 20),
-                if (_record.photos.isNotEmpty || _editableAttachments) _photos(),
                 const SizedBox(height: 25),
                 if (!widget.creationPreview) Row(children: [
                   Expanded(child: Sign2DigitalOutlinedButton(
