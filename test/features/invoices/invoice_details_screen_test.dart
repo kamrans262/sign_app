@@ -228,7 +228,7 @@ void main() {
       scrollable: find.descendant(
         of: find.byKey(const Key('invoice-create-scroll')),
         matching: find.byType(Scrollable)).first);
-    expect(find.text('Save Changes'), findsOneWidget);
+    expect(find.text('Save Draft'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
