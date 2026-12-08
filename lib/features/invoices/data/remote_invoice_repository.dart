@@ -86,6 +86,7 @@ class RemoteInvoiceRepository extends InvoiceRepository {
     return InvoiceRecord(
       id:'invoice-$id',number:(row['number']??'').toString(),
       project:(row['job']??'').toString(),jobId:job?.toString(),
+      clientId:row['client_id']?.toString(),
       clientName:(row['client_name']??'').toString(),
       amount:total/100.0,date:_date(row['invoice_date']),
       dueDate:_date(row['due_date']),
@@ -375,6 +376,19 @@ class RemoteInvoiceRepository extends InvoiceRepository {
       result['request_key']=draft.id;
     }
     return result;
+  }
+
+  Future<InvoiceRecord> linkJob(String identifier, String jobId) async {
+    final company = _company(), id = _id(identifier);
+    final job = int.tryParse(jobId);
+    if (job == null || job < 1) throw const SignApiException('Invalid job.');
+    await _api.request('PATCH','/api/v1/invoices/$id/job',
+      companyScoped:true,data:{'job_id':job});
+    _check(company);
+    final record = await invoiceDetail(identifier);
+    _check(company);
+    if (record.jobId != jobId) throw const SignApiException('Job link was not confirmed.');
+    return record;
   }
 
   /// Create and return the server-assigned invoice number immediately.
