@@ -558,7 +558,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
         builder: (_) => InvoicePreviewScreen(
           invoice: _record,
           repository: widget.repository,
-          creationPreview: _quoteStyle,
+          creationPreview: _quoteStyle && _isDraft,
           selectedNavigationIndex: widget.selectedNavigationIndex,
           onNavigationSelected: widget.onNavigationSelected,
         ),
@@ -629,7 +629,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       ));
     } catch (error) {
       if (active()) {
-        try { final latest = await repository.invoiceDetail(_record.id); if (active()) setState(() => _record = latest); } catch (_) {}
+        try { final latest = await repository.invoiceDetail(_record.id, includeAttachments: false); if (active()) setState(() => _record = latest.withPhotos(_record.photos)); } catch (_) {}
         if (active() && !await Sign2DigitalSubscriptionGate.handle(context, error)) {
           _notice(error is SignApiException ? error.message : 'Unable to confirm invoice delivery.');
         }
