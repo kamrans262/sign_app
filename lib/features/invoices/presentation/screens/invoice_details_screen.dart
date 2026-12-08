@@ -591,7 +591,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       if (sent.lifecycleStatus != 'sent') throw StateError('Invoice delivery not verified.');
       await Sign2DigitalNavigation.open<void>(context, DocumentSignedSuccessScreen.created(
         title: 'Invoice Created!', documentLabel: 'Invoice', number: sent.number,
-        projectName: sent.clientName, sent: true, createdAt: sent.createdAt ?? sent.sentAt,
+        projectName: sent.clientName, sent: true, createdAt: sent.createdAt ?? sent.sentAt, createdBy: sent.createdBy,
         onPreviewQuote: (successContext) async {
           await Sign2DigitalNavigation.open<void>(successContext, InvoicePreviewScreen(
             invoice: sent, repository: repository, creationPreview: true));
