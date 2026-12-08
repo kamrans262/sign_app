@@ -375,10 +375,10 @@ class RemoteInvoiceRepository extends InvoiceRepository {
   }
 
   /// Create and return the server-assigned invoice number immediately.
-  Future<InvoiceRecord> createInvoice(InvoiceRecord invoice) async {
+  Future<InvoiceRecord> createInvoice(InvoiceRecord invoice, {bool copyQuotePhotos = false}) async {
     final company=_company();
     final response=_data(await _api.post('/api/v1/invoices',
-      companyScoped:true,data:_fields(invoice)));
+      companyScoped:true,data:{..._fields(invoice), if(copyQuotePhotos) 'copy_quote_photos':true}));
     _check(company);
     final saved=_record(response['invoice'],company);
     // Legacy invoice records may still have their historical numbering.
