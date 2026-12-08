@@ -107,6 +107,9 @@ class InvoiceRecord {
   final int? sourceQuoteId;
   final List<int> sourceAddendaIds;
 
+  /// Payment Pending alone does not prove that a customer email was sent.
+  bool get deliveryConfirmed => lifecycleStatus == 'sent' || sentAt != null || status == InvoiceStatus.sent;
+
   int get receivedMinor => payments.where((p) =>
       p.status.toLowerCase() == 'paid').fold<int>(0,
       (sum, payment) => sum + payment.amountMinor);
