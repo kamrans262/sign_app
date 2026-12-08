@@ -422,7 +422,7 @@ class _ClientsScreenState extends State<ClientsScreen> with WidgetsBindingObserv
 
   Future<void> _openHomeRoute(Widget screen) async {
     await Sign2DigitalNavigation.open<void>(context, screen);
-    if (mounted) setState(() => _homeRevision++);
+    if (mounted) setState(() { _homeRevision++; _documentsRevision++; });
   }
 
   Future<void> _createJobFromHome() async {
@@ -762,6 +762,7 @@ class _ClientsScreenState extends State<ClientsScreen> with WidgetsBindingObserv
                   ) : const SizedBox.shrink(),
                   ActiveCompanySession.canRead('documents') ? DocumentsScreen(
                     repository: widget.documentRepository,
+                    invoiceRepository: widget.invoiceRepository,
                     initialCategory: _documentsCategory,
                     refreshRevision: _documentsRevision,
                   ) : const SizedBox.shrink(),
