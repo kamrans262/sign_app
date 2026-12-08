@@ -214,7 +214,9 @@ void main() {
     expect(find.text('Original work'), findsOneWidget);
     await _scroll(tester, 'invoice-create-photo-gallery');
     expect(find.byKey(const ValueKey('invoice-photo-quote-photo-1')), findsOneWidget);
-    await _scroll(tester, 'invoice-add-item');
+    await tester.scrollUntilVisible(find.byKey(const Key('invoice-add-item')), -140,
+      scrollable: find.descendant(of: find.byKey(const Key('invoice-create-scroll')), matching: find.byType(Scrollable)).first);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('invoice-add-item')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('invoice-item-notes')), findsNothing);
@@ -227,6 +229,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('invoice-item-camera')));
     await tester.tap(find.byKey(const Key('invoice-item-camera')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('invoice-item-apply')));
     await tester.ensureVisible(find.byKey(const Key('invoice-item-apply')));
     await tester.tap(find.byKey(const Key('invoice-item-apply')));
     await tester.pumpAndSettle();
@@ -311,6 +314,7 @@ void main() {
         find.byKey(const Key('invoice-item-quantity')), '2');
     await tester.enterText(
         find.byKey(const Key('invoice-item-unit-price')), '65.50');
+    await tester.ensureVisible(find.byKey(const Key('invoice-item-apply')));
     await tester.tap(find.byKey(const Key('invoice-item-apply')));
     await tester.pumpAndSettle();
     expect(find.text('Repair kitchen tap'), findsOneWidget);
@@ -325,6 +329,7 @@ void main() {
     await _scroll(tester, 'invoice-add-item');
     await tester.tap(find.byKey(const Key('invoice-add-item')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('invoice-item-apply')));
     await tester.tap(find.byKey(const Key('invoice-item-apply')));
     await tester.pumpAndSettle();
     expect(find.text('Enter a description, valid quantity and price.'),
@@ -337,6 +342,7 @@ void main() {
         find.byKey(const Key('invoice-item-quantity')), '1');
     await tester.enterText(
         find.byKey(const Key('invoice-item-unit-price')), '20.00');
+    await tester.ensureVisible(find.byKey(const Key('invoice-item-apply')));
     await tester.tap(find.byKey(const Key('invoice-item-apply')));
     await tester.pumpAndSettle();
     expect(find.text('Materials'), findsOneWidget);
