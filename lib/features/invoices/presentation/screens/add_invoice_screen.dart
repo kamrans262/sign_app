@@ -826,7 +826,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       if (initial == null) {
         if (_repository is RemoteInvoiceRepository) {
           final created = await _repository
-              .createInvoice(draft);
+              .createInvoice(draft, copyQuotePhotos: widget.sourceQuote != null);
           if (!mounted) return;
           if (widget.onCreated != null) {
             await widget.onCreated!(context, created);
