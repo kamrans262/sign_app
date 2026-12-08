@@ -1049,7 +1049,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           _persistedInvoice = current;
           if (!active()) return;
           stage = 'Send to Customer';
-          if (current.lifecycleStatus != 'sent') await remote.sendIssuedInvoice(current.id, recipientEmail: current.clientEmail,
+          if (!current.deliveryConfirmed) await remote.sendIssuedInvoice(current.id, recipientEmail: current.clientEmail,
             mode: 'pdf', message: message);
           if (!active()) return;
           stage = 'Verify invoice delivery';
@@ -1057,7 +1057,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           persisted = current;
           _persistedInvoice = current;
           if (!active()) return;
-          if (current.lifecycleStatus != 'sent') throw StateError('Invoice delivery status not verified.');
+          if (!current.deliveryConfirmed) throw StateError('Invoice delivery status not verified.');
           final delivered = current;
           await Sign2DigitalNavigation.open<void>(context, DocumentSignedSuccessScreen.created(
             title: 'Invoice Created!', documentLabel: 'Invoice',
