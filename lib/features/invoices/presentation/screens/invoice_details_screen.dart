@@ -550,7 +550,9 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
 
   Widget _documentPreview() {
     final sections = Sign2DigitalFinancialDocumentSections(document: invoicePreviewDocument(_record),
-      documentTitle: 'Invoice', dateLabel: 'Due Date:', showSignature: false);
+      documentTitle: 'Invoice', dateLabel: 'Due Date:', showSignature: false,
+      invoiceDepositPaidMinor: _record.depositPaidMinor, invoiceReceivedMinor: _record.receivedMinor,
+      invoiceAmountDueMinor: _record.amountDueMinor);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       sections.invoiceOrQuoteDocument(),
       const SizedBox(height: 20), sections.paymentDetails(),
