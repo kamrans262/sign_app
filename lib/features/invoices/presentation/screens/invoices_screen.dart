@@ -27,8 +27,14 @@ import '../../../quotes/domain/quote_review_models.dart';
 
 /// Entry point shared by Home and the existing quotation details screen.
 Future<void> openInvoiceCreation(BuildContext context, {int? quoteId}) async {
+  await Sign2DigitalNavigation.runOnce<void>(context, 'invoice-conversion', () =>
+    _openInvoiceCreation(context, quoteId: quoteId));
+}
+
+Future<void> _openInvoiceCreation(BuildContext context, {int? quoteId}) async {
   final company = ActiveCompanySession.companyId;
   if (company == null || !ActiveCompanySession.canWrite('invoices')) return;
+  if (quoteId != null && !ActiveCompanySession.canRead('quotes')) return;
   final repository = RemoteInvoiceRepository.shared;
   void notice(String message) {
     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
