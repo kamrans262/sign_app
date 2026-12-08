@@ -27,12 +27,12 @@ import '../../../quotes/data/remote_quote_repository.dart';
 import '../../../quotes/domain/quote_review_models.dart';
 
 /// Entry point shared by Home and the existing quotation details screen.
-Future<void> openInvoiceCreation(BuildContext context, {int? quoteId}) async {
+Future<void> openInvoiceCreation(BuildContext context, {int? quoteId, String? jobId, JobModel? initialJob}) async {
   await Sign2DigitalNavigation.runOnce<void>(context, 'invoice-conversion', () =>
-    _openInvoiceCreation(context, quoteId: quoteId));
+    _openInvoiceCreation(context, quoteId: quoteId, jobId: jobId, initialJob: initialJob));
 }
 
-Future<void> _openInvoiceCreation(BuildContext context, {int? quoteId}) async {
+Future<void> _openInvoiceCreation(BuildContext context, {int? quoteId, String? jobId, JobModel? initialJob}) async {
   final company = ActiveCompanySession.companyId;
   if (company == null || !ActiveCompanySession.canWrite('invoices')) return;
   if (quoteId != null && !ActiveCompanySession.canRead('quotes')) return;
@@ -45,12 +45,20 @@ Future<void> _openInvoiceCreation(BuildContext context, {int? quoteId}) async {
   try {
     final jobs = await repository.jobs();
     if (!getActive()) return;
+    final scopedJobId = jobId ?? initialJob?.id;
+    JobModel? scopedJob;
+    if (scopedJobId != null) {
+      final matches = jobs.where((j) => j.id == scopedJobId).toList();
+      if (matches.length != 1) { notice('Job is no longer available.'); return; }
+      scopedJob = matches.single;
+    }
     QuoteReviewDraft? source;
     if (quoteId == null && ActiveCompanySession.canRead('quotes')) {
       final quotes = await RemoteQuoteRepository.shared.listQuotes();
       if (!getActive()) return;
       final options = quotes.where((q) => q.serverId != null &&
-          q.approvedLocally && q.currency == 'CHF').toList();
+          q.approvedLocally && q.currency == 'CHF' &&
+          (scopedJob == null || (q.clientId == scopedJob.clientId && (q.jobId == null || q.jobId == scopedJob.id)))).toList();
       final selected = await Sign2DigitalSelectionSheet.showCustom<String>(
         context: context, title: 'Create Invoice',
         subtitle: 'Select a quotation or create an invoice manually',
@@ -71,7 +79,7 @@ Future<void> _openInvoiceCreation(BuildContext context, {int? quoteId}) async {
       if (!getActive() || selected == null) return;
       if (selected != 'manual') quoteId = int.tryParse(selected);
     }
-    JobModel? job;
+    JobModel? job = scopedJob;
     final items = <InvoiceLineItem>[];
     if (quoteId != null) {
       final selectedQuote = await RemoteQuoteRepository.shared.getQuote(quoteId);
@@ -80,6 +88,10 @@ Future<void> _openInvoiceCreation(BuildContext context, {int? quoteId}) async {
       if (!selectedQuote.approvedLocally || selectedQuote.currency != 'CHF' || selectedQuote.serverId != quoteId || selectedQuote.clientId == null) {
         notice('Only approved CHF quotations can be converted into invoices.');
         return;
+      }
+      if (scopedJob != null && (selectedQuote.clientId != scopedJob.clientId ||
+          (selectedQuote.jobId != null && selectedQuote.jobId != scopedJob.id))) {
+        notice('The quotation job is no longer available.'); return;
       }
       // Standalone quotes convert directly; linked quotes keep their exact job.
       if (selectedQuote.jobId != null) {
@@ -312,8 +324,8 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
       widget.onCreateInvoice!();
       return;
     }
-    if (_repository == RemoteInvoiceRepository.shared && widget.jobId == null && widget.initialJob == null) {
-      await openInvoiceCreation(context);
+    if (_repository == RemoteInvoiceRepository.shared) {
+      await openInvoiceCreation(context, jobId: widget.jobId, initialJob: widget.initialJob);
       if (mounted) await _load();
       return;
     }
