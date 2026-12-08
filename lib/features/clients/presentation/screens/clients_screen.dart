@@ -531,14 +531,14 @@ class _ClientsScreenState extends State<ClientsScreen> with WidgetsBindingObserv
       HomeAction.quotes || HomeAction.createQuote ||
       HomeAction.signatureTracking => 'quotes',
       HomeAction.documents || HomeAction.createDocument => 'documents',
-      HomeAction.invoices => 'invoices',
+      HomeAction.invoices || HomeAction.createInvoice => 'invoices',
       HomeAction.expenses || HomeAction.addExpense => 'expenses',
       HomeAction.addTime => 'labour',
       HomeAction.reminders => null,
     };
     if (required != null && !ActiveCompanySession.can(
       required, const <HomeAction>{HomeAction.createQuote, HomeAction.newJob,
-      HomeAction.addClient, HomeAction.createDocument, HomeAction.addExpense,
+      HomeAction.addClient, HomeAction.createDocument, HomeAction.createInvoice, HomeAction.addExpense,
       HomeAction.addTime}.contains(action) ? 'write' : 'read')) return;
     switch (action) {
       case HomeAction.jobs:
@@ -573,6 +573,10 @@ class _ClientsScreenState extends State<ClientsScreen> with WidgetsBindingObserv
         _createJobFromHome();
       case HomeAction.addClient:
         _createClientFromHome();
+      case HomeAction.createInvoice:
+        openInvoiceCreation(context).then((_) {
+          if (mounted) setState(() { _homeRevision++; _documentsRevision++; });
+        });
       case HomeAction.createDocument:
         _openHomeRoute(const GenerateAiDocumentScreen());
       case HomeAction.addExpense:
