@@ -567,6 +567,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(AppStrings.of(sheet).tr(index == null ? 'Add Additional Item' : 'Edit invoice item'),
+                    key: const Key('invoice-item-editor-title'),
                     style: const TextStyle(fontFamily: 'Inter',
                       fontSize: 18, color: AppColors.dark,
                       fontWeight: FontWeight.w600)),
@@ -910,8 +911,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         _notice('Add a customer email address before sending the invoice.');
       } else {
         // Send to Customer is the explicit delivery action. No extra invoice screen.
-        {
-          final preferences = await DocumentPreferencesRepository.shared.load();
+        final preferences = await DocumentPreferencesRepository.shared.load();
           if (!active()) return;
           final template = preferences.texts['invoice_email_message'];
           final message = template == null ? null : DocumentPreferences.render(template, {
@@ -949,7 +949,6 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
             Navigator.of(context).pop(delivered);
           }
           return;
-        }
       }
       // A missing customer email leaves the saved draft accessible in Documents.
       if (active()) Navigator.of(context).pop(current);
