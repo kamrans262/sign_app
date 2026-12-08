@@ -20,6 +20,40 @@ import '../../domain/invoice_record.dart';
 import '../../data/remote_invoice_repository.dart';
 import '../../services/invoice_pdf_service.dart';
 
+QuoteReviewDraft invoicePreviewDocument(InvoiceRecord record) {
+    return QuoteReviewDraft(
+      id: record.id,
+      jobId: record.jobId,
+      clientName: record.clientName,
+      quoteNumber: record.number,
+      date: record.date,
+      validUntil: record.dueDate,
+      currency: record.currency,
+      vatBasisPoints: record.vatBasisPoints,
+      billingAddress: record.billingAddress,
+      clientEmail: record.clientEmail,
+      clientPhone: record.clientPhone,
+      terms: record.terms,
+      payment: record.payment ??
+          (record.iban.trim().isNotEmpty
+              ? QuotePaymentDetails(iban: record.iban)
+              : null),
+      isDemo: record.demoOnly,
+      items: [
+        for (var i = 0; i < record.items.length; i++)
+          QuoteReviewWorkItem(
+            id: 'invoice-line-$i',
+            title: record.items[i].description,
+            description: '',
+            quantity: record.items[i].quantity.toString(),
+            unitPrice: record.items[i].unitPriceMinor == null
+                ? '' : (record.items[i].unitPriceMinor! / 100)
+                    .toStringAsFixed(2),
+          ),
+      ],
+    );
+  }
+
 typedef InvoicePreviewPdfAction = Future<void> Function(
     InvoiceRecord invoice, Uint8List pdf);
 
@@ -71,40 +105,7 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
       'Sign2Digital_Invoice_${_record.number.replaceAll(
         RegExp(r'[^A-Za-z0-9_-]'), '_')}.pdf';
 
-  QuoteReviewDraft get _document {
-    final record = _record;
-    return QuoteReviewDraft(
-      id: record.id,
-      jobId: record.jobId,
-      clientName: record.clientName,
-      quoteNumber: record.number,
-      date: record.date,
-      validUntil: record.dueDate,
-      currency: record.currency,
-      vatBasisPoints: record.vatBasisPoints,
-      billingAddress: record.billingAddress,
-      clientEmail: record.clientEmail,
-      clientPhone: record.clientPhone,
-      terms: record.terms,
-      payment: record.payment ??
-          (record.iban.trim().isNotEmpty
-              ? QuotePaymentDetails(iban: record.iban)
-              : null),
-      isDemo: record.demoOnly,
-      items: [
-        for (var i = 0; i < record.items.length; i++)
-          QuoteReviewWorkItem(
-            id: 'invoice-line-$i',
-            title: record.items[i].description,
-            description: '',
-            quantity: record.items[i].quantity.toString(),
-            unitPrice: record.items[i].unitPriceMinor == null
-                ? '' : (record.items[i].unitPriceMinor! / 100)
-                    .toStringAsFixed(2),
-          ),
-      ],
-    );
-  }
+  QuoteReviewDraft get _document => invoicePreviewDocument(_record);
 
   void _notice(String text) {
     if (!mounted) { return; }
