@@ -758,6 +758,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     if (!_dirty) { return true; }
     return Sign2DigitalConfirmationDialog.show(
       context,
+      matchDocumentActions: true,
       title: 'Discard Invoice?',
       message: 'Unsaved invoice details will be lost.',
       cancelLabel: 'Keep Editing',
