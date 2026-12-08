@@ -128,7 +128,6 @@ class RemoteInvoiceRepository extends InvoiceRepository {
     if(_int(document['invoice_id'])!=id ||
         _int(document['revision'])<1 ||
         _int(document['byte_size'])<12 ||
-        _int(document['byte_size'])>5*1024*1024 ||
         !RegExp(r'^[a-f0-9]{64}$').hasMatch(hash)){
       throw const SignApiException('Invalid issued invoice PDF metadata.');
     }
@@ -174,6 +173,7 @@ class RemoteInvoiceRepository extends InvoiceRepository {
         !const ['pdf','link'].contains(mode)){
       throw const SignApiException('Enter a valid invoice recipient.');
     }
+    // Sending uses the server's verified PDF, not the device download limit.
     final document=await _ensureIssued(identifier);
     final key='invoice-send-$id-${DateTime.now().microsecondsSinceEpoch}';
     final data=_data(await _api.post('/api/v1/invoices/$id/send',
