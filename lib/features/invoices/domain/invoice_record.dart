@@ -67,7 +67,7 @@ class InvoiceRecord {
   const InvoiceRecord({
     required this.id, required this.number, required this.project,
     required this.clientName, required this.amount, required this.date,
-    required this.status, this.jobId, this.manuallyPaidAt,
+    required this.status, this.jobId, this.clientId, this.manuallyPaidAt,
     this.demoOnly = true,
     this.iban = '', this.dueDate, this.notes = '',
     this.currency = 'CHF', this.vatBasisPoints = 0,
@@ -83,7 +83,7 @@ class InvoiceRecord {
   });
 
   final String id, number, project, clientName;
-  final String? jobId;
+  final String? jobId, clientId;
   final double amount;
   /// Existing issue/invoice date.
   final DateTime date;
@@ -138,7 +138,7 @@ class InvoiceRecord {
       InvoiceRecord(
         id: id, number: number, project: project,
         clientName: clientName, amount: amount, date: date,
-        status: status, jobId: jobId, demoOnly: demoOnly,
+        status: status, jobId: jobId, clientId: clientId, demoOnly: demoOnly,
         manuallyPaidAt: manuallyPaidAt, iban: iban,
         dueDate: dueDate, notes: notes, currency: currency,
         vatBasisPoints: vatBasisPoints, depositPaidMinor: depositPaidMinor,
@@ -155,7 +155,7 @@ class InvoiceRecord {
       InvoiceRecord(
         id: id, number: number, project: project,
         clientName: clientName, amount: amount, date: date,
-        status: next, jobId: jobId, demoOnly: demoOnly,
+        status: next, jobId: jobId, clientId: clientId, demoOnly: demoOnly,
         manuallyPaidAt: paidAt ?? manuallyPaidAt,
         iban: iban, dueDate: dueDate, notes: notes,
         currency: currency, vatBasisPoints: vatBasisPoints,
