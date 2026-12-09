@@ -371,8 +371,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('invoice-item-editor-title')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('invoice-item-editor-title')), matching: find.text('Add Additional Item'), matchRoot: true), findsOneWidget);
-    expect(tester.getSize(find.byKey(const Key('sign2digital-bottom-sheet-surface'))).height,
-        greaterThan(844 * 0.85));
+    final surface = find.byKey(const Key('sign2digital-bottom-sheet-surface'));
+    final apply = find.byKey(const Key('invoice-item-apply'));
+    expect(tester.getSize(surface).height, greaterThan(844 * 0.45));
+    expect(tester.getSize(surface).height, lessThan(844 * 0.85));
+    final bottomGap = tester.getBottomLeft(surface).dy - tester.getBottomLeft(apply).dy;
+    expect(bottomGap, inInclusiveRange(0.0, 60.0),
+        reason: 'The sheet should end just below the action button.');
     expect(Theme.of(tester.element(
         find.byKey(const Key('invoice-item-description')))).brightness,
         Brightness.light);

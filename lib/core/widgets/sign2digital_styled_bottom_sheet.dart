@@ -63,7 +63,8 @@ material.Widget sign2DigitalScrollableSheetContent(material.Widget content) {
 
 /// Shared modal surface for all app bottom sheets. The transparent route may
 /// reserve keyboard space, but the visible white sheet never exceeds 45%.
-/// Explicit full-height form sheets may opt out of the default cap.
+/// Explicit form sheets may opt out of the default cap and grow only as
+/// tall as their content, up to the available safe screen height.
 /// A smaller caller-supplied constraint still takes precedence.
 Future<T?> showSign2DigitalBottomSheet<T>({
   required material.BuildContext context,
@@ -74,7 +75,7 @@ Future<T?> showSign2DigitalBottomSheet<T>({
   material.Clip? clipBehavior,
   material.Color? barrierColor,
   bool isScrollControlled = false,
-  bool fullHeight = false,
+  bool allowExpandedHeight = false,
   double scrollControlDisabledMaxHeightRatio = sign2DigitalBottomSheetHeightRatio,
   bool useRootNavigator = false,
   bool isDismissible = true,
@@ -90,7 +91,7 @@ Future<T?> showSign2DigitalBottomSheet<T>({
 }) {
   final appTheme = AppTheme.light;
   final handle = showDragHandle ?? true;
-  final ratio = fullHeight ? 1.0 : math.min(sign2DigitalBottomSheetHeightRatio,
+  final ratio = allowExpandedHeight ? 1.0 : math.min(sign2DigitalBottomSheetHeightRatio,
       isScrollControlled ? sign2DigitalBottomSheetHeightRatio
           : scrollControlDisabledMaxHeightRatio.clamp(0.0, 1.0).toDouble());
   return Sign2DigitalModalGuard.run<T>(
@@ -102,7 +103,7 @@ Future<T?> showSign2DigitalBottomSheet<T>({
       useRootNavigator: useRootNavigator,
       isDismissible: isDismissible,
       enableDrag: enableDrag,
-      useSafeArea: useSafeArea || fullHeight,
+      useSafeArea: useSafeArea || allowExpandedHeight,
       routeSettings: routeSettings,
       transitionAnimationController: transitionAnimationController,
       anchorPoint: anchorPoint,
@@ -126,8 +127,7 @@ Future<T?> showSign2DigitalBottomSheet<T>({
             padding: material.EdgeInsets.only(bottom: inset),
             child: material.ConstrainedBox(
               key: const material.Key('sign2digital-bottom-sheet-surface'),
-              constraints: material.BoxConstraints(
-                minHeight: fullHeight ? cap : 0, maxHeight: cap),
+              constraints: material.BoxConstraints(maxHeight: cap),
               child: material.Theme(
                 data: appTheme.copyWith(
                   listTileTheme: appTheme.listTileTheme.copyWith(

@@ -706,7 +706,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       } finally { if (sheet.mounted) update(() => picking = false); }
     }
     await showSign2DigitalBottomSheet<void>(
-        context: context, isScrollControlled: true, fullHeight: true,
+        context: context, isScrollControlled: true, allowExpandedHeight: true,
         builder: (sheet) => StatefulBuilder(
           builder: (sheet, update) => SafeArea(
             child: Padding(
