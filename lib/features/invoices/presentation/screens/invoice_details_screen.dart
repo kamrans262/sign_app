@@ -710,7 +710,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       _documentPrimary('Preview', 'invoice-details-preview', _preview));
     if (sent && (_record.demoOnly || _record.customerSigned)) return canWrite && _record.canRecordPayment
       ? _documentRow(preview, markPaid) : _documentRow(download, preview);
-    final send = _documentPrimary('Request customer signature', 'invoice-details-send-draft', _sendDraftFromDocuments, enabled: canWrite && !_record.demoOnly);
+    final send = _documentPrimary('Send to Customer', 'invoice-details-send-draft', _sendDraftFromDocuments, enabled: canWrite && !_record.demoOnly);
     final inPerson = _documentSecondary('In-person signing', 'invoice-details-sign-in-person', _signInPerson, enabled: canWrite && !_record.demoOnly);
     if (_record.awaitingCustomerSignature) return Column(mainAxisSize: MainAxisSize.min, children: [
       _documentRow(inPerson, _documentSecondary('Refresh', 'invoice-details-refresh-signature', _refreshSignature)),

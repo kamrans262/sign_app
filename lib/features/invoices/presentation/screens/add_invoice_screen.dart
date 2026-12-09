@@ -1356,7 +1356,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         ]),
         const SizedBox(height: 10),
         Sign2DigitalPrimaryButton(key: const Key('invoice-create-send'),
-          label: 'Request customer signature', labelWeight: FontWeight.w600,
+          label: 'Send to Customer', labelWeight: FontWeight.w600,
           loading: _saving, enabled: !_saving && !_loadingDefaults,
           onPressed: () => _save(send: true)),
       ]),
