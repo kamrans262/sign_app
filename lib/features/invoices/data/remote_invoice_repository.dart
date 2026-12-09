@@ -18,6 +18,7 @@ class RemoteInvoiceRepository extends InvoiceRepository {
       : _api=api??MobileAuthRepository.shared.api;
   static final shared=RemoteInvoiceRepository();
   final SignApiClient _api;
+  final Map<String,String> _deliveryAttemptKeys = {};
 
   int _company(){
     final c=ActiveCompanySession.companyId;
@@ -124,8 +125,15 @@ class RemoteInvoiceRepository extends InvoiceRepository {
   /// Server-issued PDF is the only official version for authenticated invoices.
   Future<Map<String,dynamic>> _ensureIssued(String identifier) async {
     final company=_company(),id=_id(identifier);
-    final data=_data(await _api.post('/api/v1/invoices/$id/issue',
-      companyScoped:true,data:{'confirm':true}));
+    Map<String,dynamic> data;
+    try {
+      data=_data(await _api.get('/api/v1/invoices/$id/document',companyScoped:true));
+    } on SignApiException catch(error) {
+      if(error.statusCode!=404) rethrow;
+      _check(company);
+      data=_data(await _api.post('/api/v1/invoices/$id/issue',
+        companyScoped:true,data:{'confirm':true}));
+    }
     _check(company);
     final document=_map(data['document']);
     final hash=(document['sha256']??'').toString();
@@ -190,7 +198,13 @@ class RemoteInvoiceRepository extends InvoiceRepository {
     }
     // Sending uses the server's verified PDF, not the device download limit.
     final document=await _ensureIssued(identifier);
-    final key='invoice-send-$id-${DateTime.now().microsecondsSinceEpoch}';
+    // Retry the same delivery attempt after a network error or rate limit.
+    // An explicit later resend after confirmed success gets a new key.
+    final attemptScope=sha256.convert(utf8.encode(jsonEncode([
+      company,id,document['revision'],email,mode,message,
+    ]))).toString();
+    final key=_deliveryAttemptKeys.putIfAbsent(attemptScope,
+      ()=>'invoice-send-$id-${DateTime.now().microsecondsSinceEpoch}');
     final data=_data(await _api.post('/api/v1/invoices/$id/send',
       companyScoped:true,data:{
         'recipient_email':email,'mode':mode,'request_key':key,
@@ -202,6 +216,7 @@ class RemoteInvoiceRepository extends InvoiceRepository {
         data['pdf_sha256']!=document['sha256']){
       throw const SignApiException('Invoice delivery could not be confirmed.');
     }
+    _deliveryAttemptKeys.remove(attemptScope);
   }
 
   @override

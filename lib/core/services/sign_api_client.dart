@@ -17,9 +17,10 @@ abstract final class SignApiConfig {
 }
 
 class SignApiException implements Exception {
-  const SignApiException(this.message, {this.statusCode});
+  const SignApiException(this.message, {this.statusCode, this.retryAfterSeconds});
   final String message;
   final int? statusCode;
+  final int? retryAfterSeconds;
 
   @override
   String toString() => 'SignApiException($statusCode): $message';
@@ -376,6 +377,10 @@ class SignApiClient {
   static Map<String, dynamic> _decode(http.Response response) {
     // Laravel DELETE endpoints may correctly return an empty 204 response.
     if (response.statusCode == 204) return <String, dynamic>{};
+    if (response.statusCode == 429) {
+      throw SignApiException('Too Many Attempts.', statusCode: 429,
+        retryAfterSeconds: int.tryParse(response.headers['retry-after'] ?? ''));
+    }
     Map<String, dynamic> json;
     try {
       final parsed = jsonDecode(response.body);

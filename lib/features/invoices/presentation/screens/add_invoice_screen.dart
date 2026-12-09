@@ -1197,6 +1197,10 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         // Never resubmit the creation request after a successful save.
         _persistedInvoice = persisted;
         if (!await Sign2DigitalSubscriptionGate.handle(context, error) && active()) {
+          if (error is SignApiException && error.statusCode == 429) {
+            setState(() => _error = 'Invoice saved. Please wait a minute, then tap Send to Customer again.');
+            return;
+          }
           final reason = error is SignApiException ? error.message : AppStrings.of(context).tr('Unable to confirm invoice delivery.');
           final status = error is SignApiException && error.statusCode != null ? ' (HTTP ${error.statusCode})' : '';
           setState(() => _error = '${AppStrings.of(context).tr(stage)}: $reason$status');
