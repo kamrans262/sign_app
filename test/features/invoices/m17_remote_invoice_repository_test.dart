@@ -57,6 +57,43 @@ void main(){
         activeCompanyId:()=>ActiveCompanySession.companyId,
         httpClient:MockClient(callback));
 
+  test('invoice delivery retries use existing PDF and same request key after HTTP 429', () async {
+    final hash = List.filled(64, 'a').join();
+    final keys = <String>[];
+    var reads = 0;
+    final client = api((request) async {
+      if (request.url.path == '/api/v1/invoices/31/document') {
+        expect(request.method, 'GET');
+        reads++;
+        return http.Response(jsonEncode({'data': {'document': {
+          'invoice_id': 31, 'revision': 1, 'byte_size': 100, 'sha256': hash,
+        }}}), 200);
+      }
+      expect(request.url.path, '/api/v1/invoices/31/send');
+      expect(request.method, 'POST');
+      final body = jsonDecode(request.body) as Map<String,dynamic>;
+      keys.add(body['request_key'] as String);
+      if (keys.length == 1) {
+        return http.Response('{"message":"Too Many Attempts."}', 429,
+          headers: {'retry-after': '30'});
+      }
+      return http.Response(jsonEncode({'data': {
+        'delivered': true, 'pdf_attached': true, 'pdf_sha256': hash,
+      }}), 200);
+    });
+    final repository = RemoteInvoiceRepository(api: client);
+    Future<void> send() => repository.sendIssuedInvoice('invoice-31',
+      recipientEmail: 'jean@example.test');
+    await expectLater(send(), throwsA(isA<SignApiException>()
+      .having((e) => e.statusCode, 'status', 429)
+      .having((e) => e.retryAfterSeconds, 'retry after', 30)));
+    await send();
+    expect(keys.length, 2);
+    expect(keys[0], keys[1]);
+    expect(reads, 2);
+    client.dispose();
+  });
+
   test('lists authenticated server invoices without merging demo payments',
       () async {
     final c=api((r) async {
