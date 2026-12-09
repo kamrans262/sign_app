@@ -214,6 +214,7 @@ void main() {
     expect(find.text('Original work'), findsOneWidget);
     await _scroll(tester, 'invoice-create-photo-gallery');
     expect(find.byKey(const ValueKey('invoice-photo-quote-photo-1')), findsOneWidget);
+    expect(find.byKey(const Key('invoice-create-notes')), findsNothing);
     await tester.scrollUntilVisible(find.byKey(const Key('invoice-add-item')), -140,
       scrollable: find.descendant(of: find.byKey(const Key('invoice-create-scroll')), matching: find.byType(Scrollable)).first);
     await tester.pumpAndSettle();
@@ -233,6 +234,10 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('invoice-item-apply')));
     await tester.tap(find.byKey(const Key('invoice-item-apply')));
     await tester.pumpAndSettle();
+    await _scroll(tester, 'invoice-create-photo-gallery');
+    expect(find.byKey(const ValueKey('invoice-photo-quote-photo-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('invoice-photo-extra')), findsOneWidget);
+    expect(find.byKey(const Key('invoice-create-notes')), findsNothing);
     await tester.tap(find.byKey(const Key('invoice-create-preview')));
     await tester.pumpAndSettle();
     expect(find.text('Invoice Preview'), findsOneWidget);
@@ -332,7 +337,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('invoice-item-apply')));
     await tester.tap(find.byKey(const Key('invoice-item-apply')));
     await tester.pumpAndSettle();
-    expect(find.text('Enter a description, valid quantity and price.'),
+    expect(find.text('Enter a title, valid quantity and price.'),
         findsOneWidget);
     expect(find.byKey(const Key('invoice-item-editor-title')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('invoice-item-editor-title')), matching: find.text('Add Additional Item'), matchRoot: true), findsOneWidget);
@@ -366,6 +371,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('invoice-item-editor-title')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('invoice-item-editor-title')), matching: find.text('Add Additional Item'), matchRoot: true), findsOneWidget);
+    expect(tester.getSize(find.byKey(const Key('sign2digital-bottom-sheet-surface'))).height,
+        greaterThan(844 * 0.85));
     expect(Theme.of(tester.element(
         find.byKey(const Key('invoice-item-description')))).brightness,
         Brightness.light);
@@ -489,8 +496,7 @@ void main() {
     await tester.pumpAndSettle();
     await _scroll(tester, 'invoice-create-client');
     expect(find.text('Jean Dupont'), findsOneWidget);
-    await _scroll(tester, 'invoice-create-notes');
-    expect(find.text('Work completed'), findsOneWidget);
+    expect(find.byKey(const Key('invoice-create-notes')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

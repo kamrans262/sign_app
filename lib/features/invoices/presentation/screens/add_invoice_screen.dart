@@ -706,13 +706,13 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       } finally { if (sheet.mounted) update(() => picking = false); }
     }
     await showSign2DigitalBottomSheet<void>(
-        context: context, isScrollControlled: true,
+        context: context, isScrollControlled: true, fullHeight: true,
         builder: (sheet) => StatefulBuilder(
           builder: (sheet, update) => SafeArea(
             child: Padding(
               padding: EdgeInsets.fromLTRB(20, 20, 20,
                 MediaQuery.viewInsetsOf(sheet).bottom + 20),
-              child: SingleChildScrollView(child: Column(
+              child: SingleChildScrollView(primary: false, child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -1200,7 +1200,10 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     }
   }
 
-  Widget _photoGrid(List<LocalJobPhotoSelection> photos, {void Function(int)? onRemove}) {
+  Widget _photoGrid(List<LocalJobPhotoSelection> photos, {
+    void Function(int)? onRemove,
+    bool Function(LocalJobPhotoSelection)? canRemove,
+  }) {
     final images = photos.where((p) => !p.name.toLowerCase().endsWith('.pdf')).toList();
     if (images.isEmpty) return const SizedBox.shrink();
     return LayoutBuilder(builder: (context, bounds) {
@@ -1209,17 +1212,31 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         for (final photo in images) SizedBox(width: width, child: Sign2DigitalPhotoPreview(
           key: ValueKey('invoice-photo-${photo.sourceKey}'),
           bytes: photo.bytes, showDemo: false, compactTile: true,
-          showRemove: onRemove != null, onRemove: () => onRemove?.call(photos.indexOf(photo)))),
+          showRemove: onRemove != null && (canRemove?.call(photo) ?? true),
+          onRemove: () => onRemove?.call(photos.indexOf(photo)))),
       ]);
     });
   }
 
-  Widget _invoicePhotos() => Column(key: const Key('invoice-create-photo-gallery'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    const LocalizedUiText('Attached Photos', style: TextStyle(fontFamily: 'Inter', fontSize: 16,
-      fontWeight: FontWeight.w600, color: AppColors.dark)),
-    const SizedBox(height: 10),
-    _photoGrid(_allPhotos),
-  ]);
+  Widget _invoicePhotos() {
+    final photos = _allPhotos;
+    return Column(key: const Key('invoice-create-photo-gallery'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const LocalizedUiText('Attached Photos', style: TextStyle(fontFamily: 'Inter', fontSize: 16,
+        fontWeight: FontWeight.w600, color: AppColors.dark)),
+      const SizedBox(height: 10),
+      _photoGrid(photos,
+        canRemove: (photo) => _persistedInvoice == null && !_saving && _newPhotos.contains(photo),
+        onRemove: (index) {
+          if (_persistedInvoice != null || _saving) return;
+          final photo = photos[index];
+          setState(() {
+            for (final attached in _itemPhotos.values) {
+              attached.remove(photo);
+            }
+          });
+        }),
+    ]);
+  }
 
   Widget _itemsTable() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1423,16 +1440,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
               const SizedBox(height: 20), _invoicePhotos(),
             ],
             const SizedBox(height: 20),
-            Sign2DigitalInputField(
-              key: const Key('invoice-create-notes'),
-              label: 'Notes (optional)',
-              hintText: 'Complete renovation of the terrace, including '
-                'new tiles, waterproofing and railings',
-              iconAsset: 'assets/icons/description.svg',
-              controller: _notes,
-              minLines: 2, maxLines: null,
-              textCapitalization: TextCapitalization.sentences),
-             const SizedBox(height: 20),
+            // Preserve existing stored notes in the model without exposing
+            // a separate notes editor in the simplified invoice flow.
              if (_loadingDefaults) const Center(child: CircularProgressIndicator())
              else if (_defaultsFailed) TextButton(onPressed: _loadDefaults, child: const LocalizedUiText('Tap to retry.'))
              else Sign2DigitalInputField(key: const Key('invoice-terms'), label: 'Terms & Conditions',
