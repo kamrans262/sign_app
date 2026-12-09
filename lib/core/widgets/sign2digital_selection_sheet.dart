@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 import '../localization/app_strings.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
-import '../theme/sign2digital_motion.dart';
 import '../theme/dashboard_colors.dart';
-import 'sign2digital_modal_guard.dart';
+import 'sign2digital_styled_bottom_sheet.dart';
 
 /// Shared Switch Company sheet appearance for every field-based option picker.
 /// This only owns the sheet chrome; callers still own their data and callbacks.
@@ -20,13 +19,10 @@ class Sign2DigitalSelectionSheet {
     String? subtitle,
     bool isScrollControlled = true,
     bool useSafeArea = true,
-  }) => Sign2DigitalModalGuard.run<T>(
-    context,
-    () => showModalBottomSheet<T>(
+  }) => showSign2DigitalBottomSheet<T>(
     context: context,
     isScrollControlled: isScrollControlled,
     useSafeArea: useSafeArea,
-    sheetAnimationStyle: Sign2DigitalMotion.bottomSheet,
     // Every picker renders the same custom drag handle.
     showDragHandle: false,
     backgroundColor: AppColors.white,
@@ -46,7 +42,7 @@ class Sign2DigitalSelectionSheet {
       top: false,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(sheet).height * 0.88,
+          maxHeight: MediaQuery.sizeOf(sheet).height * sign2DigitalBottomSheetHeightRatio,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -117,7 +113,7 @@ class Sign2DigitalSelectionSheet {
                   borderRadius: BorderRadius.circular(10)),
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 16, vertical: 4),
-                child: builder(sheet),
+                child: sign2DigitalScrollableSheetContent(builder(sheet)),
                 ),
               ),
             ),
@@ -126,7 +122,6 @@ class Sign2DigitalSelectionSheet {
       ),
     ),
       ),
-    ),
     ),
   );
 

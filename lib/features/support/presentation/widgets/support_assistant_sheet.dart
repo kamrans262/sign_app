@@ -491,7 +491,7 @@ class _SupportAssistantSheetState extends State<SupportAssistantSheet>
     // Reserve keyboard space in the sheet itself and cap the visible height.
     final availableHeight = math.max(0.0,
         media.size.height - media.viewPadding.top - keyboard - 20);
-    final sheetHeight = math.min(media.size.height * .86, availableHeight);
+    final sheetHeight = math.min(media.size.height * .45, availableHeight);
     final duration = media.disableAnimations
         ? Duration.zero : Sign2DigitalMotion.keyboard;
     return Theme(
