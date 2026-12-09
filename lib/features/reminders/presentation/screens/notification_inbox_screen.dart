@@ -10,6 +10,8 @@ import 'reminders_screen.dart';
 import '../../../../core/services/active_company_session.dart';
 import '../../../documents/data/remote_document_repository.dart';
 import '../../../documents/presentation/screens/document_details_screen.dart';
+import '../../../invoices/data/remote_invoice_repository.dart';
+import '../../../invoices/presentation/screens/invoice_details_screen.dart';
 
 /// M20 inbox, using the existing Sign2Digital header/card dimensions and colors.
 /// Displays only real company-scoped Laravel notifications; permission is handled at startup.
@@ -60,7 +62,7 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
         _pendingOpenId = null;
         if (pending != null) {
           for (final item in result.records) {
-            if (item.id == pending && item.linkType == 'signed_quote' &&
+            if (item.id == pending && ['signed_quote','invoice'].contains(item.linkType) &&
                 item.companyId == ActiveCompanySession.companyId) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (mounted && ModalRoute.of(context)?.isCurrent == true) _open(item);
@@ -123,6 +125,20 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
       } finally {
         _openingDocument = false;
       }
+      if (mounted) _load();
+      return;
+    }
+    if (item.linkType == 'invoice') {
+      if (_openingDocument || item.linkId! < 1) return;
+      _openingDocument = true;
+      try {
+        final repository = RemoteInvoiceRepository.shared;
+        final invoice = await repository.invoiceDetail('invoice-${item.linkId}');
+        if (!mounted || item.companyId != ActiveCompanySession.companyId) return;
+        await Sign2DigitalNavigation.open<void>(context, InvoiceDetailsScreen(invoice: invoice, repository: repository, fromDocuments: true));
+      } catch (_) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: LocalizedUiText('Unable to load document.')));
+      } finally { _openingDocument = false; }
       if (mounted) _load();
       return;
     }

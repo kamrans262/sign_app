@@ -10,6 +10,7 @@ import 'package:sign2digital/core/localization/localized_ui_text.dart';
 import '../../../../core/widgets/sign2digital_styled_bottom_sheet.dart';
 import 'package:flutter/services.dart';
 import 'package:printing/printing.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/sign2digital_header.dart';
@@ -72,6 +73,9 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
   void initState() {
     super.initState();
     _record = widget.invoice;
+    if (!_record.demoOnly && widget.repository is RemoteInvoiceRepository) {
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _refreshSignature(); });
+    }
   }
 
   @override
@@ -147,7 +151,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     projectName: _record.project.isEmpty ? 'Not linked to a job' : _record.project,
     onProjectTap: _canLinkJob && !_busy ? _linkJob : null,
     customerName: _record.clientName, documentDate: _record.date,
-    status: _record.status.label, detailsStyle: true,
+    status: _record.awaitingCustomerSignature ? 'Awaiting Signature' : _record.status.label, detailsStyle: true,
   ) : Row(
     key: const Key('invoice-detail-summary'),
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -226,6 +230,9 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
         _money(invoice.amountDueMinor)),
       Sign2DigitalInformationRow('Status', invoice.status.label,
         isStatus: true),
+      if (!invoice.demoOnly) Sign2DigitalInformationRow('Customer Signature',
+        AppStrings.of(context).tr(invoice.customerSigned ? 'Signed' : 'Awaiting Signature')),
+      if (invoice.customerSignedAt != null) Sign2DigitalInformationRow('Signed Date', _timestamp(invoice.customerSignedAt!)),
       if (invoice.sentAt != null)
         Sign2DigitalInformationRow('Sent Date',
           _timestamp(invoice.sentAt!)),
@@ -391,8 +398,41 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     }
   }
 
+  Future<void> _refreshSignature() async {
+    final repository = widget.repository;
+    if (repository is! RemoteInvoiceRepository || _busy) return;
+    final company = ActiveCompanySession.companyId, id = _record.id;
+    try {
+      final updated = await repository.invoiceDetail(id, includeAttachments: false);
+      if (mounted && company == ActiveCompanySession.companyId && _record.id == id) {
+        setState(() => _record = updated.withPhotos(_record.photos));
+      }
+    } catch (_) { if (mounted) _notice('Unable to refresh invoice details.'); }
+  }
+
+  Future<void> _signInPerson() async {
+    final repository = widget.repository;
+    if (_busy || _record.customerSigned || repository is! RemoteInvoiceRepository || !ActiveCompanySession.canWrite('invoices')) return;
+    final company = ActiveCompanySession.companyId;
+    setState(() => _busy = true);
+    try {
+      if (_record.lifecycleStatus == 'draft') {
+        final approved = await repository.approveInvoice(_record.id);
+        if (!mounted || company != ActiveCompanySession.companyId) return;
+        setState(() => _record = approved.withPhotos(_record.photos));
+      }
+      final link = await repository.customerLink(_record.id);
+      if (!mounted || company != ActiveCompanySession.companyId) return;
+      if (!await launchUrl(Uri.parse(link), mode: LaunchMode.inAppBrowserView)) {
+        _notice('Unable to open signing link.');
+      }
+    } catch (_) { if (mounted) _notice('Unable to open signing link.'); }
+    finally { if (mounted) setState(() => _busy = false); }
+    if (mounted) await _refreshSignature();
+  }
+
   Future<void> _markPaid() async {
-    if (_busy || !_record.status.canMarkPaid) { return; }
+    if (_busy || !_record.canRecordPayment) { return; }
     final updated = await MarkInvoicePaidDialog.show(
       context, invoice: _record, repository: widget.repository);
     if (!mounted || updated == null) { return; }
@@ -596,11 +636,14 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       sections.invoiceOrQuoteDocument(),
       const SizedBox(height: 20), sections.paymentDetails(),
       const SizedBox(height: 20), sections.terms(),
+      if (_record.customerSigned) ...[
+        const SizedBox(height: 20), invoiceCustomerSignature(context, _record),
+      ],
     ]);
   }
 
   Future<void> _sendDraftFromDocuments() async {
-    if (_busy || _record.deliveryConfirmed || _record.status == InvoiceStatus.paid || !const ['draft','approved'].contains(_record.lifecycleStatus) || _record.demoOnly || !ActiveCompanySession.canWrite('invoices')) return;
+    if (_busy || _record.customerSigned || _record.status == InvoiceStatus.paid || !const ['draft','approved','sent'].contains(_record.lifecycleStatus) || _record.demoOnly || !ActiveCompanySession.canWrite('invoices')) return;
     final repository = widget.repository;
     if (repository is! RemoteInvoiceRepository) return;
     final company = ActiveCompanySession.companyId;
@@ -610,10 +653,10 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       if (_record.clientEmail.trim().isEmpty) { _notice('Add a customer email address before sending the invoice.'); return; }
       _deliveryMessage = null;
       if (!active()) return;
-      final approved = await repository.approveInvoice(_record.id);
+      final approved = _record.lifecycleStatus == 'draft' ? await repository.approveInvoice(_record.id) : _record;
       if (!active()) return;
       setState(() => _record = approved.withPhotos(_record.photos));
-      if (!approved.deliveryConfirmed) await repository.sendIssuedInvoice(approved.id, recipientEmail: approved.clientEmail, mode: 'pdf', message: _deliveryMessage);
+      await repository.sendIssuedInvoice(approved.id, recipientEmail: approved.clientEmail, mode: 'pdf', message: _deliveryMessage);
       if (!active()) return;
       final sent = (await repository.invoiceDetail(approved.id, includeAttachments: false)).withPhotos(_record.photos);
       if (!active()) return;
@@ -662,17 +705,25 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     final download = _documentSecondary('Download', 'invoice-details-download', () => _pdf(share: false), enabled: _canDeliver);
     final markPaid = _documentPrimary('Mark as Paid', 'invoice-details-mark-paid', _markPaid, enabled: canWrite);
     if (_tab == 3) return const SizedBox.shrink();
-    if (_tab == 2) return !paid && canWrite && _record.status.canMarkPaid && sent ? markPaid : const SizedBox.shrink();
+    if (_tab == 2) return !paid && canWrite && _record.canRecordPayment && sent ? markPaid : const SizedBox.shrink();
     if (paid || _record.status == InvoiceStatus.voided) return _documentRow(download,
       _documentPrimary('Preview', 'invoice-details-preview', _preview));
-    if (sent) return canWrite && _record.status.canMarkPaid
+    if (sent && (_record.demoOnly || _record.customerSigned)) return canWrite && _record.canRecordPayment
       ? _documentRow(preview, markPaid) : _documentRow(download, preview);
-    final send = _documentPrimary('Send to Customer', 'invoice-details-send-draft', _sendDraftFromDocuments, enabled: canWrite && !_record.demoOnly);
+    final send = _documentPrimary('Request customer signature', 'invoice-details-send-draft', _sendDraftFromDocuments, enabled: canWrite && !_record.demoOnly);
+    final inPerson = _documentSecondary('In-person signing', 'invoice-details-sign-in-person', _signInPerson, enabled: canWrite && !_record.demoOnly);
+    if (_record.awaitingCustomerSignature) return Column(mainAxisSize: MainAxisSize.min, children: [
+      _documentRow(inPerson, _documentSecondary('Refresh', 'invoice-details-refresh-signature', _refreshSignature)),
+      const SizedBox(height: 10), send,
+    ]);
     if (_isDraft) return Column(mainAxisSize: MainAxisSize.min, children: [
       _documentRow(_documentSecondary('Edit', 'invoice-details-edit', _edit, enabled: canWrite), preview),
       const SizedBox(height: 10), send,
+      if (!_record.demoOnly) ...[const SizedBox(height: 10), inPerson],
     ]);
-    return _documentRow(preview, send);
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      _documentRow(preview, inPerson), const SizedBox(height: 10), send,
+    ]);
   }
 
   Widget _actions() {
@@ -733,7 +784,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
             primaryOutline: true,
             enabled: !_busy,
             onPressed: () => _pdf(share: true)),
-          if (_record.status.canMarkPaid) ...[
+          if (_record.canRecordPayment) ...[
             const SizedBox(height: 15),
             Sign2DigitalPrimaryButton(
               key: const Key('invoice-details-mark-paid'),
@@ -784,7 +835,7 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
           ],
         ),
       ))),
-      if (_tab < 2 || (_quoteStyle && _tab == 2 && _record.status.canMarkPaid))
+      if (_tab < 2 || (_quoteStyle && _tab == 2 && _record.canRecordPayment))
         Center(child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
           child: Padding(

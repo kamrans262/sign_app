@@ -58,55 +58,12 @@ class RemoteInvoiceRepository extends InvoiceRepository {
     final match=RegExp(r'^invoice-attachment-([1-9]\d*)$').firstMatch(s);
     return match==null?null:int.parse(match.group(1)!);
   }
-  static InvoiceQuoteSignature? _quoteSignature(Object? raw,int? quoteId){
-    if(raw==null || quoteId==null)return null;
-    final row=_map(raw);
-    if(_int(row['quote_id'])!=quoteId)throw const SignApiException('Customer signature belongs to another quotation.');
-    final date=Sign2DigitalServerTimestamp.tryParse(row['signed_at']);
-    final number=(row['quote_number']??'').toString();
-    if(date==null||number.isEmpty)return null;
-    final encoded=row['png_base64'];
-    final png=encoded is String ? base64Decode(encoded) : null;
-    if(png!=null && (png.isEmpty || sha256.convert(png).toString()!=row['evidence_sha256'])){
-      throw const SignApiException('Customer signature checksum mismatch.');
-    }
-    final strokes=<List<({double x,double y})>>[];
-    if(row['strokes'] is List){
-      for(final stroke in row['strokes'] as List){
-        if(stroke is! List)continue;
-        final points=<({double x,double y})>[];
-        for(final point in stroke){
-          if(point is! Map||point['x'] is! num||point['y'] is! num)continue;
-          final x=(point['x'] as num).toDouble(),y=(point['y'] as num).toDouble();
-          if(x.isFinite&&y.isFinite&&x>=0&&x<=1&&y>=0&&y<=1)points.add((x:x,y:y));
-        }
-        if(points.length>1)strokes.add(points);
-      }
-    }
-    if(png==null&&strokes.isEmpty)return null;
-    return InvoiceQuoteSignature(quoteId:quoteId,quoteNumber:number,signedAt:date,pngBytes:png,strokes:strokes);
-  }
-
-  /// Unsaved invoice previews may read verified source ink via the existing
-  /// document permission; issued invoices use only their frozen snapshot.
-  Future<InvoiceQuoteSignature?> sourceQuoteSignature(int quoteId) async {
-    final company=_company();
-    try{
-      final data=_data(await _api.get('/api/v1/quotes/$quoteId/customer-signature',companyScoped:true));
-      _check(company);
-      return _quoteSignature(data,quoteId);
-    }on SignApiException catch(error){
-      if(error.statusCode==404||error.statusCode==403)return null;
-      rethrow;
-    }
-  }
-
   InvoiceRecord _record(Object? raw,int company,{
     List<InvoiceLineItem> items=const [],
     List<InvoicePaymentRecord> payments=const [],
     List<InvoiceHistoryEvent> history=const [],
     List<LocalJobPhotoSelection> photos=const [],
-    InvoiceQuoteSignature? sourceSignature,
+    Uint8List? customerSignaturePng,
   }){
     final row=_map(raw);
     final id=_int(row['id']);
@@ -148,7 +105,8 @@ class RemoteInvoiceRepository extends InvoiceRepository {
       lockVersion:version,invoiceType:(row['type']??'final').toString(),
       lifecycleStatus:(row['lifecycle_status']??'draft').toString(),
       sourceQuoteId:sourceQuote,
-      sourceQuoteSignature:sourceSignature,
+      customerSignedAt:Sign2DigitalServerTimestamp.tryParse(row['customer_signed_at']),
+      customerSignaturePng:customerSignaturePng,
       sourceAddendaIds:[
         if(row['source_addenda_ids'] is List)
           for(final raw in row['source_addenda_ids'] as List)_int(raw),
@@ -391,10 +349,18 @@ class RemoteInvoiceRepository extends InvoiceRepository {
       ));
     }
     final row=_map(data['invoice']);
+    Uint8List? ink;
+    if(data['customer_signature'] is Map){
+      final evidence=_map(data['customer_signature']);
+      ink=base64Decode((evidence['png_base64']??'').toString());
+      if(ink.isEmpty || sha256.convert(ink).toString()!=evidence['sha256'] ||
+          Sign2DigitalServerTimestamp.tryParse(evidence['signed_at']) !=
+          Sign2DigitalServerTimestamp.tryParse(row['customer_signed_at'])){
+        throw const SignApiException('Customer signature integrity failed.');
+      }
+    }
     return _record(row,company,
-      items:items,payments:payments,history:history,photos:files,
-      sourceSignature:_quoteSignature(data['source_quote_customer_signature'],
-        row['quote_id']==null?null:_int(row['quote_id'])));
+      items:items,payments:payments,history:history,photos:files,customerSignaturePng:ink);
   }
 
   static Map<String,dynamic> _fields(InvoiceRecord draft){

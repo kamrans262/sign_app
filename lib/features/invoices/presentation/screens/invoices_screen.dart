@@ -403,8 +403,8 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     dateText: AppDisplayFormats.date(context, record.date, english: _shortDate(record.date)),
     trailingValue: record.formattedAmount,
     trailingKey: Key('invoice-amount-${record.id}'),
-    status: compact && record.status == InvoiceStatus.pending
-        ? 'Pending' : record.status.label,
+    status: record.awaitingCustomerSignature ? 'Awaiting Signature' : (compact && record.status == InvoiceStatus.pending
+        ? 'Pending' : record.status.label),
     onTap: () => _open(record),
       );
     },
