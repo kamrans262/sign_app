@@ -955,14 +955,25 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
   void _more() {
     final record = _record;
     if (record == null) return;
+    final isQuote = record.category == DocumentCategory.quotes;
+    final canConvert = isQuote && !record.demoOnly &&
+        ActiveCompanySession.canWrite('invoices') &&
+        (record.quote?.approvedLocally == true || _isVerifiedSignedQuote(record));
+    final canSend = isQuote && record.quote != null &&
+        !_isVerifiedSignedQuote(record) &&
+        ['draft', 'approved', 'sent'].contains(record.status.toLowerCase()) &&
+        ActiveCompanySession.canWrite('quotes');
+    if (isQuote && !canConvert && !canSend &&
+        !_isApprovedUnsignedQuote(record) && _linkedSignedQuote(record) == null) {
+      _message('No additional actions available.');
+      return;
+    }
     setState(() => _action = 3);
     showSign2DigitalBottomSheet<void>(
       context: context,
       builder: (sheet) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (record.category == DocumentCategory.quotes && !record.demoOnly &&
-              ActiveCompanySession.canWrite('invoices') &&
-              (record.quote?.approvedLocally == true || _isVerifiedSignedQuote(record)))
+          if (canConvert)
             ListTile(
               key: const Key('document-convert-to-invoice'),
               leading: const Icon(Icons.receipt_long_outlined, color: AppColors.primary),
@@ -1012,10 +1023,7 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
                 _openLinkedSignedQuote(record);
               },
             ),
-          if (record.category == DocumentCategory.quotes &&
-              record.quote != null && !_isVerifiedSignedQuote(record) &&
-              ['draft', 'approved', 'sent'].contains(record.status.toLowerCase()) &&
-              ActiveCompanySession.canWrite('quotes'))
+          if (canSend)
             ListTile(
               key: const Key('document-send-quote'),
               leading: const Icon(Icons.send_outlined),
@@ -1089,7 +1097,7 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
                 });
               },
             ),
-          if (widget.onDownloadAttachment != null &&
+          if (!isQuote && widget.onDownloadAttachment != null &&
               record.attachments.isNotEmpty)
             ListTile(
               key: const Key('document-download-attachment'),
@@ -1100,7 +1108,7 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
                 _chooseAttachment();
               },
             ),
-          if (ActiveCompanySession.canWrite('documents') &&
+          if (!isQuote && ActiveCompanySession.canWrite('documents') &&
               widget.onAddAttachment != null &&
               RegExp(r'^(quote|signed|managed)-').hasMatch(record.id))
             ListTile(
@@ -1124,24 +1132,7 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
                 _addDocumentFile(newVersion: true);
               },
             ),
-          if (ActiveCompanySession.canWrite('documents') &&
-              record.category == DocumentCategory.quotes &&
-              (widget.loadDocument == null ||
-                  record.id.startsWith('signed-') &&
-                      record.verifiedSignedPdfAvailable))
-            ListTile(
-              key: const Key('document-create-addendum'),
-              leading: const Icon(Icons.note_add_outlined),
-              title: const LocalizedUiText('Create Addendum'),
-              onTap: () {
-                Navigator.of(sheet).pop();
-                Sign2DigitalNavigation.push<void>(context,MaterialPageRoute<void>(
-                  builder: (_) => CreateAddendumScreen(
-                    linkedDocument: record),
-                ));
-              },
-            ),
-          ListTile(
+          if (!isQuote) ListTile(
           key: const Key('document-copy-reference'),
           leading: const Icon(Icons.copy_outlined),
           title: const LocalizedUiText('Copy document reference'),
@@ -1608,7 +1599,11 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
           Sign2DigitalInformationRow(data[i].$1, data[i].$2,
             isStatus: i == data.length - 1,
             onTap: data[i].$1 == 'Job' && _canLinkJob(record) && !_linkingJob
-                ? () => _linkJob(record) : null),
+                ? () => _linkJob(record)
+                : data[i].$1 == 'Attachments:' &&
+                    record.category == DocumentCategory.quotes &&
+                    record.attachments.isNotEmpty && widget.onDownloadAttachment != null
+                    ? _chooseAttachment : null),
       ],
     );
   }

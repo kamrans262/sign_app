@@ -104,6 +104,10 @@ void main() {
     expect(find.byKey(const Key('document-more-request-signature')),
         findsNothing);
     expect(find.byKey(const Key('document-view-signed-quote')), findsOneWidget);
+    expect(find.byKey(const Key('document-create-addendum')), findsNothing);
+    expect(find.byKey(const Key('document-add-attachment')), findsNothing);
+    expect(find.byKey(const Key('document-download-attachment')), findsNothing);
+    expect(find.byKey(const Key('document-copy-reference')), findsNothing);
     await tester.tap(find.byKey(const Key('document-view-signed-quote')));
     await tester.pumpAndSettle();
     expect(find.text('Signed Quote Q-42'), findsWidgets);
