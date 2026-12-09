@@ -97,6 +97,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   DocumentSortOrder _sort = DocumentSortOrder.asListed;
   bool _loading = true;
   String? _error;
+  bool _invoiceLoadFailed = false;
 
   static const _tabs = ['All', 'Quotes', 'Contacts', 'Reports', 'Addends', 'Invoices'];
   static const _tabCategories = [null, DocumentCategory.quotes, DocumentCategory.contacts,
@@ -135,6 +136,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _invoiceLoadFailed = false;
     });
     try {
       final records = widget.repository == null &&
@@ -143,8 +145,17 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           : await _repository.listDocuments();
       if (!mounted || generation != _loadGeneration || company != ActiveCompanySession.companyId) return;
       final live = MobileAuthRepository.shared.isSignedIn && (_repository is RemoteDocumentRepository);
-      final invoices = !widget.quotesOnly && (live || widget.invoiceRepository != null) && ActiveCompanySession.canRead('invoices')
-          ? await _invoiceRepository.listInvoices() : <InvoiceRecord>[];
+      var invoices = <InvoiceRecord>[];
+      var invoiceLoadFailed = false;
+      if (!widget.quotesOnly && (live || widget.invoiceRepository != null) && ActiveCompanySession.canRead('invoices')) {
+        try {
+          invoices = await _invoiceRepository.listInvoices();
+        } catch (error) {
+          // An invoice endpoint failure must not hide successfully loaded quotes.
+          debugPrint('Documents: invoice listing failed (${error.runtimeType})');
+          invoiceLoadFailed = true;
+        }
+      }
       if (!mounted || generation != _loadGeneration || company != ActiveCompanySession.companyId) return;
       final scoped = invoices.where((i) => widget.jobId == null || i.jobId == widget.jobId).toList();
       final invoiceRecords = <DocumentRecord>[
@@ -152,14 +163,17 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           id: invoice.id, category: DocumentCategory.invoices,
           number: invoice.number, title: 'Invoice # ${invoice.number}',
           project: invoice.project, customer: invoice.clientName,
-          timestamp: invoice.createdAt ?? invoice.date, status: invoice.status.label,
+          timestamp: invoice.createdAt ?? invoice.date,
+          status: invoice.awaitingCustomerSignature ? 'Awaiting Signature' : invoice.status.label,
           demoOnly: invoice.demoOnly, jobId: invoice.jobId,
           createdAt: invoice.createdAt, updatedAt: invoice.updatedAt),
       ];
       final invoiceIds = scoped.map((i) => i.id).toSet();
-      final merged = [...records.where((d) => !invoiceIds.contains(d.id)), ...invoiceRecords];
+      final merged = [...records.where((d) => !invoiceIds.contains(d.id) &&
+          (!invoiceLoadFailed || d.category != DocumentCategory.invoices)), ...invoiceRecords];
       if (scoped.isNotEmpty) merged.sort((a,b) => b.timestamp.compareTo(a.timestamp));
       setState(() {
+        _invoiceLoadFailed = invoiceLoadFailed;
         _invoices = {for (final i in scoped) i.id: i};
         _documents = latestQuotationCards(merged);
         _loading = false;
@@ -550,6 +564,15 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 ),
               ),
             ),
+            if (!_loading && _invoiceLoadFailed && (_category == null || _category == DocumentCategory.invoices))
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                sliver: SliverToBoxAdapter(child: TextButton(
+                  key: const Key('documents-invoices-retry'),
+                  onPressed: _load,
+                  child: const LocalizedUiText('Invoices could not be loaded. Tap to retry.'),
+                )),
+              ),
             if (_loading)
               const SliverFillRemaining(
                 hasScrollBody: false,
@@ -570,7 +593,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                   ),
                 ),
               )
-            else if (visible.isEmpty)
+            else if (visible.isEmpty && !(_invoiceLoadFailed && (_category == null || _category == DocumentCategory.invoices)))
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: Center(

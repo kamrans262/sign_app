@@ -31,6 +31,11 @@ class _InvoiceSource extends InvoiceRepository {
   Future<InvoiceRecord> markAsPaid(String id) => throw UnsupportedError('Not supported');
 }
 
+class _FailingInvoiceSource extends _InvoiceSource {
+  @override
+  Future<List<InvoiceRecord>> listInvoices() async => throw StateError('Invoice endpoint failed');
+}
+
 Future<DocumentRepository> _fixtureRepository(WidgetTester tester) async {
   // Read the authentic demo fixtures outside FakeAsync. Native private-file
   // cache IO cannot be awaited by pumpAndSettle's virtual-frame loop.
@@ -43,6 +48,23 @@ Future<DocumentRepository> _fixtureRepository(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('invoice loading failure leaves quotation cards available', (tester) async {
+    final quote = DocumentRecord(
+      id: 'quote-42', category: DocumentCategory.quotes,
+      title: 'Quote Q-42', number: 'Q-42', project: 'Renovation',
+      customer: 'Customer', timestamp: DateTime(2026,12,10), status: 'signed',
+    );
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: DocumentsScreen(
+      repository: _DocumentSource(() async => [quote]),
+      invoiceRepository: _FailingInvoiceSource(),
+    ))));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('documents-invoices-retry')), findsOneWidget);
+    expect(find.byKey(const Key('document-card-quote-42')), findsOneWidget);
+    expect(find.byKey(const Key('documents-retry')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('latest invoice is listed in Documents and opens quote-style details', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: DocumentsScreen(
       repository: _DocumentSource(() async => []), invoiceRepository: _InvoiceSource()))));
