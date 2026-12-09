@@ -203,7 +203,7 @@ void main() {
     await _launch(tester, AddInvoiceScreen(repository: repository,
       depositRepository: _Deposits(), jobs: const [], sourceQuote: quote,
       photoSource: _PhotoSource(),
-      initialIban: 'CH93 0076 2011 6238 5295 7',
+      initialIban: '',
       initialItems: const [InvoiceLineItem(description: 'Original work',
         quantity: 1, unitPriceMinor: 20000)],
     ));
@@ -248,6 +248,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.saved?.jobId, isNull);
     expect(repository.saved?.sourceQuoteId, 31);
+    expect(repository.saved?.iban, isEmpty);
     expect(repository.saved?.totalMinor, 27025);
     expect(repository.saved?.items.length, 2);
     expect(repository.saved?.photos.length, 2);

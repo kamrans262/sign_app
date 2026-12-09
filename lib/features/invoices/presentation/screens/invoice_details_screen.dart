@@ -634,7 +634,9 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
       invoiceAmountDueMinor: _record.amountDueMinor);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       sections.invoiceOrQuoteDocument(),
-      const SizedBox(height: 20), sections.paymentDetails(),
+      if (_record.iban.trim().isNotEmpty) ...[
+        const SizedBox(height: 20), sections.paymentDetails(),
+      ],
       const SizedBox(height: 20), sections.terms(),
       if (_record.customerSigned) ...[
         const SizedBox(height: 20), invoiceCustomerSignature(context, _record),

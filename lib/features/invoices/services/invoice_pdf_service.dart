@@ -204,41 +204,43 @@ class Sign2DigitalInvoicePdfBuilder {
                   child: pw.Image(pw.MemoryImage(photo.bytes), fit: pw.BoxFit.contain)),
           ]),
         ],
-        pw.SizedBox(height: 20),
-        pw.Container(
-          padding: const pw.EdgeInsets.all(15),
-          decoration: pw.BoxDecoration(
-            border: pw.Border.all(color: PdfColor.fromHex('#E4EAF0')),
-            borderRadius: pw.BorderRadius.circular(10)),
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Text(tr('Payment Details'), style: style(14, bold: true)),
-              pw.SizedBox(height: 5),
-              pw.Text(qrPayload == null
-                ? tr('Payment QR unavailable') : tr('Scan to Pay'),
-                style: style(11)),
-              pw.SizedBox(height: 12),
-              if (qrPayload != null)
-                pw.BarcodeWidget(
-                  barcode: pw.Barcode.qrCode(),
-                  data: qrPayload, width: 92, height: 92),
-              if (qrPayload == null)
-                pw.Text(tr('A validated Swiss payee address, IBAN and amount are required for a scannable payment QR.'),
-                  style: style(10, color: grey)),
-              if (invoice.iban.trim().isNotEmpty)
-                pw.Text('${tr('Account / payable to')}: ${invoice.iban}',
+        if (invoice.iban.trim().isNotEmpty) ...[
+          pw.SizedBox(height: 20),
+          pw.Container(
+            padding: const pw.EdgeInsets.all(15),
+            decoration: pw.BoxDecoration(
+              border: pw.Border.all(color: PdfColor.fromHex('#E4EAF0')),
+              borderRadius: pw.BorderRadius.circular(10)),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(tr('Payment Details'), style: style(14, bold: true)),
+                pw.SizedBox(height: 5),
+                pw.Text(qrPayload == null
+                  ? tr('Payment QR unavailable') : tr('Scan to Pay'),
+                  style: style(11)),
+                pw.SizedBox(height: 12),
+                if (qrPayload != null)
+                  pw.BarcodeWidget(
+                    barcode: pw.Barcode.qrCode(),
+                    data: qrPayload, width: 92, height: 92),
+                if (qrPayload == null)
+                  pw.Text(tr('A validated Swiss payee address, IBAN and amount are required for a scannable payment QR.'),
+                    style: style(10, color: grey)),
+                if (invoice.iban.trim().isNotEmpty)
+                  pw.Text('${tr('Account / payable to')}: ${invoice.iban}',
+                    style: style(10)),
+                if (invoice.payment != null &&
+                    invoice.payment!.accountHolder.trim().isNotEmpty)
+                  pw.Text('${tr('Company Name')}: ${invoice.payment!.accountHolder}',
+                    style: style(10)),
+                pw.Text('${tr('Payable amount')}: ${money(invoice.amountDueMinor)}',
                   style: style(10)),
-              if (invoice.payment != null &&
-                  invoice.payment!.accountHolder.trim().isNotEmpty)
-                pw.Text('${tr('Company Name')}: ${invoice.payment!.accountHolder}',
-                  style: style(10)),
-              pw.Text('${tr('Payable amount')}: ${money(invoice.amountDueMinor)}',
-                style: style(10)),
-              pw.Text('${tr('Currency')}: ${invoice.currency}', style: style(10)),
-            ],
+                pw.Text('${tr('Currency')}: ${invoice.currency}', style: style(10)),
+              ],
+            ),
           ),
-        ),
+        ],
         pw.SizedBox(height: 20),
         pw.Text(tr('General Terms & Conditions'),
           style: style(15, bold: true)),

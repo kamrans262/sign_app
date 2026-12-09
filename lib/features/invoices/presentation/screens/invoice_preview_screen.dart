@@ -319,8 +319,10 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
                 if (!widget.creationPreview && (_record.photos.isNotEmpty || _editableAttachments)) ...[
                   const SizedBox(height: 20), _photos(),
                 ],
-                const SizedBox(height: 20),
-                sections.paymentDetails(),
+                if (_record.iban.trim().isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  sections.paymentDetails(),
+                ],
                 const SizedBox(height: 20),
                 sections.terms(),
                 if (_record.customerSigned) ...[

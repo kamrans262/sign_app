@@ -198,7 +198,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       _dueDate = _issueDate!.add(const Duration(days: 30));
     }
     _sourceAddendaIds=[...?initial?.sourceAddendaIds];
-    _iban.text = initial?.iban ?? (widget.initialIban.trim().isNotEmpty ? widget.initialIban : widget.sourceQuote?.payment?.iban ?? '');
+    final defaultIban = widget.initialIban.trim().isNotEmpty ? widget.initialIban : widget.sourceQuote?.payment?.iban ?? '';
+    _iban.text = initial?.iban ?? (isValidInvoiceIban(defaultIban) ? defaultIban : '');
     _items.addAll(initial?.items ?? widget.initialItems);
     _number.text = initial?.number ??
         (_repository is RemoteInvoiceRepository
@@ -256,10 +257,10 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         _invoiceTerms = terms == null || terms.trim().isEmpty
             ? AppStrings.of(context).tr(_sampleTerms) : terms;
       });
-      if (company != null && _iban.text.trim().isEmpty) {
+      if (widget.initialInvoice == null && company != null && _iban.text.trim().isEmpty) {
         try {
           final profile = await RemoteCompanyRepository.shared.byId(company.toString());
-          if (mounted && company == ActiveCompanySession.companyId && _iban.text.trim().isEmpty && profile != null && profile.iban.trim().isNotEmpty) {
+          if (mounted && company == ActiveCompanySession.companyId && _iban.text.trim().isEmpty && profile != null && isValidInvoiceIban(profile.iban)) {
             setState(() => _iban.text = profile.iban);
           }
         } catch (_) { /* IBAN is optional when no verified company value is available. */ }
@@ -1002,16 +1003,23 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     final job = _job, issued = _issueDate, due = _dueDate;
     final subtotal = _subtotalMinor;
     final total = _totalMinor;
-    if ((job == null && !_standaloneQuoteInvoice && (_repository is! RemoteInvoiceRepository || _clientId == null)) || _client.text.trim().isEmpty ||
-        (_repository is! RemoteInvoiceRepository &&
-          _number.text.trim().isEmpty) || issued == null || due == null ||
-        due.isBefore(issued) ||
-        ((_repository is! RemoteInvoiceRepository || _iban.text.trim().isNotEmpty) && !isValidInvoiceIban(_iban.text)) ||
+    if ((job == null && !_standaloneQuoteInvoice && (_repository is! RemoteInvoiceRepository || _clientId == null)) || _client.text.trim().isEmpty) {
+      setState(() => _error = 'Select a client and a job if required.');
+      return null;
+    }
+    if (issued == null || due == null || due.isBefore(issued)) {
+      setState(() => _error = 'Select valid dates (due date not before issue date).');
+      return null;
+    }
+    if (_iban.text.trim().isNotEmpty && !isValidInvoiceIban(_iban.text)) {
+      setState(() => _error = 'Enter a valid IBAN or leave it blank.');
+      return null;
+    }
+    if ((_repository is! RemoteInvoiceRepository && _number.text.trim().isEmpty) ||
         _vatBasisPoints < 0 || _vatBasisPoints > 10000 ||
         subtotal == null || total == null || total <= 0 ||
         _items.any((item) => !item.valid)) {
-      setState(() => _error = 'Select a job, client, valid IBAN and dates '
-        '(due date not before issue date). Price every line item.');
+      setState(() => _error = 'Price every line item and check the invoice totals.');
       return null;
     }
       final initial = widget.initialInvoice;
@@ -1416,7 +1424,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
             const SizedBox(height: 20),
             Sign2DigitalInputField(
               key: const Key('invoice-create-iban'),
-              label: 'IBAN',
+              label: 'IBAN (optional)',
               hintText: 'e.g. CH93 0076 2011 6238 5295 7',
               iconAsset: 'assets/icons/iban.svg', controller: _iban),
             const SizedBox(height: 20),
