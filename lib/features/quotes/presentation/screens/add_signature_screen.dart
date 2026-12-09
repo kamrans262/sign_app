@@ -36,6 +36,7 @@ class AddSignatureScreen extends StatefulWidget {
     required this.termsText,
     this.onSubmit,
     this.allowSavedSignature = false,
+    this.isBusinessSigner = false,
     this.showBusinessNavigation = false,
     this.selectedBottomTab = 0,
     this.onTabSelected,
@@ -50,6 +51,7 @@ class AddSignatureScreen extends StatefulWidget {
   final String termsText;
   final Future<bool> Function(QuoteSignatureDraft draft)? onSubmit;
   final bool allowSavedSignature;
+  final bool isBusinessSigner;
   final bool showBusinessNavigation;
   final int selectedBottomTab;
   final ValueChanged<int>? onTabSelected;
@@ -377,7 +379,10 @@ class _AddSignatureScreenState extends State<AddSignatureScreen> {
       _message('Please add a signature before continuing.');
       return;
     }
-    if (!await _confirmConsent() || !mounted) return;
+    // The issuer explicitly confirms its own signature with the button.
+    // Only the customer must separately accept the contractual terms.
+    if (!widget.isBusinessSigner && !await _confirmConsent()) return;
+    if (!mounted) return;
     setState(() => _submitting = true);
     try {
       final usingSaved = _savedChoice != null;
@@ -463,10 +468,10 @@ class _AddSignatureScreenState extends State<AddSignatureScreen> {
                     _inputPanel(),
                   ],
                   const SizedBox(height: 20),
-                  Sign2DigitalInfoBanner(
+                  if (!widget.isBusinessSigner) Sign2DigitalInfoBanner(
                     iconAsset: 'assets/icons_2/fingerprint.svg',
                     verticalPadding: 10,
-                    message: 'By signing, you confirm that you agree to our Terms & Conditions and Services.',
+                    message: 'Review the approved quote and the tradesperson’s General Terms and Conditions before signing.',
                   ),
                   if (_error != null) Padding(
                     padding: const EdgeInsets.only(top: 10),

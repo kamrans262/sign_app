@@ -588,6 +588,7 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
           MaterialPageRoute<QuoteSignatureDraft>(
             builder: (_) => AddSignatureScreen(
               allowSavedSignature: true,
+              isBusinessSigner: true,
               quoteId: context.quoteId,
               documentId: context.documentId,
               requestId: context.requestId,

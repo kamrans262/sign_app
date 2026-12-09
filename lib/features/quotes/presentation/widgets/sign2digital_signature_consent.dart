@@ -33,7 +33,7 @@ Future<bool> showSign2DigitalSignatureConsent(
               ),
             ),
             const SizedBox(height: 20),
-            const LocalizedUiText('Terms & Conditions', style: AppTextStyles.fieldLabel),
+            const LocalizedUiText('General Terms & Conditions', style: AppTextStyles.fieldLabel),
             const SizedBox(height: 10),
             Container(
               key: const Key('signature-consent-terms'),
@@ -63,7 +63,7 @@ Future<bool> showSign2DigitalSignatureConsent(
               activeColor: AppColors.primary,
               dense: true,
               title: const LocalizedUiText(
-                'I have read and agree to these terms.',
+                'I have read and accept the General Terms and Conditions and agree to sign electronically.',
                 style: AppTextStyles.fieldInput,
               ),
               onChanged: (value) =>
