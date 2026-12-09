@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import '../../jobs/data/local_job_photo_source.dart';
 import '../../quotes/domain/quote_review_models.dart';
 
@@ -63,6 +64,17 @@ class InvoiceHistoryEvent {
   final String? description;
 }
 
+/// Evidence of the original quotation, not a signature on this invoice.
+class InvoiceQuoteSignature {
+  const InvoiceQuoteSignature({required this.quoteId, required this.quoteNumber,
+    required this.signedAt, this.pngBytes, this.strokes = const []});
+  final int quoteId;
+  final String quoteNumber;
+  final DateTime signedAt;
+  final Uint8List? pngBytes;
+  final List<List<({double x, double y})>> strokes;
+}
+
 class InvoiceRecord {
   const InvoiceRecord({
     required this.id, required this.number, required this.project,
@@ -77,7 +89,7 @@ class InvoiceRecord {
     this.clientPhone = '', this.terms = '', this.payment,
     this.photos = const [],
     this.lockVersion = 0, this.invoiceType = 'final',
-    this.sourceQuoteId, this.lifecycleStatus = 'draft',
+    this.sourceQuoteId, this.sourceQuoteSignature, this.lifecycleStatus = 'draft',
     this.sourceAddendaIds = const [],
     this.createdAt, this.updatedAt, this.createdBy,
   });
@@ -105,6 +117,7 @@ class InvoiceRecord {
   final int lockVersion;
   final String invoiceType, lifecycleStatus;
   final int? sourceQuoteId;
+  final InvoiceQuoteSignature? sourceQuoteSignature;
   final List<int> sourceAddendaIds;
 
   /// Payment Pending alone does not prove that a customer email was sent.
@@ -150,7 +163,7 @@ class InvoiceRecord {
         clientPhone: clientPhone, terms: terms, payment: payment,
         photos: List<LocalJobPhotoSelection>.unmodifiable(next),
         lockVersion: lockVersion, invoiceType: invoiceType,
-        sourceQuoteId: sourceQuoteId, lifecycleStatus: lifecycleStatus,
+        sourceQuoteId: sourceQuoteId, sourceQuoteSignature: sourceQuoteSignature, lifecycleStatus: lifecycleStatus,
         sourceAddendaIds: sourceAddendaIds,
       );
 
@@ -168,7 +181,7 @@ class InvoiceRecord {
         clientPhone: clientPhone, terms: terms, payment: payment,
         photos: photos,
         lockVersion: lockVersion, invoiceType: invoiceType,
-        sourceQuoteId: sourceQuoteId, lifecycleStatus: lifecycleStatus,
+        sourceQuoteId: sourceQuoteId, sourceQuoteSignature: sourceQuoteSignature, lifecycleStatus: lifecycleStatus,
         sourceAddendaIds: sourceAddendaIds,
       );
 }

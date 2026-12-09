@@ -1044,6 +1044,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         lockVersion:initial?.lockVersion??0,
         lifecycleStatus:initial?.lifecycleStatus??'draft',
         sourceQuoteId:_sourceQuoteId,
+        sourceQuoteSignature: initial?.sourceQuoteId == _sourceQuoteId ? initial?.sourceQuoteSignature : null,
         sourceAddendaIds:_sourceAddendaIds,
         billingAddress: _selectedClient?.address ?? (_quoteSourceLocked ? widget.sourceQuote?.billingAddress : null) ?? initial?.billingAddress ?? client?.address ?? '',
         clientEmail: _selectedClient?.email ?? (_quoteSourceLocked ? widget.sourceQuote?.clientEmail : null) ?? initial?.clientEmail ?? client?.email ?? '',

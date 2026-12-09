@@ -16,6 +16,9 @@ import '../../../expenses/presentation/widgets/sign2digital_expense_upload_tile.
 import '../../../jobs/data/local_job_photo_source.dart';
 import '../../../jobs/presentation/widgets/sign2digital_photo_preview.dart';
 import '../../../quotes/domain/quote_review_models.dart';
+import '../../../quotes/presentation/widgets/sign2digital_signature_draw_canvas.dart';
+import '../../../../core/localization/app_strings.dart';
+import '../../../../core/services/active_company_session.dart';
 import '../../../quotes/presentation/widgets/sign2digital_financial_document_sections.dart';
 import '../../domain/invoice_record.dart';
 import '../../data/remote_invoice_repository.dart';
@@ -88,11 +91,14 @@ class InvoicePreviewScreen extends StatefulWidget {
 class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
   late InvoiceRecord _record;
   bool _busy = false;
+  InvoiceQuoteSignature? _sourceSignature;
 
   @override
   void initState() {
     super.initState();
     _record = widget.invoice;
+    _sourceSignature = _record.sourceQuoteSignature;
+    _loadSourceSignature();
   }
 
   @override
@@ -100,7 +106,58 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
     super.didUpdateWidget(oldWidget);
     if (widget.invoice.id != oldWidget.invoice.id) {
       _record = widget.invoice;
+      _sourceSignature = _record.sourceQuoteSignature;
+      _loadSourceSignature();
     }
+  }
+
+  Future<void> _loadSourceSignature() async {
+    final repository = widget.repository;
+    final quoteId = _record.sourceQuoteId;
+    // An issued or already persisted draft is read from invoiceDetail. Only
+    // an unsaved creation preview may resolve the original quote directly.
+    if (_sourceSignature != null || quoteId == null || _record.demoOnly ||
+        repository is! RemoteInvoiceRepository ||
+        !_record.id.startsWith('local-invoice-') || _record.lifecycleStatus != 'draft') return;
+    final company = ActiveCompanySession.companyId;
+    final id = _record.id;
+    try {
+      final signature = await repository.sourceQuoteSignature(quoteId);
+      if (mounted && company == ActiveCompanySession.companyId &&
+          _record.id == id && _record.sourceQuoteId == quoteId) {
+        setState(() => _sourceSignature = signature);
+      }
+    } catch (_) {
+      // Do not fabricate signature evidence if it cannot be loaded.
+    }
+  }
+
+  Widget _originalQuoteSignature(InvoiceQuoteSignature signature) {
+    final time = signature.signedAt.toUtc();
+    final date = '${time.day.toString().padLeft(2, '0')}/'
+        '${time.month.toString().padLeft(2, '0')}/${time.year}';
+    final png = signature.pngBytes;
+    return Column(
+      key: const Key('invoice-original-customer-signature'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('${AppStrings.of(context).tr('Customer signature on original quotation')} - ${signature.quoteNumber}',
+          style: const TextStyle(fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.dark)),
+        const SizedBox(height: 10),
+        SizedBox(width: 185, height: 65, child: png != null
+          ? Image.memory(png, fit: BoxFit.contain, alignment: Alignment.centerLeft)
+          : CustomPaint(painter: Sign2DigitalSignatureStrokePainter([
+              for (final stroke in signature.strokes)
+                [for (final point in stroke) Offset(point.x,point.y)],
+            ]))),
+        const SizedBox(height: 8),
+        Text('${AppStrings.of(context).tr('Original signing date:')} $date',
+          style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.dark)),
+        const SizedBox(height: 6),
+        const LocalizedUiText('This signature relates to the original quotation only, not to the invoice or additional work.',
+          style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.secondaryText)),
+      ],
+    );
   }
 
   String get _filename =>
@@ -298,6 +355,10 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
                 sections.paymentDetails(),
                 const SizedBox(height: 20),
                 sections.terms(),
+                if (_sourceSignature != null) ...[
+                  const SizedBox(height: 20),
+                  _originalQuoteSignature(_sourceSignature!),
+                ],
                 const SizedBox(height: 20),
                 const SizedBox(height: 25),
                 if (!widget.creationPreview) Row(children: [

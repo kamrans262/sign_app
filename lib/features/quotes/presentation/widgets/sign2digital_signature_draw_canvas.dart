@@ -48,7 +48,7 @@ class Sign2DigitalSignatureDrawCanvas extends StatelessWidget {
           child: RepaintBoundary(
             key: captureKey,
             child: CustomPaint(
-              painter: _SignatureStrokePainter(strokes),
+              painter: Sign2DigitalSignatureStrokePainter(strokes),
               child: const SizedBox.expand(),
             ),
           ),
@@ -151,8 +151,8 @@ class Sign2DigitalSignatureClearButton extends StatelessWidget {
   );
 }
 
-class _SignatureStrokePainter extends CustomPainter {
-  const _SignatureStrokePainter(this.strokes);
+class Sign2DigitalSignatureStrokePainter extends CustomPainter {
+  const Sign2DigitalSignatureStrokePainter(this.strokes);
   final List<List<Offset>> strokes;
 
   @override
@@ -189,5 +189,5 @@ class _SignatureStrokePainter extends CustomPainter {
       Offset(point.dx * size.width, point.dy * size.height);
 
   @override
-  bool shouldRepaint(covariant _SignatureStrokePainter oldDelegate) => true;
+  bool shouldRepaint(covariant Sign2DigitalSignatureStrokePainter oldDelegate) => true;
 }
