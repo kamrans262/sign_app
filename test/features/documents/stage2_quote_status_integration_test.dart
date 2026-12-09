@@ -56,6 +56,7 @@ void main() {
     ));
     expect(find.byKey(const Key('document-quote-download')), findsOneWidget);
     expect(find.byKey(const Key('document-quote-send')), findsOneWidget);
+    expect(find.byKey(const Key('document-quote-convert-to-invoice')), findsNothing);
     expect(find.byKey(const Key('document-request-signature')), findsNothing);
     // Two equal-width actions remain below the existing View/More cards.
     final footer = find.byKey(const Key('document-quote-status-actions'));
@@ -95,6 +96,13 @@ void main() {
     expect(find.byKey(const Key('document-request-signature')), findsNothing);
     expect(find.byKey(const Key('document-quote-view-signed')), findsOneWidget);
     expect(find.byKey(const Key('document-quote-download-signed')), findsOneWidget);
+    final convert = find.byKey(const Key('document-quote-convert-to-invoice'));
+    final view = find.byKey(const Key('document-quote-view-signed'));
+    final download = find.byKey(const Key('document-quote-download-signed'));
+    expect(convert, findsOneWidget);
+    expect(tester.getTopLeft(convert).dy, greaterThan(tester.getBottomLeft(download).dy));
+    expect(tester.getSize(convert).width,
+      closeTo(tester.getSize(view).width + 10 + tester.getSize(download).width, 1));
     expect(find.byKey(const Key('document-quote-send')), findsNothing);
     expect(find.text('Signed'), findsWidgets);
     await tester.tap(find.byKey(const Key('document-action-3')));
