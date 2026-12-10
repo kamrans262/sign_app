@@ -197,6 +197,28 @@ class RemoteInvoiceRepository extends InvoiceRepository {
     return message;
   }
 
+  Future<void> sendBill(String identifier,{required String recipientEmail}) async {
+    final company=_company(),id=_id(identifier);
+    final email=recipientEmail.trim();
+    if(!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)){
+      throw const SignApiException('Add a customer email address before sending the bill.');
+    }
+    final document=await _ensureIssued(identifier);
+    _check(company);
+    final scope=sha256.convert(utf8.encode(jsonEncode([
+      company,id,document['revision'],email,'bill',
+    ]))).toString();
+    final key=_deliveryAttemptKeys.putIfAbsent(scope,
+        ()=>'invoice-bill-$id-${DateTime.now().microsecondsSinceEpoch}');
+    final data=_data(await _api.post('/api/v1/invoices/$id/send-bill',
+      companyScoped:true,data:{'recipient_email':email,'request_key':key}));
+    _check(company);
+    if(data['delivered']!=true || data['bill_attached']!=true){
+      throw const SignApiException('QR-bill email delivery was not confirmed.');
+    }
+    _deliveryAttemptKeys.remove(scope);
+  }
+
   Future<void> sendIssuedInvoice(String identifier,{
     required String recipientEmail,String mode='pdf', String? message,
   }) async {

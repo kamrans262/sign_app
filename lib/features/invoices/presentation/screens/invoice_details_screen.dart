@@ -728,8 +728,64 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     ]);
   }
 
+  bool get _canSendBill => !_record.demoOnly && _canDeliver &&
+      _record.status != InvoiceStatus.paid && _record.status != InvoiceStatus.voided &&
+      ActiveCompanySession.canWrite('invoices') &&
+      widget.repository is RemoteInvoiceRepository &&
+      _record.clientEmail.trim().isNotEmpty &&
+      _record.payment?.swissQrBillPayload(currency:_record.currency,
+        amountMinor:_record.amountDueMinor,documentNumber:_record.number)!=null;
+
+  Future<void> _sendBill() async {
+    if(_busy || !_canSendBill) return;
+    final company=ActiveCompanySession.companyId;
+    final invoice=_record;
+    final confirmed=await Sign2DigitalConfirmationDialog.show(context,
+      title:'Send Bill',
+      message:AppStrings.of(context).format('Send only the QR-bill to {email}?',{'email':invoice.clientEmail}),
+      confirmLabel:'Confirm Send',confirmKey:const Key('invoice-send-bill-confirm'),
+      icon:Icons.receipt_long_outlined);
+    if(confirmed!=true || !mounted || _busy || company!=ActiveCompanySession.companyId || invoice.id!=_record.id) return;
+    setState(()=>_busy=true);
+    try{
+      final repo=widget.repository as RemoteInvoiceRepository;
+      await repo.sendBill(invoice.id,recipientEmail:invoice.clientEmail);
+      if(!mounted || company!=ActiveCompanySession.companyId)return;
+      _notice('QR-bill email sent.');
+      try{
+        final latest=await repo.invoiceDetail(invoice.id,includeAttachments:false);
+        if(mounted && company==ActiveCompanySession.companyId && _record.id==invoice.id)
+          setState(()=>_record=latest.withPhotos(_record.photos));
+      }catch(_){ /* Delivery was already confirmed. */ }
+    }catch(error){
+      if(mounted && company==ActiveCompanySession.companyId)
+        _notice(error is SignApiException?error.message:'QR-bill email delivery was not confirmed.');
+    }finally{if(mounted)setState(()=>_busy=false);}
+  }
+
+  Future<void> _more() async {
+    if(_busy || !_canSendBill)return;
+    final selected=await showSign2DigitalBottomSheet<bool>(
+      context:context,builder:(sheet)=>SafeArea(child:Column(
+        mainAxisSize:MainAxisSize.min,children:[
+          ListTile(key:const Key('invoice-more-send-bill'),
+            leading:const Icon(Icons.receipt_long_outlined,color:AppColors.primary),
+            title:const LocalizedUiText('Send Bill'),
+            onTap:()=>Navigator.of(sheet).pop(true)),
+        ])));
+    if(selected==true && mounted)await _sendBill();
+  }
+
   Widget _actions() {
-    if (_quoteStyle) return _documentActions();
+    if (_quoteStyle) {
+      final existing=_documentActions();
+      if(_tab>=2 || !_canSendBill)return existing;
+      return Column(mainAxisSize:MainAxisSize.min,
+        crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          existing,const SizedBox(height:10),
+          _documentSecondary('More','invoice-details-more',_more),
+        ]);
+    }
     // Only the Items tab exposes document output, and only after approval
     // can the customer-facing issued PDF be downloaded.
     if (_tab == 1) {
