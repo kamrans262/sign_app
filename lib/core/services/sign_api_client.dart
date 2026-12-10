@@ -4,6 +4,7 @@ import '../localization/app_language_controller.dart';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:http/http.dart' as http;
+import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
 
 /// The deployed Sign2Digital API. Override only for intentional environments.
 /// No developer-defined variable is needed for the default test deployment.
@@ -106,11 +107,32 @@ class SignApiClient {
           .fromStream(streamed)
           .timeout(timeout);
       return _decode(response);
-    } on SignApiException {
+    } on SignApiException catch (error) {
+      if (kDebugMode) {
+        // Only route shape and status: never log tokens, IDs, query values,
+        // response bodies, customer data or server exception messages.
+        debugPrint('[Sign2Digital API] $method ${_diagnosticRoute(endpoint)} failed (HTTP ${error.statusCode ?? "unknown"})');
+      }
       rethrow;
-    } catch (_) {
+    } catch (error) {
+      if (kDebugMode) {
+        debugPrint('[Sign2Digital API] $method ${_diagnosticRoute(endpoint)} transport failure (${error.runtimeType})');
+      }
       throw const SignApiException('Unable to connect to Sign2Digital.');
     }
+  }
+
+  static String _diagnosticRoute(String endpoint) {
+    // Keep only static route segments; opaque identifiers and any
+    // non-route characters are redacted.
+    const safe = {'api','v1','me','auth','companies','company-context',
+      'clients','jobs','quotes','invoices','documents','reminders',
+      'notifications','notification-preferences','document-preferences',
+      'expenses','deposits','labour','equipment','billing','health',
+      'read','read-all','pdf','signatures','saved-signature','members',
+      'roles','attachments','photos','notes','search','support'};
+    return endpoint.split('/').map((part) =>
+      part.isEmpty || safe.contains(part) ? part : ':id').join('/');
   }
 
   /// Fetch authenticated, private PDF bytes without treating them as JSON.

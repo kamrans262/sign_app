@@ -97,6 +97,41 @@ void main() {
     client.dispose();
   });
 
+  test('invoice signed and future links do not break the inbox', () async {
+    final client=api((request) async => http.Response(jsonEncode({'data':{
+      'records':[
+        for (final entry in <(int,String,int)>[(54,'invoice',11),
+          (55,'signed_quote',12),(56,'future_event',13),(57,'invoice',0)])
+          {'id':entry.$1,'company_id':7,'recipient_user_id':42,
+           'title':'Notification','body':'Real event','read_at':null,
+           'created_at':'2026-11-05T13:00:00Z',
+           'link_type':entry.$2,'link_id':entry.$3},
+      ], 'unread_count':4,'page':1,'last_page':1,
+    }}),200));
+    final result=await RemoteNotificationRepository(api:client).list();
+    expect(result.records,hasLength(4));
+    expect(result.unreadCount,4);
+    expect(result.records[0].linkType,'invoice');
+    expect(result.records[0].linkId,11);
+    expect(result.records[1].linkType,'signed_quote');
+    expect(result.records[2].linkType,isNull);
+    expect(result.records[2].linkId,isNull);
+    expect(result.records[3].linkType,isNull);
+    client.dispose();
+  });
+
+  test('notification link compatibility never relaxes tenant checks', () async {
+    final client=api((request) async => http.Response(jsonEncode({'data':{
+      'records':[{'id':54,'company_id':999,'recipient_user_id':42,
+        'title':'Invoice signed','body':'Other company',
+        'created_at':'2026-11-05T13:00:00Z','link_type':'invoice','link_id':11}],
+      'unread_count':1,'page':1,'last_page':1,
+    }}),200));
+    await expectLater(RemoteNotificationRepository(api:client).list(),
+      throwsA(isA<SignApiException>()));
+    client.dispose();
+  });
+
   test('M20 inbox is real, unread scoped, and action endpoints authenticated', () async {
     final calls=<String>[];
     final client=api((request) async {

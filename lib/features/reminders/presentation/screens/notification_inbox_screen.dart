@@ -32,6 +32,7 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
   String? _error;
   int? _pendingOpenId;
   bool _openingDocument = false;
+  int _loadGeneration = 0;
 
   @override
   void initState() {
@@ -53,10 +54,13 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
 
   Future<void> _load() async {
     if (!mounted) return;
+    final generation = ++_loadGeneration;
+    final company = ActiveCompanySession.companyId;
     setState(() { _loading = true; _error = null; });
     try {
       final result = await _repository.list();
-      if (mounted) {
+      if (mounted && generation == _loadGeneration &&
+          company == ActiveCompanySession.companyId) {
         setState(() { _snapshot = result; _loading = false; });
         final pending = _pendingOpenId;
         _pendingOpenId = null;
@@ -73,8 +77,9 @@ class _NotificationInboxScreenState extends State<NotificationInboxScreen> {
         }
       }
     } catch (_) {
-      if (mounted) {
+      if (mounted && generation == _loadGeneration) {
         setState(() {
+          if (company != ActiveCompanySession.companyId) _snapshot = null;
           _loading = false;
           _error = 'Unable to load notifications. Tap to retry.';
         });

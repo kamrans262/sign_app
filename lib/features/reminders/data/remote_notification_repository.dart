@@ -99,18 +99,21 @@ class RemoteNotificationRepository {
         if (date == null) {
           throw const SignApiException('Invalid notification timestamp.');
         }
-        final linkType = row['link_type']?.toString();
-        if (linkType != null && linkType != 'reminder' && linkType != 'signed_quote') {
-          throw const SignApiException('Unsupported notification link type.');
-        }
+        final rawLinkType = row['link_type']?.toString();
+        final linkId = _int(row['link_id']);
+        // New server-side event types must not make the inbox unreadable.
+        // Only known routes with valid IDs can be opened; destinations still
+        // verify membership and document permissions independently.
+        final linkType = linkId > 0 &&
+            const ['reminder', 'signed_quote', 'invoice'].contains(rawLinkType)
+                ? rawLinkType : null;
         records.add(InAppNotification(
           id: id, companyId: company,
           title: (row['title'] ?? '').toString(),
           body: (row['body'] ?? '').toString(),
           createdAt: date.toLocal(),
           isRead: row['read_at'] != null,
-          linkType: linkType, linkId: row['link_id'] == null
-              ? null : _int(row['link_id']),
+          linkType: linkType, linkId: linkType == null ? null : linkId,
         ));
       }
       if (page == lastPage) {
