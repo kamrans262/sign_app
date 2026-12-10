@@ -7,9 +7,9 @@ void appendSwissQrPaymentPart(pw.Document pdf, String payload, String language) 
   final rows = payload.split('\n');
   final labels = const <String,List<String>>{
     'en':['Receipt','Payment part','Account / Payable to','Reference','Additional information','Payable by (name/address)','Currency','Amount','Acceptance point','Separate before paying in'],
-    'fr':['Récépissé','Section paiement','Compte / Payable à','Référence','Informations supplémentaires','Payable par (nom/adresse)','Monnaie','Montant','Point de dépôt','À détacher avant le versement'],
+    'fr':['Récépissé','Section paiement','Compte / Payable à','Référence','Informations supplémentaires','Payable par (nom/adresse)','Monnaie','Montant','Point de dépôt','A détacher avant le versement'],
     'de':['Empfangsschein','Zahlteil','Konto / Zahlbar an','Referenz','Zusätzliche Informationen','Zahlbar durch (Name/Adresse)','Währung','Betrag','Annahmestelle','Vor der Einzahlung abzutrennen'],
-    'it':['Ricevuta','Sezione pagamento','Conto / Pagabile a','Riferimento','Informazioni aggiuntive','Pagabile da (nome/indirizzo)','Valuta','Importo','Punto di accettazione','Da staccare prima del versamento'],
+    'it':['Ricevuta','Sezione pagamento','Conto / Pagabile a','Riferimento','Informazioni supplementari','Pagabile da (nome/indirizzo)','Valuta','Importo','Punto di accettazione','Da staccare prima del versamento'],
   };
   final l = labels[language] ?? labels['en']!;
   final mm = PdfPageFormat.mm;
@@ -21,6 +21,10 @@ void appendSwissQrPaymentPart(pw.Document pdf, String payload, String language) 
   ].join(' ');
   final account = [group(rows[3],4),rows[5],'${rows[6]} ${rows[7]}'.trim(),
     '${rows[8]} ${rows[9]}${rows[10]=='CH'?'':', ${rows[10]}'}'].join('\n');
+  final receiptAccount = [group(rows[3],4),rows[5],
+    '${rows[8]} ${rows[9]}${rows[10]=='CH'?'':', ${rows[10]}'}'].join('\n');
+  final receiptPayer = rows[20]=='S' ? [rows[21],
+    '${rows[24]} ${rows[25]}${rows[26]=='CH'?'':', ${rows[26]}'}'].join('\n') : '';
   final payerValue = rows[20]=='S' ? [rows[21],'${rows[22]} ${rows[23]}'.trim(),
     '${rows[24]} ${rows[25]}${rows[26]=='CH'?'':', ${rows[26]}'}'].join('\n') : '';
   final payerLabel = const {'en':'Payable by','fr':'Payable par','de':'Zahlbar durch','it':'Pagabile da'}[language] ?? 'Payable by';
@@ -35,7 +39,7 @@ void appendSwissQrPaymentPart(pw.Document pdf, String payload, String language) 
     pw.Text(value,style:style(size,heading:heading));
   pw.Widget field(String label,String value,double size) => pw.Column(
     crossAxisAlignment:pw.CrossAxisAlignment.start, children:[
-      text(label,size-2,heading:true),text(value,size),pw.SizedBox(height:1.5*mm),
+      text(label,size < 8 ? 6 : size-2,heading:true),text(value,size),pw.SizedBox(height:1*mm),
     ]);
   pw.Widget line(double width,double height) =>
     pw.Container(width:width*mm,height:height*mm,color:PdfColors.black);
@@ -48,23 +52,24 @@ void appendSwissQrPaymentPart(pw.Document pdf, String payload, String language) 
     ]));
   pw.Widget payer(double size,double w,double h) => pw.Column(
     crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
-      text(l[5],size-2,heading:true),pw.SizedBox(height:1*mm),blank(w,h),
+      text(l[5],size < 8 ? 6 : size-2,heading:true),pw.SizedBox(height:1*mm),blank(w,h),
     ]);
   const top=192.0;
   pdf.addPage(pw.Page(pageFormat:PdfPageFormat.a4,margin:pw.EdgeInsets.zero,
     build:(_)=>pw.SizedBox(width:210*mm,height:297*mm,child:pw.Stack(children:[
-      at(5,top-5,195,text(l[9],8)),
+      at(5,top-5,52,text(l[9],6)),
+      at(67,top-5,138,text(l[9],8)),
       pw.Positioned(left:0,top:top*mm,child:line(210,.2)),
       pw.Positioned(left:62*mm,top:top*mm,child:line(.2,105)),
       at(5,top+5,52,text(l[0],11,heading:true)),
       at(67,top+5,51,text(l[1],11,heading:true)),
       at(5,top+13,52,pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
-        field(l[2],account,8),
-        if(ref.isNotEmpty)field(l[3],ref,8),
-        if(payerValue.isNotEmpty)field(payerLabel,payerValue,8) else payer(8,52,20),
+        field(l[2],receiptAccount,7),
+        if(ref.isNotEmpty)field(l[3],ref,7),
+        if(receiptPayer.isNotEmpty)field(payerLabel,receiptPayer,7) else payer(8,52,20),
       ])),
       at(5,top+68,20,field(l[6],rows[19],8)),
-      at(27,top+68,30,field(l[7],formatted,8)),
+      at(22,top+68,35,field(l[7],formatted,8)),
       at(5,top+83,52,pw.Align(alignment:pw.Alignment.centerRight,child:text(l[8],6,heading:true))),
       at(67,top+17,46,pw.SizedBox(width:46*mm,height:46*mm,
         child:pw.Stack(alignment:pw.Alignment.center,children:[
@@ -79,7 +84,7 @@ void appendSwissQrPaymentPart(pw.Document pdf, String payload, String language) 
               ]))),
         ]))),
       at(67,top+68,20,field(l[6],rows[19],10)),
-      at(89,top+68,24,field(l[7],formatted,10)),
+      at(80,top+68,33,field(l[7],formatted,10)),
       at(118,top+5,87,pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
         field(l[2],account,10),
         if(ref.isNotEmpty)field(l[3],ref,10),

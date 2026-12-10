@@ -292,9 +292,9 @@ class Sign2DigitalFinancialDocumentSections {
       currency: document.currency, amountMinor: paymentAmountMinor,
       documentNumber: document.quoteNumber);
   Widget paymentDetails() {
-    final payment = document.payment;
     final payload = paymentPayload;
-    if (payload == null || payment == null) return const SizedBox.shrink();
+    if (payload == null) return const SizedBox.shrink();
+    final rows = payload.split('\n');
     return _card(
       padding: const EdgeInsets.all(15),
       child: Column(
@@ -309,16 +309,17 @@ class Sign2DigitalFinancialDocumentSections {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 112, height: 112,
+                width: 140, height: 140,
                 color: Colors.white,
                 child: Stack(alignment: Alignment.center, children: [
-                  QrImageView(data: payload, size: 112, version: QrVersions.auto,
+                  QrImageView(data: payload, size: 140, version: QrVersions.auto,
+                    padding: const EdgeInsets.all(12),
                     errorCorrectionLevel: QrErrorCorrectLevel.M, backgroundColor: Colors.white),
-                  Container(width: 14, height: 14, color: Colors.white,
-                    alignment: Alignment.center, child: Container(width: 12,height: 12,
+                  Container(width: 17.65, height: 17.65, color: Colors.white,
+                    alignment: Alignment.center, child: Container(width: 15.13,height: 15.13,
                       color: Colors.black, child: Stack(alignment: Alignment.center, children: [
-                        Container(width: 8,height: 3,color: Colors.white),
-                        Container(width: 3,height: 8,color: Colors.white),
+                        Container(width: 10.6,height: 3.53,color: Colors.white),
+                        Container(width: 3.53,height: 10.6,color: Colors.white),
                       ]))),
                 ]),
               ),
@@ -326,15 +327,19 @@ class Sign2DigitalFinancialDocumentSections {
               Expanded(child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _paymentField('Account / payable to', payment.iban),
-                  _paymentField('Company Name', payment.accountHolder),
-                  _paymentField('Payable amount',
-                    quoteMoney(paymentAmountMinor, document.currency)),
-                  _paymentField('Currency', document.currency),
+                  _paymentField('Account / payable to',
+                    '${rows[3]}\n${rows[5]}\n${rows[6]} ${rows[7]}\n${rows[8]} ${rows[9]}, ${rows[10]}'),
+                  if (rows[28].isNotEmpty) _paymentField('Reference:', rows[28]),
+                  if (rows[29].isNotEmpty) _paymentField('Additional information', rows[29]),
+                  if (rows[20] == 'S') _paymentField('Payable by',
+                    '${rows[21]}\n${rows[22]} ${rows[23]}\n${rows[24]} ${rows[25]}, ${rows[26]}'),
+                  _paymentField('Payable amount', '${rows[19]} ${rows[18]}'),
                 ],
               )),
             ],
           ),
+          const SizedBox(height: 12),
+          const LocalizedUiText('Use the on-screen QR for electronic banking only. Print the full QR-bill at actual size for paper payment.'),
         ],
       ),
     );

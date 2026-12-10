@@ -69,6 +69,12 @@ class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {
 const _translations = <String, Map<String, String>>{
   'fr': {
     'QR-Billing': 'Facturation QR',
+    'Swiss IBAN / QR-IBAN': 'IBAN suisse / QR-IBAN',
+    'Check the Swiss IBAN, required address fields and supported Latin characters.': 'Vérifiez l’IBAN suisse, les champs d’adresse obligatoires et les caractères latins pris en charge.',
+    'Changes apply to new documents only. Existing documents keep their original payment details.': 'Les modifications s’appliquent uniquement aux nouveaux documents. Les documents existants conservent leurs coordonnées de paiement d’origine.',
+    'Additional information': 'Informations supplémentaires',
+    'Payable by': 'Payable par',
+    'Use the on-screen QR for electronic banking only. Print the full QR-bill at actual size for paper payment.': 'Utilisez le QR à l’écran uniquement pour le paiement électronique. Imprimez la QR-facture complète à taille réelle pour un paiement sur papier.',
     'Enable QR-Billing': 'Activer la facturation QR',
     'Manage payment QR details': 'Gérer les coordonnées de paiement QR',
     'Personal and business information': 'Informations personnelles et professionnelles',
@@ -1838,6 +1844,12 @@ const _translations = <String, Map<String, String>>{
   },
   'de': {
     'QR-Billing': 'QR-Rechnung',
+    'Swiss IBAN / QR-IBAN': 'Schweizer IBAN / QR-IBAN',
+    'Check the Swiss IBAN, required address fields and supported Latin characters.': 'Prüfen Sie die Schweizer IBAN, die erforderlichen Adressfelder und unterstützten lateinischen Zeichen.',
+    'Changes apply to new documents only. Existing documents keep their original payment details.': 'Änderungen gelten nur für neue Dokumente. Bestehende Dokumente behalten ihre ursprünglichen Zahlungsdaten.',
+    'Additional information': 'Zusätzliche Informationen',
+    'Payable by': 'Zahlbar durch',
+    'Use the on-screen QR for electronic banking only. Print the full QR-bill at actual size for paper payment.': 'Verwenden Sie den Bildschirm-QR nur für elektronische Zahlungen. Drucken Sie die vollständige QR-Rechnung für Papierzahlanweisungen in Originalgrösse.',
     'Enable QR-Billing': 'QR-Rechnung aktivieren',
     'Manage payment QR details': 'QR-Zahlungsdaten verwalten',
     'Personal and business information': 'Persönliche und geschäftliche Informationen',
@@ -3607,6 +3619,12 @@ const _translations = <String, Map<String, String>>{
   },
   'it': {
     'QR-Billing': 'Fatturazione QR',
+    'Swiss IBAN / QR-IBAN': 'IBAN svizzero / QR-IBAN',
+    'Check the Swiss IBAN, required address fields and supported Latin characters.': 'Controlla l’IBAN svizzero, i campi obbligatori dell’indirizzo e i caratteri latini supportati.',
+    'Changes apply to new documents only. Existing documents keep their original payment details.': 'Le modifiche valgono solo per i nuovi documenti. I documenti esistenti mantengono i dati di pagamento originali.',
+    'Additional information': 'Informazioni supplementari',
+    'Payable by': 'Pagabile da',
+    'Use the on-screen QR for electronic banking only. Print the full QR-bill at actual size for paper payment.': 'Usa il QR a schermo solo per pagamenti elettronici. Stampa la QR-fattura completa a dimensioni reali per il pagamento cartaceo.',
     'Enable QR-Billing': 'Attiva fatturazione QR',
     'Manage payment QR details': 'Gestisci i dati di pagamento QR',
     'Personal and business information': 'Informazioni personali e aziendali',

@@ -8,6 +8,7 @@ import '../../../../core/widgets/sign2digital_input_field.dart';
 import '../../../../core/widgets/sign2digital_primary_button.dart';
 import '../../../quotes/presentation/widgets/sign2digital_quote_shadow_panel.dart';
 import '../../data/document_preferences_repository.dart';
+import '../../../quotes/domain/quote_review_models.dart';
 
 class QrBillingScreen extends StatefulWidget {
   const QrBillingScreen({super.key});
@@ -16,7 +17,7 @@ class QrBillingScreen extends StatefulWidget {
 }
 class _QrBillingScreenState extends State<QrBillingScreen> {
   static const _labels = <String,String>{
-    'accountHolder':'Account holder', 'iban':'Swiss IBAN', 'street':'Payee street',
+    'accountHolder':'Account holder', 'iban':'Swiss IBAN / QR-IBAN', 'street':'Payee street',
     'buildingNumber':'Building number', 'postalCode':'Postal code',
     'city':'Payee city', 'country':'Country (CH/LI)',
   };
@@ -43,8 +44,26 @@ class _QrBillingScreenState extends State<QrBillingScreen> {
     } catch (_) { if (mounted) setState(() => _failed=true); }
     finally { if (mounted) setState(() => _loading=false); }
   }
+  void _validationMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(AppStrings.of(context).tr(message))));
+  }
   Future<void> _save() async {
     if (_saving || !_allowed) return;
+    if (_enabled) {
+      String field(String key) => _controllers[key]!.text.trim();
+      final iban = field('iban').replaceAll(RegExp(r'\s+'), '').toUpperCase();
+      final iid = iban.length >= 9 ? int.tryParse(iban.substring(4,9)) ?? 0 : 0;
+      // Validate the QR-IBAN with a known valid reference, not a real payment.
+      // Actual document references are assigned only by the server.
+      final details = QuotePaymentDetails(iban:iban,accountHolder:field('accountHolder'),
+        street:field('street'),buildingNumber:field('buildingNumber'),postalCode:field('postalCode'),
+        city:field('city'),country:field('country'),
+        paymentReference:iid>=30000 && iid<=31999 ? '210000000003139471430009017' : '');
+      if (details.swissQrBillPayload(currency:'CHF',amountMinor:1)==null) {
+        _validationMessage('Check the Swiss IBAN, required address fields and supported Latin characters.');
+        return;
+      }
+    }
     setState(() => _saving=true);
     try {
       await _repo.update({'qr_billing': {
@@ -78,6 +97,8 @@ class _QrBillingScreenState extends State<QrBillingScreen> {
               maxLength:const {'accountHolder':70,'iban':48,'street':70,'buildingNumber':16,'postalCode':16,'city':35,'country':2}[e.key]),
             const SizedBox(height:20),
           ],
+          const LocalizedUiText('Changes apply to new documents only. Existing documents keep their original payment details.'),
+          const SizedBox(height:12),
           const LocalizedUiText('Swiss IBAN and QR-IBAN are supported. Confirm any bank-specific QR reference requirements before use.'),
           const SizedBox(height:20),
           Sign2DigitalPrimaryButton(label:'Save Changes',loading:_saving,enabled:!_saving,onPressed:_save),

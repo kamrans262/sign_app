@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sign2digital/features/quotes/domain/quote_review_models.dart';
 import 'package:sign2digital/features/quotes/services/quote_pdf_service.dart';
@@ -35,5 +36,11 @@ void main() {
     final bytes = await const Sign2DigitalQuotePdfBuilder().build(quote);
     expect(bytes.length, greaterThan(1000));
     expect(bytes.take(5), equals([0x25, 0x50, 0x44, 0x46, 0x2d]));
+    final dir=Platform.environment['QR_TEST_OUTPUT_DIR'];
+    if (dir != null) {
+      File('$dir/flutter-qr.pdf').writeAsBytesSync(bytes);
+      File('$dir/flutter-qr.txt').writeAsStringSync(quote.payment!.swissQrBillPayload(
+        currency:quote.currency,amountMinor:quote.depositMinor,documentNumber:quote.quoteNumber)!);
+    }
   });
 }

@@ -3,6 +3,14 @@ import 'package:sign2digital/features/quotes/domain/quote_review_models.dart';
 import 'package:sign2digital/features/quotes/domain/quote_extraction_models.dart';
 
 void main() {
+  test('payment QR rejects unsupported text without changing the legal name', () {
+    expect(isPrintableSwissPaymentText('Genève'),isTrue);
+    expect(isPrintableSwissPaymentText('Example 😀'),isFalse);
+    expect(isPrintableSwissPaymentText('Example\tName'),isFalse);
+    final details = QuotePaymentDetails(iban:'CH93 0076 2011 6238 5295 7',
+      accountHolder:'Example 😀',street:'Example Street',postalCode:'1200',city:'Geneva');
+    expect(details.swissQrBillPayload(currency:'CHF',amountMinor:100),isNull);
+  });
   test('Swiss payment QR uses exact deposit and frozen debtor details', () {
     final details = QuotePaymentDetails(iban:'CH93 0076 2011 6238 5295 7',
       accountHolder:'Example Company',street:'Example Street',buildingNumber:'1',

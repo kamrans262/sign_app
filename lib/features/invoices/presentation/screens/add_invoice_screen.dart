@@ -1182,8 +1182,6 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           }
           return;
       }
-      // A missing customer email leaves the saved draft accessible in Documents.
-      if (active()) Navigator.of(context).pop(current);
     } catch (error) {
       if (!active()) return;
       if (persisted != null) {

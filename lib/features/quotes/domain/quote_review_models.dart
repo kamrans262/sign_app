@@ -1,3 +1,4 @@
+import 'dart:convert';
 import '../../../core/services/active_company_session.dart';
 import 'quote_draft_input.dart';
 import 'quote_extraction_models.dart';
@@ -109,6 +110,12 @@ String quoteWorkItemDocumentText(QuoteReviewWorkItem item) => [
 
 /// Structured payment instructions. The QR is withheld unless every required
 /// Swiss QR-bill field is present and valid (no decorative QR codes).
+/// SIX Latin repertoire intersected with the current PDF font's WinAnsi
+/// coverage. Never silently alter the account holder's legal name.
+bool isPrintableSwissPaymentText(String value) =>
+    RegExp(r'^[\u0020-\u007e\u00a0-\u00ff\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u20ac]*$').hasMatch(value) &&
+    !value.contains('\n') && !value.contains('\r');
+
 class QuotePaymentDetails {
   QuotePaymentDetails({
     this.iban = '', this.accountHolder = '', this.street = '',
@@ -175,15 +182,15 @@ class QuotePaymentDetails {
         city.trim().length > 35) {
       return null;
     }
-    if ([accountHolder, street, buildingNumber, postalCode, city, country]
-        .any((field) => field.contains('\n') || field.contains('\r'))) {
+    if ([accountHolder, street, buildingNumber, postalCode, city, country, message]
+        .any((field) => !isPrintableSwissPaymentText(field.trim()))) {
       return null;
     }
     final payer = debtor;
     final payerFields = <String,int>{'name':70,'street':70,'buildingNumber':16,'postalCode':16,'city':35,'country':2};
     final validPayer = payer != null && ['CH','LI'].contains(payer['country']) && payerFields.entries.every((entry) {
       final value = payer[entry.key] ?? '';
-      return value.length <= entry.value && !RegExp(r'[\x00-\x1f\x7f]').hasMatch(value) && (entry.key == 'buildingNumber' || value.trim().isNotEmpty);
+      return value.length <= entry.value && isPrintableSwissPaymentText(value) && (entry.key == 'buildingNumber' || value.trim().isNotEmpty);
     });
     final rows = <String>[
       'SPC', '0200', '1', account, 'S', accountHolder.trim(), street.trim(),
@@ -194,7 +201,8 @@ class QuotePaymentDetails {
       else ...['', '', '', '', '', '', ''], // ultimate debtor (optional)
       qrr ? 'QRR' : 'NON', reference, message, 'EPD',
     ];
-    return rows.join('\n');
+    final payload = rows.join('\n');
+    return utf8.encode(payload).length <= 997 ? payload : null;
   }
 }
 
