@@ -141,6 +141,40 @@ class QuotePaymentDetails {
     debtor: debtor == null ? null : Map<String,String>.unmodifiable(debtor!),
   );
 
+  /// Preview-only structured payer. The server owns the saved snapshot.
+  QuotePaymentDetails withSwissDebtor(String name, String address, String countryHint) {
+    final copy = this.copy();
+    if (country == 'PK') return copy;
+    final parts = address.split(RegExp(r'[\r\n,]+')).map((s)=>s.trim())
+      .where((s)=>s.isNotEmpty).toList();
+    var countryCode = countryHint.trim().toUpperCase();
+    if (parts.length == 3) {
+      const countries = {'ch':'CH','switzerland':'CH','suisse':'CH','schweiz':'CH',
+        'svizzera':'CH','li':'LI','liechtenstein':'LI'};
+      countryCode = countries[parts.removeLast().toLowerCase()] ?? '';
+    }
+    if (parts.length != 2 || !['CH','LI'].contains(countryCode)) return copy;
+    final place = RegExp(r'^([0-9]{4})\s+([^\d]+)$').firstMatch(parts[1]);
+    if (place == null) return copy;
+    var street = parts[0], number = '';
+    final trailing = RegExp(r'^(.+?)\s+([0-9]+[A-Za-z]?(?:[-/][0-9]+[A-Za-z]?)?)$').firstMatch(street);
+    final leading = RegExp(r'^([0-9]+[A-Za-z]?)\s+(.+)$').firstMatch(street);
+    if (trailing != null) {
+      street = trailing.group(1)!; number = trailing.group(2)!;
+    } else if (leading != null) {
+      number = leading.group(1)!; street = leading.group(2)!;
+    }
+    final payer = {'name':name.trim(),'street':street,'buildingNumber':number,
+      'postalCode':place.group(1)!,'city':place.group(2)!.trim(),'country':countryCode};
+    const limits = {'name':70,'street':70,'buildingNumber':16,'postalCode':16,'city':35,'country':2};
+    if (!limits.entries.every((e)=>payer[e.key]!.length <= e.value &&
+      (e.key=='buildingNumber' || payer[e.key]!.isNotEmpty) &&
+      isPrintableSwissPaymentText(payer[e.key]!))) return copy;
+    return QuotePaymentDetails(iban:iban,accountHolder:accountHolder,street:this.street,
+      buildingNumber:buildingNumber,postalCode:postalCode,city:city,country:country,
+      paymentReference:paymentReference,raastPayload:raastPayload,debtor:payer);
+  }
+
   /// The bank-issued static merchant payload is copied without modification.
   static String raastChecksum(String data) {
     var crc = 0xffff;

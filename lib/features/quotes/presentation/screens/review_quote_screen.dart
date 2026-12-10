@@ -540,7 +540,24 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     if (_remoteMode && DocumentPreferencesRepository.shared.available) {
       try {
         final prefs = await DocumentPreferencesRepository.shared.load();
-        if (snapshot.serverId == null && prefs.qrBilling != null) snapshot.payment = prefs.qrPayment;
+        if (snapshot.serverId == null && prefs.qrBilling != null) {
+          snapshot.payment = prefs.qrPayment;
+          final repository = _clientRepository;
+          ClientProfile? payer;
+          if (snapshot.clientId != null && repository != null) {
+            final clients = await (_clientsFuture ??= _loadClients(repository));
+            for (final profile in clients ?? <ClientProfile>[]) {
+              if (profile.id == snapshot.clientId.toString()) { payer = profile; break; }
+            }
+          }
+          final name = snapshot.clientName.trim();
+          final billedName = payer != null && (name.isEmpty ||
+            name.toLowerCase() == payer.fullName.trim().toLowerCase())
+              ? payer.companyName : name;
+          snapshot.payment = snapshot.payment?.withSwissDebtor(billedName,
+            snapshot.billingAddress.trim().isEmpty ? payer?.address ?? '' : snapshot.billingAddress,
+            payer?.countryIsoCode ?? '');
+        }
       } catch (_) { if (mounted) _notice('Unable to load payment settings.'); return; }
     }
     if (!mounted) return;

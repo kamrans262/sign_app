@@ -1457,9 +1457,7 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
         rightEnabled &= record.quote?.approvedLocally == true;
       case 'signed':
         leftLabel = 'View Signed Document';
-        rightLabel = 'Download Signed PDF';
         leftKey = 'document-quote-view-signed';
-        rightKey = 'document-quote-download-signed';
         leftAction = () {
           if (_linkedSignedQuote(record) != null) {
             _openLinkedSignedQuote(record);
@@ -1470,10 +1468,8 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
             _view();
           }
         };
-        rightAction = _doDownload;
         leftEnabled &= record.verifiedSignedPdfAvailable ||
             _linkedSignedQuote(record) != null;
-        rightEnabled = leftEnabled;
       default:
         return const SizedBox.shrink();
     }
@@ -1492,12 +1488,14 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
               compactLabel: true,
               onPressed: leftAction,
             )),
-            const SizedBox(width: 10),
-            Expanded(child: Sign2DigitalPrimaryButton(
-              key: Key(rightKey), label: rightLabel,
-              compactLabel: true, height: 52, enabled: rightEnabled,
-              onPressed: rightAction,
-            )),
+            if (rightKey != null && rightLabel != null) ...[
+              const SizedBox(width: 10),
+              Expanded(child: Sign2DigitalPrimaryButton(
+                key: Key(rightKey), label: rightLabel,
+                compactLabel: true, height: 52, enabled: rightEnabled,
+                onPressed: rightAction,
+              )),
+            ],
           ]),
           if (status == 'signed' && _canConvertToInvoice(record)) ...[
             const SizedBox(height: 10),

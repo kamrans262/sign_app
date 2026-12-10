@@ -28,7 +28,7 @@ void main() {
     );
     quote.payment=QuotePaymentDetails(iban:'CH93 0076 2011 6238 5295 7',
       accountHolder:'Example Company',street:'Example Street',buildingNumber:'1',
-      postalCode:'1200',city:'Geneva');
+      postalCode:'1200',city:'Geneva',debtor:{'name':'Example Customer','street':'Sample Street','buildingNumber':'47','postalCode':'1201','city':'Geneva','country':'CH'});
     expect(quote.depositMinor, 21600);
     expect(quote.payment!.swissQrBillPayload(currency:quote.currency,
       amountMinor:quote.depositMinor,documentNumber:quote.quoteNumber)!.split('\n')[18],'216.00');

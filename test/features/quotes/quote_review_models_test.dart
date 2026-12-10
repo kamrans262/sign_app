@@ -3,6 +3,16 @@ import 'package:sign2digital/features/quotes/domain/quote_review_models.dart';
 import 'package:sign2digital/features/quotes/domain/quote_extraction_models.dart';
 
 void main() {
+  test('complete Swiss payer address can be reused for an unsaved preview', () {
+    final payment = QuotePaymentDetails(iban:'CH9300762011623852957',
+      accountHolder:'Example Company',street:'Example Street',postalCode:'1200',city:'Geneva');
+    final p = payment.withSwissDebtor('Kamran S.R.L','Rue de Lausanne 25, 1201 Genève, CH','');
+    expect(p.debtor,{'name':'Kamran S.R.L','street':'Rue de Lausanne','buildingNumber':'25',
+      'postalCode':'1201','city':'Genève','country':'CH'});
+    expect(p.swissQrBillPayload(currency:'CHF',amountMinor:129720)!.split('\n').sublist(20,27),
+      ['S','Kamran S.R.L','Rue de Lausanne','25','1201','Genève','CH']);
+    expect(payment.withSwissDebtor('Jean Dupont','Rue de Lausanne 25','CH').debtor,isNull);
+  });
   test('Raast merchant QR is preserved and restricted to positive PKR amounts', () {
     const body = '0002010102112808TEST00015204599953035865802PK5912TESTMERCHANT6006MULTAN6304';
     final raw = body + QuotePaymentDetails.raastChecksum(body);
