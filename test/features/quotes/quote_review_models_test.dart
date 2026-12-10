@@ -3,6 +3,20 @@ import 'package:sign2digital/features/quotes/domain/quote_review_models.dart';
 import 'package:sign2digital/features/quotes/domain/quote_extraction_models.dart';
 
 void main() {
+  test('Raast merchant QR is preserved and restricted to positive PKR amounts', () {
+    const body = '0002010102112808TEST00015204599953035865802PK5912TESTMERCHANT6006MULTAN6304';
+    final raw = body + QuotePaymentDetails.raastChecksum(body);
+    final payment = QuotePaymentDetails(country:'PK',raastPayload:raw);
+    expect(QuotePaymentDetails.raastChecksum('123456789'),'29B1');
+    expect(QuotePaymentDetails.raastFields(raw)?['59'],'TESTMERCHANT');
+    expect(payment.raastQrPayload(currency:'PKR',amountMinor:12345),raw);
+    expect(payment.raastQrPayload(currency:'CHF',amountMinor:12345),isNull);
+    expect(payment.raastQrPayload(currency:'PKR',amountMinor:0),isNull);
+    expect(payment.copy().raastPayload,raw);
+    expect(QuotePaymentDetails.raastFields(raw+'0'),isNull);
+    final fixed = body.replaceFirst('6304','54031006304');
+    expect(QuotePaymentDetails.raastFields(fixed+QuotePaymentDetails.raastChecksum(fixed)),isNull);
+  });
   test('payment QR rejects unsupported text without changing the legal name', () {
     expect(isPrintableSwissPaymentText('Genève'),isTrue);
     expect(isPrintableSwissPaymentText('Example 😀'),isFalse);

@@ -72,6 +72,7 @@ class RemoteQuoteRepository {
       'city':q.payment!.city,
       'country':q.payment!.country,
       'paymentReference':q.payment!.paymentReference,
+      if(q.payment!.country == 'PK') 'raastPayload':q.payment!.raastPayload,
     },
     'items': [
       for(final item in q.items) {
@@ -105,6 +106,7 @@ class RemoteQuoteRepository {
         street:(payment['street']??'').toString(), buildingNumber:(payment['buildingNumber']??'').toString(),
         postalCode:(payment['postalCode']??'').toString(), city:(payment['city']??'').toString(),
         country:(payment['country']??'CH').toString(), paymentReference:(payment['paymentReference']??'').toString(),
+        raastPayload:(payment['raastPayload']??'').toString(),
         debtor:payment['debtor'] is Map ? Map<String,String>.from(payment['debtor'] as Map) : null,
       ) : null;
     }
@@ -320,6 +322,7 @@ class RemoteQuoteRepository {
             city: (item['payment_details']['city'] ?? '').toString(),
             country: (item['payment_details']['country'] ?? 'CH').toString(),
             paymentReference: (item['payment_details']['paymentReference'] ?? '').toString(),
+            raastPayload:(item['payment_details']['raastPayload']??'').toString(),
             debtor:item['payment_details']['debtor'] is Map ? Map<String,String>.from(item['payment_details']['debtor'] as Map) : null,
           ) : null,
           approvedLocally:item['status']=='approved' || item['status']=='sent',

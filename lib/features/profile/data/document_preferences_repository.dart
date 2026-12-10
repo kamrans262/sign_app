@@ -11,6 +11,7 @@ class DocumentPreferences {
   final Map<String, String> texts;
   final Map<String, dynamic>? qrBilling;
   QuotePaymentDetails? get qrPayment => qrBilling?['enabled'] == true ? QuotePaymentDetails(
+    raastPayload: (qrBilling?['raastPayload'] ?? '').toString(),
     iban: (qrBilling?['iban'] ?? '').toString(), accountHolder: (qrBilling?['accountHolder'] ?? '').toString(),
     street: (qrBilling?['street'] ?? '').toString(), buildingNumber: (qrBilling?['buildingNumber'] ?? '').toString(),
     postalCode: (qrBilling?['postalCode'] ?? '').toString(), city: (qrBilling?['city'] ?? '').toString(), country: (qrBilling?['country'] ?? 'CH').toString(),

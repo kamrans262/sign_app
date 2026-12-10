@@ -350,12 +350,12 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                initialValue: ['CHF', 'GBP', 'EUR', 'USD'].contains(chosenCurrency)
+                initialValue: ['CHF', 'GBP', 'EUR', 'USD', 'PKR'].contains(chosenCurrency)
                     ? chosenCurrency : 'CHF',
                 decoration: const InputDecoration(labelText: 'Currency',
                   prefixIcon: Icon(Icons.currency_exchange_outlined),
                 ),
-                items: ['CHF', 'GBP', 'EUR', 'USD'].map((value) =>
+                items: ['CHF', 'GBP', 'EUR', 'USD', 'PKR'].map((value) =>
                     DropdownMenuItem(value: value, child: Text(value))).toList(),
                 onChanged: (value) {
                   if (value != null) {

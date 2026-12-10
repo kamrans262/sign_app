@@ -74,6 +74,9 @@ class Sign2DigitalQuotePdfBuilder {
     final qrPayload = quote.isDemo ? null : quote.payment?.swissQrBillPayload(
       currency: quote.currency, amountMinor: quote.depositMinor, documentNumber: quote.quoteNumber);
 
+    final raast = quote.isDemo ? null : quote.payment?.raastQrPayload(
+      currency: quote.currency, amountMinor: quote.depositMinor);
+
     pdf.addPage(pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(38),
@@ -219,6 +222,23 @@ class Sign2DigitalQuotePdfBuilder {
       ],
     ));
     if (qrPayload != null) appendSwissQrPaymentPart(pdf, qrPayload, language);
+    if (raast != null) {
+      final fields = QuotePaymentDetails.raastFields(raast)!;
+      pdf.addPage(pw.Page(pageFormat:PdfPageFormat.a4, margin:const pw.EdgeInsets.all(38),
+        build:(_)=>pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
+          pw.Text('Raast payment details',style:style(18,bold:true)),
+          pw.SizedBox(height:16),
+          pw.Text('Merchant: ${fields['59']}',style:style(12)),
+          pw.Text('Amount to enter: PKR ${(quote.depositMinor / 100).toStringAsFixed(2)}',style:style(12)),
+          pw.Text('Document: ${quote.quoteNumber}',style:style(12)),
+          pw.SizedBox(height:12),
+          pw.Text('Scan using your banking app, confirm the recipient, and enter the amount manually. This reusable QR does not contain the document amount or reference.',style:style(11)),
+          pw.SizedBox(height:12),
+          pw.Container(color:PdfColors.white,padding:const pw.EdgeInsets.all(20),
+            child:pw.BarcodeWidget(barcode:pw.Barcode.qrCode(errorCorrectLevel:pw.BarcodeQRCorrectionLevel.medium),
+              data:raast,width:156,height:156,drawText:false)),
+        ])));
+    }
     return pdf.save();
   }
 }

@@ -38,12 +38,13 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     height: 1, letterSpacing: -0.3, color: AppColors.dark,
   );
   static const _documentTypes = ['Quote', 'Invoice', 'Report', 'Addendum'];
-  // These four codes are supported by the quote-saving API.
+  // Currency choices for quotations; invoice accounting remains CHF.
   static const _currencies = [
     'CHF (Swiss franc)',
     'EUR (Euro)',
     'GBP (British pound)',
     'USD (US dollar)',
+    'PKR (Pakistani rupee)',
   ];
   static const _units = ['Metric (m, kg)', 'Imperial (ft, lb)'];
 

@@ -22,7 +22,7 @@ class AppSettings {
   final String currency;
   /// ISO code for new quotations; never use this to relabel saved CHF records.
   String get currencyCode => switch (currency.toUpperCase().split(' ').first) {
-    'EUR' => 'EUR', 'GBP' => 'GBP', 'USD' => 'USD', _ => 'CHF',
+    'EUR' => 'EUR', 'GBP' => 'GBP', 'USD' => 'USD', 'PKR' => 'PKR', _ => 'CHF',
   };
   final String units;
   /// Preference only: offline access requires a separate cache/sync service.
