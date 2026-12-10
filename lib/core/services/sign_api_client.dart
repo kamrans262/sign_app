@@ -140,8 +140,9 @@ class SignApiClient {
   Future<Uint8List> getPdf(String endpoint, {
     bool companyScoped = false,
     int maxBytes = 5 * 1024 * 1024,
+    Map<String,String>? queryParameters,
   }) async {
-    final request = http.Request('GET', _uri(endpoint))
+    final request = http.Request('GET', _uri(endpoint, queryParameters:queryParameters))
       ..followRedirects = false;
     request.headers.addAll(await _headers(
       authenticated: true, companyScoped: companyScoped,

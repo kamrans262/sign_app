@@ -3,7 +3,7 @@ import '../../../core/services/active_company_session.dart';
 import '../../../core/services/sign_api_client.dart';
 import '../../auth/data/mobile_auth_repository.dart';
 import '../domain/quote_review_models.dart';
-import '../services/quote_pdf_service.dart';
+import '../services/quote_pdf_locale.dart';
 
 /// Real M6 quote persistence. Server verifies tenant, RBAC, money and approval.
 class RemoteQuoteRepository {
@@ -11,12 +11,11 @@ class RemoteQuoteRepository {
     SignApiClient? api,
     Future<Uint8List> Function(QuoteReviewDraft)? approvedPdfBuilder,
   }) : _api = api ?? MobileAuthRepository.shared.api,
-       _approvedPdfBuilder = approvedPdfBuilder ??
-           ((quote) => const Sign2DigitalQuotePdfBuilder().build(quote));
+       _approvedPdfBuilder = approvedPdfBuilder;
 
   static final RemoteQuoteRepository shared = RemoteQuoteRepository();
   final SignApiClient _api;
-  final Future<Uint8List> Function(QuoteReviewDraft) _approvedPdfBuilder;
+  final Future<Uint8List> Function(QuoteReviewDraft)? _approvedPdfBuilder;
 
   int _company() {
     final id = ActiveCompanySession.companyId;
@@ -175,6 +174,24 @@ class RemoteQuoteRepository {
     return approve(quote);
   }
 
+  /// The official quote and invoice now use one Laravel renderer.
+  /// Never silently fall back to a different local PDF during approval.
+  Future<Uint8List> fetchReviewPdf(QuoteReviewDraft quote) async {
+    final company=_company();
+    if(quote.isDemo || quote.serverId==null || quote.serverRevision==null ||
+        int.tryParse(quote.companyId??'$company')!=company) {
+      throw const SignApiException('Save and review the quotation first.');
+    }
+    final bytes=await _api.getPdf(
+      '/api/v1/quotes/${quote.serverId}/review-pdf',
+      companyScoped:true,queryParameters:{
+        'revision':'${quote.serverRevision}',
+        'lang':QuotePdfLocale.selectedCode(),
+      });
+    _check(company);
+    return bytes;
+  }
+
   Future<QuoteReviewDraft> approve(QuoteReviewDraft quote) async {
     if (quote.isDemo || quote.terms.trim().isEmpty ||
         quote.approvalIssues.any(
@@ -191,7 +208,8 @@ class RemoteQuoteRepository {
     // Generate the customer document from the server-numbered, reviewed
     // draft *at approval time*. Laravel freezes these exact bytes privately
     // and can later email only that approved, revision-bound artifact.
-    final approvedPdf=await _approvedPdfBuilder(saved);
+    final builder=_approvedPdfBuilder;
+    final approvedPdf=builder!=null?await builder(saved):await fetchReviewPdf(saved);
     _check(company);
     final response=await _api.postMultipart(
       '/api/v1/quotes/${saved.serverId}/approve',
