@@ -25,7 +25,12 @@ void main() {
         ),
       ],
     );
+    quote.payment=QuotePaymentDetails(iban:'CH93 0076 2011 6238 5295 7',
+      accountHolder:'Example Company',street:'Example Street',buildingNumber:'1',
+      postalCode:'1200',city:'Geneva');
     expect(quote.depositMinor, 21600);
+    expect(quote.payment!.swissQrBillPayload(currency:quote.currency,
+      amountMinor:quote.depositMinor,documentNumber:quote.quoteNumber)!.split('\n')[18],'216.00');
     expect(quote.remainingAfterDepositMinor, 50400);
     final bytes = await const Sign2DigitalQuotePdfBuilder().build(quote);
     expect(bytes.length, greaterThan(1000));

@@ -190,7 +190,7 @@ class QuotePaymentDetails {
       buildingNumber.trim(), postalCode.trim(), city.trim(), country.trim().toUpperCase(),
       '', '', '', '', '', '', '', // ultimate creditor (not used)
       '${amountMinor ~/ 100}.${(amountMinor % 100).toString().padLeft(2, '0')}', currency,
-      if (validPayer) ...['S', for(final key in payerFields.keys) payer![key] ?? '']
+      if (validPayer) ...['S', for(final key in payerFields.keys) payer[key] ?? '']
       else ...['', '', '', '', '', '', ''], // ultimate debtor (optional)
       qrr ? 'QRR' : 'NON', reference, message, 'EPD',
     ];

@@ -1,0 +1,19 @@
+name: QR Billing verification
+on:
+  push:
+    branches: [fix/m20-android-live-reminder-integration-2026-11-06]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qr-billing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test --no-pub --reporter=expanded test/features/quotes/quote_review_models_test.dart test/features/quotes/m7_quote_pdf_parity_test.dart

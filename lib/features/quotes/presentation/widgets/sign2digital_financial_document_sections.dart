@@ -326,7 +326,7 @@ class Sign2DigitalFinancialDocumentSections {
               Expanded(child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _paymentField('Account / payable to', payment!.iban),
+                  _paymentField('Account / payable to', payment.iban),
                   _paymentField('Company Name', payment.accountHolder),
                   _paymentField('Payable amount',
                     quoteMoney(paymentAmountMinor, document.currency)),
