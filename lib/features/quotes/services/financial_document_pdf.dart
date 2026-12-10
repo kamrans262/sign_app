@@ -33,12 +33,15 @@ class FinancialPdfData {
 /// The quotation's typography, A4 margins, tables, totals, photos, signatures
 /// and payment layout are defined here once. No financial or signing mutation.
 class FinancialDocumentPdf {
+  // Mirror the official customer-preview CSS tokens. Convert pixels to
+  // physical PDF points at the standard 96px/72pt ratio.
   static const double titleSize=18, numberSize=12, billToSize=14,
-    contactSize=11, sectionSize=12, bodySize=11, tableHeadingSize=11,
-    tableBodySize=10, totalSize=12, captionSize=10;
+    contactSize=12, sectionSize=15, bodySize=14, tableHeadingSize=12,
+    tableBodySize=12, totalSize=12, captionSize=10, signatureDateSize=13;
+  static double points(double cssPixels)=>cssPixels*.75;
   static final blue=PdfColor.fromHex('#166282');
   static final ink=PdfColor.fromHex('#122536');
-  static final grey=PdfColor.fromHex('#8A9AA8');
+  static final grey=PdfColor.fromHex('#667085');
   static final rule=PdfColor.fromHex('#E4EAF0');
 
   const FinancialDocumentPdf();
@@ -49,14 +52,15 @@ class FinancialDocumentPdf {
     try { inter=pw.Font.ttf(await rootBundle.load('assets/fonts/Inter-Variable.ttf')); }
     catch (_) { /* Retain existing readable core-font fallback. */ }
     final pdf=pw.Document(version:PdfVersion.pdf_1_4,
-      theme:inter==null?null:pw.ThemeData.withFont(base:inter,bold:inter));
+      theme:pw.ThemeData.withFont(base:pw.Font.helvetica(),bold:pw.Font.helveticaBold(),
+        fontFallback:inter==null?const <pw.Font>[]:<pw.Font>[inter]));
     pw.MemoryImage? logo;
     try {
       final asset=await rootBundle.load('assets/header_logo.png');
       logo=pw.MemoryImage(asset.buffer.asUint8List(asset.offsetInBytes,asset.lengthInBytes));
     } catch (_) { /* Brand text fallback. */ }
     pw.TextStyle style(double size,{bool bold=false,PdfColor? color}) =>
-      pw.TextStyle(fontSize:size,color:color??ink,
+      pw.TextStyle(fontSize:points(size),color:color??ink,
         fontWeight:bold?pw.FontWeight.bold:pw.FontWeight.normal);
     final compact=data.qrPayload!=null || data.raastDetails!=null;
     pw.Widget heading(String title)=>pw.Text(title,style:style(sectionSize,bold:true));
@@ -65,10 +69,10 @@ class FinancialDocumentPdf {
         padding:pw.EdgeInsets.fromLTRB(9,compact?2:5,compact?4:9,compact?2:5),
         child:pw.Row(mainAxisSize:pw.MainAxisSize.min,children:[
           pw.SizedBox(width:125,child:pw.Text(entry.$1,textAlign:pw.TextAlign.right,
-            style:style(entry.$3?totalSize:tableBodySize,bold:entry.$3,
+            style:style(entry.$3?totalSize:tableBodySize,bold:false,
               color:entry.$3?PdfColors.white:grey))),
           pw.SizedBox(width:100,child:pw.Text(entry.$2,textAlign:pw.TextAlign.right,
-            style:style(entry.$3?totalSize:tableBodySize,bold:entry.$3,
+            style:style(entry.$3?totalSize:tableBodySize,bold:false,
               color:entry.$3?PdfColors.white:ink))),
         ])));
     pw.Widget signature()=>pw.Container(child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
@@ -77,7 +81,7 @@ class FinancialDocumentPdf {
         crossAxisAlignment:pw.CrossAxisAlignment.end,children:[
           pw.SizedBox(width:138,child:data.signaturePng==null?pw.SizedBox():
             pw.Image(pw.MemoryImage(data.signaturePng!),height:45,fit:pw.BoxFit.contain)),
-          pw.SizedBox(width:138,child:pw.Text(data.signatureDate??'',style:style(bodySize))),
+          pw.SizedBox(width:138,child:pw.Text(data.signatureDate??'',style:style(signatureDateSize))),
         ])),
       if(data.signatureAnchor)pw.UrlLink(destination:'https://sign2digital.invalid/signature-anchor-v1',
         child:pw.SizedBox(width:1,height:1)),
@@ -132,14 +136,14 @@ class FinancialDocumentPdf {
         pw.SizedBox(height:compact?5:12),
         if(data.items.isNotEmpty)pw.TableHelper.fromTextArray(headers:[tr('Description'),tr('Qty'),tr('Unit Price'),tr('Total')],
           data:data.items,headerDecoration:pw.BoxDecoration(color:blue),
-          headerStyle:style(tableHeadingSize,color:PdfColors.white,bold:true),
+          headerStyle:style(tableHeadingSize,color:PdfColors.white),
           cellStyle:style(tableBodySize),cellPadding:pw.EdgeInsets.all(compact?4:9),
           cellAlignments:{0:pw.Alignment.centerLeft,1:pw.Alignment.center,2:pw.Alignment.centerRight,3:pw.Alignment.centerRight},
           headerAlignments:{0:pw.Alignment.centerLeft,1:pw.Alignment.center,2:pw.Alignment.centerRight,3:pw.Alignment.centerRight},
           border:pw.TableBorder(horizontalInside:pw.BorderSide(color:rule,width:.6),
             verticalInside:pw.BorderSide(color:rule,width:.6)),
-          columnWidths:{0:const pw.FlexColumnWidth(4),1:const pw.FlexColumnWidth(1),
-            2:const pw.FlexColumnWidth(2.2),3:const pw.FlexColumnWidth(2.2)}),
+          columnWidths:{0:const pw.FlexColumnWidth(4),1:const pw.FlexColumnWidth(.888888889),
+            2:const pw.FlexColumnWidth(2.222222222),3:const pw.FlexColumnWidth(2.222222222)}),
         pw.SizedBox(height:compact?4:12),
         for(final entry in data.totals)total(entry),
         signature(),
@@ -158,7 +162,7 @@ class FinancialDocumentPdf {
         ],
         if(data.notes.trim().isNotEmpty)...[
           pw.SizedBox(height:5),heading(tr('Notes')),pw.SizedBox(height:4),
-          pw.Text(data.notes,style:style(bodySize,color:grey)),
+          pw.Text(data.notes,style:style(bodySize,color:ink)),
         ],
         if(data.qrPayload!=null)...[
           pw.SizedBox(height:5),
@@ -178,7 +182,7 @@ class FinancialDocumentPdf {
         ],
         pw.SizedBox(height:compact?5:20),heading(tr('General Terms & Conditions')),pw.SizedBox(height:4),
         pw.Text(data.terms.trim().isEmpty?tr('No terms and conditions have been provided.'):data.terms,
-          style:style(bodySize,color:grey)),
+          style:style(bodySize,color:ink)),
       ]));
     return pdf.save();
   }

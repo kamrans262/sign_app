@@ -22,7 +22,9 @@ void main() {
     final bytes=await const Sign2DigitalInvoicePdfBuilder().build(invoice);
     expect(latin1.decode(bytes.take(8).toList()),'%PDF-1.4');
     expect(invoice.amountDueMinor,1405);
-    expect(FinancialDocumentPdf.sectionSize,12);
+    expect(FinancialDocumentPdf.sectionSize,15);
+    expect(FinancialDocumentPdf.points(FinancialDocumentPdf.sectionSize),11.25);
+    expect(FinancialDocumentPdf.points(FinancialDocumentPdf.tableBodySize),9);
     final dir=Platform.environment['QR_TEST_OUTPUT_DIR'];
     if(dir!=null){
       File('$dir/flutter-invoice.pdf').writeAsBytesSync(bytes);

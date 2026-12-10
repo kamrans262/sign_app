@@ -120,15 +120,15 @@ pw.Widget swissQrInlineDetails(String payload,String language) {
   final hasDebtor=r[20]=='S';
   final ref=r[27]=='QRR'?'${r[28].substring(0,2)} ${group(r[28].substring(2),5)}':'';
   pw.Widget text(String s,double size,{bool bold=false})=>pw.Text(s,style:pw.TextStyle(
-    font: bold?pw.Font.helveticaBold():pw.Font.helvetica(),fontSize:size,color:PdfColors.black));
-  pw.Widget field(String label,String value)=>pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
-    text(label,9,bold:true),if(value.isNotEmpty)text(value,10)
+    font: bold?pw.Font.helveticaBold():pw.Font.helvetica(),fontSize:size*.75,color:PdfColors.black));
+  pw.Widget field(String label,String value,{bool receipt=false})=>pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
+    text(label,receipt?8.5:10.2,bold:true),if(value.isNotEmpty)text(value,receipt?10:12)
     else pw.Container(height:30,decoration:pw.BoxDecoration(border:pw.Border.all(width:.5))),
     pw.SizedBox(height:3),
   ]);
   pw.Widget money()=>pw.Row(children:[
-    pw.Expanded(child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[text(l[7],9,bold:true),text(r[19],10)])),
-    pw.Expanded(child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[text(l[8],9,bold:true),text(r[18],10)])),
+    pw.Expanded(child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[text(l[7],10.2,bold:true),text(r[19],12)])),
+    pw.Expanded(child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[text(l[8],10.2,bold:true),text(r[18],12)])),
   ]);
   pw.Widget code()=>pw.Container(color:PdfColors.white,padding:pw.EdgeInsets.all(5*mm),child:
     pw.SizedBox(width:46*mm,height:46*mm,child:pw.Stack(alignment:pw.Alignment.center,children:[
@@ -146,10 +146,10 @@ pw.Widget swissQrInlineDetails(String payload,String language) {
       children:[
         pw.TableRow(children:[
           pw.Padding(padding:const pw.EdgeInsets.all(8),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
-            text(l[0],12,bold:true),pw.SizedBox(height:5),field(l[2],[account,r[5],city].join('\n')),
-            if(ref.isNotEmpty)field(l[3],ref),field(hasDebtor?l[5]:l[6],hasDebtor?[r[21],debtorCity].join('\n'):''),
+            text(l[0],15,bold:true),pw.SizedBox(height:5),field(l[2],[account,r[5],city].join('\n'),receipt:true),
+            if(ref.isNotEmpty)field(l[3],ref,receipt:true),field(hasDebtor?l[5]:l[6],hasDebtor?[r[21],debtorCity].join('\n'):'',receipt:true),
           ])),
-          pw.Padding(padding:const pw.EdgeInsets.only(left:5,top:8),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[text(l[1],12,bold:true),code()])),
+          pw.Padding(padding:const pw.EdgeInsets.only(left:5,top:8),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[text(l[1],15,bold:true),code()])),
           pw.Padding(padding:const pw.EdgeInsets.all(8),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
             field(l[2],[account,r[5],'${r[6]} ${r[7]}'.trim(),city].join('\n')),
             if(ref.isNotEmpty)field(l[3],ref),if(r[29].isNotEmpty)field(l[4],r[29]),
@@ -161,6 +161,6 @@ pw.Widget swissQrInlineDetails(String payload,String language) {
           pw.Padding(padding:const pw.EdgeInsets.all(8),child:money()),pw.SizedBox(),
         ]),
         pw.TableRow(children:[pw.Padding(padding:const pw.EdgeInsets.only(right:8,bottom:5),
-          child:pw.Align(alignment:pw.Alignment.centerRight,child:text(l[9],7,bold:true))),pw.SizedBox(),pw.SizedBox()]),
+          child:pw.Align(alignment:pw.Alignment.centerRight,child:text(l[9],9,bold:true))),pw.SizedBox(),pw.SizedBox()]),
       ]));
 }
