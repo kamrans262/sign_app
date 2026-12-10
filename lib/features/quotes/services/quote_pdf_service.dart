@@ -5,6 +5,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../domain/quote_review_models.dart';
 import 'quote_pdf_locale.dart';
+import 'swiss_qr_payment_part.dart';
 
 /// Builds a real A4 document from exactly the same draft used by Quote Preview.
 /// No mobile scaffold, device chrome, or action buttons are printed.
@@ -209,73 +210,6 @@ class Sign2DigitalQuotePdfBuilder {
             ],
           ),
         ])),
-        if (qrPayload != null) ...[
-        pw.SizedBox(height: 20),
-        pw.Container(
-          padding: const pw.EdgeInsets.all(15),
-          decoration: pw.BoxDecoration(
-            border: pw.Border.all(color: rule),
-            borderRadius: pw.BorderRadius.circular(10),
-          ),
-          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Text(tr('Payment Details'), style: style(14, bold: true)),
-              pw.SizedBox(height: 5),
-              pw.Text(qrPayload == null ? tr('Payment QR unavailable') : tr('Scan to Pay'),
-                style: style(12)),
-              pw.SizedBox(height: 16),
-              if (qrPayload != null) pw.Row(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.BarcodeWidget(
-                    barcode: pw.Barcode.qrCode(),
-                    data: qrPayload, width: 96, height: 96),
-                  pw.SizedBox(width: 15),
-                  pw.Expanded(child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(tr('Account / payable to'), style: style(10, bold: true)),
-                      pw.Text(quote.payment!.iban, style: style(10, color: grey)),
-                      pw.SizedBox(height: 5),
-                      pw.Text(tr('Company Name'), style: style(10, bold: true)),
-                      pw.Text(quote.payment!.accountHolder, style: style(10, color: grey)),
-                      pw.SizedBox(height: 5),
-                      pw.Text(tr('Amount'), style: style(10, bold: true)),
-                      pw.Text(quoteMoney(quote.depositMinor, quote.currency),
-                          style: style(10, color: grey)),
-                    ]),
-                  ),
-                ])
-              else pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text(tr('A valid Swiss payment account, address and payable amount are required before a payment QR can be displayed.'),
-                    style: style(10, color: grey)),
-                  pw.SizedBox(height: 12),
-                  if (quote.payment != null &&
-                      quote.payment!.iban.trim().isNotEmpty) ...[
-                    pw.Text(tr('Account / payable to'), style: style(10, bold: true)),
-                    pw.Text(quote.payment!.iban, style: style(10, color: grey)),
-                    pw.SizedBox(height: 5),
-                  ],
-                  if (quote.payment != null &&
-                      quote.payment!.accountHolder.trim().isNotEmpty) ...[
-                    pw.Text(tr('Company Name'), style: style(10, bold: true)),
-                    pw.Text(quote.payment!.accountHolder,
-                      style: style(10, color: grey)),
-                    pw.SizedBox(height: 5),
-                  ],
-                  pw.Text(tr('Payable amount'), style: style(10, bold: true)),
-                  pw.Text(quoteMoney(quote.totalMinor, quote.currency),
-                    style: style(10, color: grey)),
-                  pw.SizedBox(height: 5),
-                  pw.Text(tr('Currency'), style: style(10, bold: true)),
-                  pw.Text(quote.currency, style: style(10, color: grey)),
-                ],
-              ),
-            ]),
-        ),
-        ],
         pw.SizedBox(height: 20),
         pw.Text(tr('General Terms & Conditions'), style: style(15, bold: true)),
         pw.SizedBox(height: 12),
@@ -284,6 +218,7 @@ class Sign2DigitalQuotePdfBuilder {
             style: style(12, color: grey)),
       ],
     ));
+    if (qrPayload != null) appendSwissQrPaymentPart(pdf, qrPayload, language);
     return pdf.save();
   }
 }
