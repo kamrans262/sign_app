@@ -28,6 +28,7 @@ import 'profile_sections_screen.dart';
 import 'profile_preferences_screen.dart';
 import 'security_access_screen.dart';
 import 'app_settings_screen.dart';
+import 'pdf_styles_screen.dart';
 
 /// Profile entry point for More and the dashboard avatar.
 /// Reads the existing session account, never an independent profile fixture.
@@ -263,6 +264,14 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                     },
                   ),
                   if (MobileAuthRepository.shared.isSignedIn) ...[
+                    const SizedBox(height: 20),
+                    ProfileSettingsActionCard(
+                      key: const Key('profile-action-pdf-styles'),
+                      icon: Icons.picture_as_pdf_outlined,
+                      title: tr('PDF Styles'),
+                      subtitle: tr('Customize quotation and invoice PDFs'),
+                      onTap: () => _open(const PdfStylesScreen()),
+                    ),
                     const SizedBox(height: 20),
                     ProfileSettingsActionCard(
                       key: const Key('profile-action-privacy-data'),

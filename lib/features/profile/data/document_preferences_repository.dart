@@ -6,10 +6,12 @@ import '../../auth/data/mobile_auth_repository.dart';
 import '../../quotes/domain/quote_review_models.dart';
 
 class DocumentPreferences {
-  const DocumentPreferences({this.vatBasisPoints, this.texts = const {}, this.qrBilling});
+  const DocumentPreferences({this.vatBasisPoints, this.texts = const {}, this.qrBilling, this.pdfStyle = 'default'});
   final int? vatBasisPoints;
   final Map<String, String> texts;
   final Map<String, dynamic>? qrBilling;
+  final String pdfStyle;
+  static const pdfStyles = ['default','modern','minimal','executive'];
   QuotePaymentDetails? get qrPayment => qrBilling?['enabled'] == true ? QuotePaymentDetails(
     raastPayload: (qrBilling?['raastPayload'] ?? '').toString(),
     iban: (qrBilling?['iban'] ?? '').toString(), accountHolder: (qrBilling?['accountHolder'] ?? '').toString(),
@@ -24,7 +26,9 @@ class DocumentPreferences {
     }
     final raw = data['texts'];
     if (raw is! Map) throw const FormatException('Invalid default texts');
+    final style = data['pdf_style'];
     return DocumentPreferences(vatBasisPoints: vat as int?,
+      pdfStyle: style is String && pdfStyles.contains(style) ? style : 'default',
       qrBilling: data['qr_billing'] is Map ? Map<String,dynamic>.from(data['qr_billing'] as Map) : null,
       texts: Map.unmodifiable(raw.map((key, value) =>
         MapEntry(key.toString(), value.toString()))));
@@ -93,6 +97,19 @@ class DocumentPreferencesRepository {
       throw const SignApiException('Company changed while saving settings.');
     }
     return DocumentPreferences.fromJson(result);
+  }
+
+  Future<Uint8List> pdfStylePreview(String style, String kind) async {
+    final company = ActiveCompanySession.companyId;
+    if (!available || !DocumentPreferences.pdfStyles.contains(style) || !const ['quote','invoice'].contains(kind)) {
+      throw const SignApiException('Invalid PDF style preview.');
+    }
+    final bytes = await _api.getPdf('/api/v1/document-preferences/pdf-style-preview',
+      companyScoped:true, queryParameters:{'style':style,'kind':kind});
+    if (!available || company != ActiveCompanySession.companyId) {
+      throw const SignApiException('Company changed while loading settings.');
+    }
+    return bytes;
   }
 
   List<SavedSignature> _library(Map<String, dynamic> response) {
