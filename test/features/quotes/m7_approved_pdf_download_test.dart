@@ -41,7 +41,7 @@ void main() {
       expect(request.url.path,'/api/v1/quotes/91/review-pdf');
       expect(request.url.queryParameters['revision'],'2');
       expect(request.headers['X-Company-Id']??request.headers['x-company-id'],'5');
-      return http.Response('%PDF-1.4\\n%%EOF\\n',200,headers:{'content-type':'application/pdf'});
+      return http.Response(pdfExample,200,headers:{'content-type':'application/pdf'});
     })));
     final draft=approvedQuote()..approvedLocally=false..serverRevision=2;
     final result=await repository.fetchReviewPdf(draft);
