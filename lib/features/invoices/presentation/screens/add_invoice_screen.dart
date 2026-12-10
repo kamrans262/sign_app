@@ -257,7 +257,9 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         _invoiceTerms = terms == null || terms.trim().isEmpty
             ? AppStrings.of(context).tr(_sampleTerms) : terms;
       });
-      if (widget.initialInvoice == null && company != null && _iban.text.trim().isEmpty) {
+      if (prefs.qrBilling != null) {
+        if (widget.initialInvoice == null) setState(() => _iban.text = prefs.qrPayment?.iban ?? '');
+      } else if (widget.initialInvoice == null && company != null && _iban.text.trim().isEmpty) {
         try {
           final profile = await RemoteCompanyRepository.shared.byId(company.toString());
           if (mounted && company == ActiveCompanySession.companyId && _iban.text.trim().isEmpty && profile != null && isValidInvoiceIban(profile.iban)) {
@@ -1425,12 +1427,6 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
               key: const Key('invoice-auto-number-label'),
               style: const TextStyle(fontFamily: 'Inter', fontSize: 14,
                 color: AppColors.secondaryText)),
-            const SizedBox(height: 20),
-            Sign2DigitalInputField(
-              key: const Key('invoice-create-iban'),
-              label: 'IBAN (optional)',
-              hintText: 'e.g. CH93 0076 2011 6238 5295 7',
-              iconAsset: 'assets/icons/iban.svg', controller: _iban),
             const SizedBox(height: 20),
             Sign2DigitalSelectionField(
               key: const Key('invoice-create-date'),

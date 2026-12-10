@@ -3,11 +3,18 @@ import 'dart:typed_data';
 import '../../../core/services/active_company_session.dart';
 import '../../../core/services/sign_api_client.dart';
 import '../../auth/data/mobile_auth_repository.dart';
+import '../../quotes/domain/quote_review_models.dart';
 
 class DocumentPreferences {
-  const DocumentPreferences({this.vatBasisPoints, this.texts = const {}});
+  const DocumentPreferences({this.vatBasisPoints, this.texts = const {}, this.qrBilling});
   final int? vatBasisPoints;
   final Map<String, String> texts;
+  final Map<String, dynamic>? qrBilling;
+  QuotePaymentDetails? get qrPayment => qrBilling?['enabled'] == true ? QuotePaymentDetails(
+    iban: (qrBilling?['iban'] ?? '').toString(), accountHolder: (qrBilling?['accountHolder'] ?? '').toString(),
+    street: (qrBilling?['street'] ?? '').toString(), buildingNumber: (qrBilling?['buildingNumber'] ?? '').toString(),
+    postalCode: (qrBilling?['postalCode'] ?? '').toString(), city: (qrBilling?['city'] ?? '').toString(), country: (qrBilling?['country'] ?? 'CH').toString(),
+  ) : null;
 
   factory DocumentPreferences.fromJson(Map<String, dynamic> data) {
     final vat = data['vat_basis_points'];
@@ -17,6 +24,7 @@ class DocumentPreferences {
     final raw = data['texts'];
     if (raw is! Map) throw const FormatException('Invalid default texts');
     return DocumentPreferences(vatBasisPoints: vat as int?,
+      qrBilling: data['qr_billing'] is Map ? Map<String,dynamic>.from(data['qr_billing'] as Map) : null,
       texts: Map.unmodifiable(raw.map((key, value) =>
         MapEntry(key.toString(), value.toString()))));
   }

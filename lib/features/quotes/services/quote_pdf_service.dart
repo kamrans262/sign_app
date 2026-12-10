@@ -71,7 +71,7 @@ class Sign2DigitalQuotePdfBuilder {
     }
 
     final qrPayload = quote.isDemo ? null : quote.payment?.swissQrBillPayload(
-      currency: quote.currency, amountMinor: quote.totalMinor);
+      currency: quote.currency, amountMinor: quote.depositMinor);
 
     pdf.addPage(pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
@@ -209,7 +209,7 @@ class Sign2DigitalQuotePdfBuilder {
             ],
           ),
         ])),
-        if (quote.payment?.iban.trim().isNotEmpty == true) ...[
+        if (qrPayload != null) ...[
         pw.SizedBox(height: 20),
         pw.Container(
           padding: const pw.EdgeInsets.all(15),

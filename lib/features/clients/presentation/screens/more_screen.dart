@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../profile/presentation/widgets/profile_settings_action_card.dart';
+import '../../../profile/presentation/screens/qr_billing_screen.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
@@ -51,7 +53,7 @@ class MoreScreen extends StatelessWidget {
     child: ConstrainedBox(
       constraints: BoxConstraints(maxWidth:
             MediaQuery.orientationOf(context) == Orientation.landscape
-                ? double.infinity : 560),
+                ? double.infinity : 720),
       child: ListView(
         key: const Key('more-menu-scroll'),
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 25),
@@ -61,7 +63,7 @@ class MoreScreen extends StatelessWidget {
             title: 'Profile & Settings',
             icon: Icons.account_circle_outlined,
             onTap: () => _openProfile(context)),
-          const SizedBox(height: 15),
+          const SizedBox(height: 20),
           if (ActiveCompanySession.canRead('quotes')) ...[
           _tile(context,
             key: const Key('open-quotes'),
@@ -76,7 +78,7 @@ class MoreScreen extends StatelessWidget {
                   initialCategory: DocumentCategory.quotes, quotesOnly: true)),
               ])),
             ))),
-          const SizedBox(height: 15),
+          const SizedBox(height: 20),
           ],
           if (ActiveCompanySession.canRead('invoices')) ...[
           _tile(context,
@@ -89,7 +91,7 @@ class MoreScreen extends StatelessWidget {
               onNotificationTap: () => onNotReady?.call('Notifications'),
               onProfileTap: () => _openProfile(context),
             ))),
-          const SizedBox(height: 15),
+          const SizedBox(height: 20),
           ],
           if (ActiveCompanySession.canRead('expenses')) ...[
           _tile(context,
@@ -102,7 +104,7 @@ class MoreScreen extends StatelessWidget {
               onNotificationTap: () => onNotReady?.call('Notifications'),
               onProfileTap: () => _openProfile(context),
             ))),
-          const SizedBox(height: 15),
+          const SizedBox(height: 20),
           ],
           _tile(context,
             key: const Key('open-reminders'),
@@ -114,22 +116,26 @@ class MoreScreen extends StatelessWidget {
               onNotificationTap: () => _open(context, const NotificationInboxScreen()),
               onProfileTap: () => _openProfile(context),
             ))),
-          const SizedBox(height: 15),
+          const SizedBox(height: 20),
           if (MobileAuthRepository.shared.isSignedIn) ...[
             _tile(context,
               key: const Key('open-my-signature'),
               title: 'Signatures',
               icon: Icons.draw_outlined,
               onTap: () => _open(context, const MySignatureScreen())),
-            const SizedBox(height: 15),
+            const SizedBox(height: 20),
             if (ActiveCompanySession.companyId != null) ...[
               _tile(context,
                 key: const Key('open-default-texts'),
                 title: 'Default Texts',
                 icon: Icons.description_outlined,
                 onTap: () => _open(context, const DefaultTextsScreen())),
-              const SizedBox(height: 15),
+              const SizedBox(height: 20),
             ],
+          ],
+          if (ActiveCompanySession.isOwner && ActiveCompanySession.companyId != null) ...[
+            _tile(context, key: const Key('open-qr-billing'), title: 'QR-Billing', icon: Icons.qr_code_2_rounded, onTap: () => _open(context, const QrBillingScreen())),
+            const SizedBox(height: 20),
           ],
           if (ActiveCompanySession.isOwner) ...[
           _tile(context,
@@ -149,30 +155,17 @@ class MoreScreen extends StatelessWidget {
   ));
 
   Widget _tile(BuildContext context, {required Key key,
-    required String title, required IconData icon, required VoidCallback onTap}) =>
-      Material(
-        color: AppColors.white,
-        child: InkWell(
-          key: key,
-          borderRadius: BorderRadius.circular(10),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-            decoration: BoxDecoration(
-              border: Border.all(color: AppColors.lightBorder),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(children: [
-              Icon(icon, color: AppColors.primary, size: 24),
-              const SizedBox(width: 15),
-              Expanded(child: Text(AppStrings.of(context).tr(title),
-                style: const TextStyle(fontFamily: 'Inter',
-                  fontSize: 16, fontWeight: FontWeight.w600,
-                  color: AppColors.dark))),
-              const Icon(Icons.chevron_right_rounded,
-                color: AppColors.secondaryText),
-            ]),
-          ),
-        ),
-      );
+    required String title, required IconData icon, required VoidCallback onTap}) => ProfileSettingsActionCard(
+      key: key, icon: icon, title: AppStrings.of(context).tr(title),
+      subtitle: AppStrings.of(context).tr(const {
+        'Profile & Settings':'Personal and business information',
+        'Quotes':'Create and manage quotations',
+        'Invoices':'Manage invoices and payments',
+        'Expenses':'Track business expenses',
+        'Reminders':'Manage upcoming tasks',
+        'Signatures':'Manage saved signatures',
+        'Default Texts':'Manage document templates',
+        'QR-Billing':'Manage payment QR details',
+        'Subscription':'Manage your subscription',
+      }[title] ?? title), onTap: onTap);
 }

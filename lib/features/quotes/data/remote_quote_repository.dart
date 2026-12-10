@@ -98,6 +98,15 @@ class RemoteQuoteRepository {
       throw const SignApiException('Saved quote identity changed.');
     }
     final copy=draft.copy();
+    if (raw.containsKey('payment_details')) {
+      final payment = raw['payment_details'];
+      copy.payment = payment is Map ? QuotePaymentDetails(
+        iban:(payment['iban']??'').toString(), accountHolder:(payment['accountHolder']??'').toString(),
+        street:(payment['street']??'').toString(), buildingNumber:(payment['buildingNumber']??'').toString(),
+        postalCode:(payment['postalCode']??'').toString(), city:(payment['city']??'').toString(),
+        country:(payment['country']??'CH').toString(), paymentReference:(payment['paymentReference']??'').toString(),
+      ) : null;
+    }
     copy.serverId=_id(raw['id']);
     if (_id(raw['revision']) > 0) {
       copy.serverRevision=_id(raw['revision']);

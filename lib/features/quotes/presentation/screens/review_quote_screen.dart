@@ -225,13 +225,6 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
         break;
       }
     }
-    var iban = _draft.payment?.iban ?? '';
-    var accountHolder = _draft.payment?.accountHolder ?? '';
-    var street = _draft.payment?.street ?? '';
-    var buildingNumber = _draft.payment?.buildingNumber ?? '';
-    var postalCode = _draft.payment?.postalCode ?? '';
-    var city = _draft.payment?.city ?? '';
-    var country = _draft.payment?.country ?? 'CH';
     var vat = _draft.vatConfirmed ? quotePercentText(_draft.vatBasisPoints) : '';
     var chosenCurrency = _draft.currency;
     var chosenDate = _draft.date;
@@ -380,72 +373,6 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 ),
               ),
-              const SizedBox(height: 12),
-              const Divider(),
-              const LocalizedUiText('Optional payment account (QR only when complete)'),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Sign2DigitalInputField(
-                  label: 'Swiss IBAN',
-                  hintText: 'Enter swiss iban',
-                  iconAsset: '', leadingIcon: Icons.account_balance_outlined,
-                  initialValue: iban, onChanged: (value) => iban = value,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Sign2DigitalInputField(
-                  label: 'Account holder',
-                  hintText: 'Enter account holder',
-                  iconAsset: '', leadingIcon: Icons.person_outline,
-                  initialValue: accountHolder, onChanged: (value) => accountHolder = value,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Sign2DigitalInputField(
-                  label: 'Payee street',
-                  hintText: 'Enter payee street',
-                  iconAsset: '', leadingIcon: Icons.signpost_outlined,
-                  initialValue: street, onChanged: (value) => street = value,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Sign2DigitalInputField(
-                  label: 'Building number',
-                  hintText: 'Enter building number',
-                  iconAsset: '', leadingIcon: Icons.home_outlined,
-                  initialValue: buildingNumber, onChanged: (value) => buildingNumber = value,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Sign2DigitalInputField(
-                  label: 'Postal code',
-                  hintText: 'Enter postal code',
-                  iconAsset: '', leadingIcon: Icons.markunread_mailbox_outlined,
-                  initialValue: postalCode, onChanged: (value) => postalCode = value,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Sign2DigitalInputField(
-                  label: 'Payee city',
-                  hintText: 'Enter payee city',
-                  iconAsset: '', leadingIcon: Icons.location_city_outlined,
-                  initialValue: city, onChanged: (value) => city = value,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Sign2DigitalInputField(
-                  label: 'Country (CH/LI)',
-                  hintText: 'Enter country (ch/li)',
-                  iconAsset: '', leadingIcon: Icons.public_outlined,
-                  initialValue: country, onChanged: (value) => country = value,
-                ),
-              ),
               TextButton.icon(
                 key: const Key('quote-edit-date'),
                 onPressed: () async {
@@ -504,12 +431,6 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     _draft.billingAddress = address.trim();
     _draft.clientEmail = email.trim();
     _draft.clientPhone = phone.trim();
-    _draft.payment = iban.trim().isEmpty ? null : QuotePaymentDetails(
-      iban: iban.trim(), accountHolder: accountHolder.trim(),
-      street: street.trim(), buildingNumber: buildingNumber.trim(),
-      postalCode: postalCode.trim(), city: city.trim(),
-      country: country.trim(),
-    );
     _updated();
   }
 
@@ -616,6 +537,13 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     if (_savingToServer || _editingDetails) return;
     FocusManager.instance.primaryFocus?.unfocus();
     final snapshot = _draft.copy()..approvedLocally = false;
+    if (_remoteMode && DocumentPreferencesRepository.shared.available) {
+      try {
+        final prefs = await DocumentPreferencesRepository.shared.load();
+        if (prefs.qrBilling != null) snapshot.payment = prefs.qrPayment;
+      } catch (_) { if (mounted) _notice('Unable to load payment settings.'); return; }
+    }
+    if (!mounted) return;
     await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
       builder: (_) => QuotePreviewScreen(quote: snapshot, draftPreview: true),
     ));
