@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:typed_data';
+import 'package:sign2digital/features/invoices/data/remote_invoice_repository.dart';
+import 'package:sign2digital/core/services/sign_api_client.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,7 +78,56 @@ Future<void> _reach(WidgetTester tester, String id) async {
   await tester.pumpAndSettle();
 }
 
+class _FailingRemote extends RemoteInvoiceRepository {
+  int reads = 0;
+  @override
+  Future<Uint8List> previewPdf(InvoiceRecord invoice) async {
+    reads++;
+    throw const SignApiException('Test error');
+  }
+}
+
+InvoiceRecord _liveDraft(String id) => InvoiceRecord(
+  id:id, number:'INV-TEST', project:'Kitchen', clientName:'Jean Dupont',
+  amount:270.25, date:DateTime(2026,12,10), dueDate:DateTime(2027,1,10),
+  status:InvoiceStatus.draft, demoOnly:false, items:const [_line],
+  vatBasisPoints:810, lockVersion:1, terms:'Payment within 30 days.',
+);
+
 void main() {
+  testWidgets('unsaved creation draft never requests an invalid server ID', (tester) async {
+    final repo = _FailingRemote();
+    await tester.pumpWidget(MaterialApp(home:InvoicePreviewScreen(
+      invoice:_liveDraft('local-invoice-123'),repository:repo,creationPreview:true)));
+    await tester.pumpAndSettle();
+    expect(repo.reads,0);
+    expect(find.byKey(const Key('invoice-local-draft-preview')),findsOneWidget);
+    expect(find.text('Jean Dupont'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
+
+  testWidgets('edited saved draft previews unsaved changes instead of stale server PDF', (tester) async {
+    final repo = _FailingRemote();
+    await tester.pumpWidget(MaterialApp(home:InvoicePreviewScreen(
+      invoice:_liveDraft('invoice-31'),repository:repo,creationPreview:true,hasUnsavedChanges:true)));
+    await tester.pumpAndSettle();
+    expect(repo.reads,0);
+    expect(find.byKey(const Key('invoice-local-draft-preview')),findsOneWidget);
+  });
+
+  testWidgets('saved preview errors use localized retry, not a red exception panel', (tester) async {
+    final repo = _FailingRemote();
+    await tester.pumpWidget(MaterialApp(home:InvoicePreviewScreen(
+      invoice:_liveDraft('invoice-31'),repository:repo,creationPreview:true)));
+    await tester.pumpAndSettle();
+    expect(repo.reads,1);
+    expect(find.text('Could not open invoice preview.'),findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(repo.reads,2);
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets('Invoice uses real record data and shared quote sections',
       (tester) async {
     final repo = _Repo(_invoice());

@@ -93,6 +93,7 @@ class InvoicePreviewScreen extends StatefulWidget {
     this.onShare,
     this.onDownload,
     this.creationPreview = false,
+    this.hasUnsavedChanges = false,
   });
 
   final InvoiceRecord invoice;
@@ -102,6 +103,8 @@ class InvoicePreviewScreen extends StatefulWidget {
   final JobPhotoSource? photoSource;
   final InvoicePreviewPdfAction? onShare, onDownload;
   final bool creationPreview;
+  /// A creation/edit snapshot may have a server ID but not yet be persisted.
+  final bool hasUnsavedChanges;
 
   @override
   State<InvoicePreviewScreen> createState() => _InvoicePreviewScreenState();
@@ -122,15 +125,21 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
   @override
   void didUpdateWidget(covariant InvoicePreviewScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.invoice.id != oldWidget.invoice.id) {
+    if (widget.invoice != oldWidget.invoice || widget.repository != oldWidget.repository ||
+        widget.hasUnsavedChanges != oldWidget.hasUnsavedChanges) {
       _record = widget.invoice;
-
+      _serverPdf = null;
+      _pdfKey = null;
     }
   }
 
   String get _filename =>
       'Sign2Digital_Invoice_${_record.number.replaceAll(
         RegExp(r'[^A-Za-z0-9_-]'), '_')}.pdf';
+
+  bool get _live => !_record.demoOnly && widget.repository is RemoteInvoiceRepository;
+  bool get _useServerPdf => _live && !widget.hasUnsavedChanges &&
+      RegExp(r'^invoice-[1-9]\d*$').hasMatch(_record.id);
 
   Future<Uint8List>? _serverPdf;
   String? _pdfKey;
@@ -143,7 +152,34 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
     return _serverPdf!;
   }
 
-  QuoteReviewDraft get _document => invoicePreviewDocument(_record, includePhotos: widget.creationPreview);
+  Widget _officialPreview() => FutureBuilder<Uint8List>(
+    future: _previewBytes(),
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()));
+      }
+      if (snapshot.hasError || !snapshot.hasData) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 24),
+          child: Column(children: [
+            const LocalizedUiText('Could not open invoice preview.',
+              style: TextStyle(fontFamily: 'Inter', fontSize: 14, color: AppColors.dark)),
+            const SizedBox(height: 12),
+            Sign2DigitalOutlinedButton(label: 'Retry', primaryOutline: true,
+              onPressed: () => setState(() { _serverPdf = null; _pdfKey = null; })),
+          ]),
+        );
+      }
+      final bytes = snapshot.data!;
+      return SizedBox(height: 560, child: PdfPreview(
+        key: ValueKey('invoice-server-pdf-${_record.id}-${_record.lockVersion}-${_record.customerSigned}'),
+        build: (_) async => bytes, allowPrinting: false, allowSharing: false,
+        canChangeOrientation: false, canChangePageFormat: false, useActions: false,
+      ));
+    },
+  );
+
+  QuoteReviewDraft get _document => invoicePreviewDocument(_record, includePhotos: widget.creationPreview && !_useServerPdf);
 
   void _notice(String text) {
     if (!mounted) { return; }
@@ -188,7 +224,7 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
       if (next.length == _record.photos.length) { return; }
       final saved = await widget.repository.updateAttachments(_record.id, next);
       if (!mounted) { return; }
-      setState(() => _record = saved);
+      setState(() { _record = saved; _serverPdf = null; _pdfKey = null; });
     } catch (_) {
       _notice('Photo could not be saved. Try again or check permissions.');
     } finally {
@@ -202,7 +238,7 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
     try {
       final next = [..._record.photos]..removeAt(index);
       final saved = await widget.repository.updateAttachments(_record.id, next);
-      if (mounted) { setState(() => _record = saved); }
+      if (mounted) { setState(() { _record = saved; _serverPdf = null; _pdfKey = null; }); }
     } catch (_) {
       _notice('Could not remove the photo.');
     } finally {
@@ -326,21 +362,25 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if(!_record.demoOnly && widget.repository is RemoteInvoiceRepository)
-                  SizedBox(height:560,child:PdfPreview(key:ValueKey('invoice-server-pdf-${_record.lockVersion}'),
-                    build:(_)=>_previewBytes(),allowPrinting:false,allowSharing:false,
-                    canChangeOrientation:false,canChangePageFormat:false,useActions:false))
-                else sections.invoiceOrQuoteDocument(),
-                if (!widget.creationPreview && (_editableAttachments || (_record.demoOnly && _record.photos.isNotEmpty))) ...[
+                if (_useServerPdf) _officialPreview()
+                else ...[
+                  if (_live) const Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: LocalizedUiText('Draft — not approved or sent',
+                      key: Key('invoice-local-draft-preview'),
+                      style: TextStyle(fontFamily: 'Inter', fontSize: 14, color: AppColors.secondaryText))),
+                  sections.invoiceOrQuoteDocument(),
+                ],
+                if (!widget.creationPreview && (_editableAttachments || (!_useServerPdf && _record.photos.isNotEmpty))) ...[
                   const SizedBox(height: 20), _photos(),
                 ],
-                if ((_record.demoOnly || widget.repository is! RemoteInvoiceRepository) && sections.paymentPayload != null) ...[
+                if (!_useServerPdf && sections.paymentPayload != null) ...[
                   const SizedBox(height: 20),
                   sections.paymentDetails(),
                 ],
                 const SizedBox(height: 20),
-                if(_record.demoOnly || widget.repository is! RemoteInvoiceRepository)sections.terms(),
-                if (_record.customerSigned && (_record.demoOnly || widget.repository is! RemoteInvoiceRepository)) ...[
+                if (!_useServerPdf) sections.terms(),
+                if (_record.customerSigned && !_useServerPdf) ...[
                   const SizedBox(height: 20),
                   invoiceCustomerSignature(context, _record),
                 ],

@@ -17,7 +17,7 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings --no-pub lib/features/quotes/services/financial_document_pdf.dart lib/features/quotes/services/quote_pdf_service.dart lib/features/invoices/services/invoice_pdf_service.dart lib/features/documents/services/addendum_pdf_service.dart
-      - run: mkdir -p /tmp/s2d-qr && QR_TEST_OUTPUT_DIR=/tmp/s2d-qr flutter test --no-pub --reporter=expanded test/features/quotes/quote_review_models_test.dart test/features/quotes/m7_quote_pdf_parity_test.dart test/features/quotes/financial_document_pdf_test.dart test/features/quotes/m8_pdf_parser_compatibility_test.dart test/features/quotes/m7_approved_pdf_download_test.dart
+      - run: mkdir -p /tmp/s2d-qr && QR_TEST_OUTPUT_DIR=/tmp/s2d-qr flutter test --no-pub --reporter=expanded test/features/quotes/quote_review_models_test.dart test/features/quotes/m7_quote_pdf_parity_test.dart test/features/quotes/financial_document_pdf_test.dart test/features/quotes/m8_pdf_parser_compatibility_test.dart test/features/quotes/m7_approved_pdf_download_test.dart test/features/invoices/invoice_preview_screen_test.dart
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

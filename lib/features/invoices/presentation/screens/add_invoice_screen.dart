@@ -1061,7 +1061,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       if (_persistedInvoice != null && _repository is RemoteInvoiceRepository) {
         final saved = await _repository.invoiceDetail(_persistedInvoice!.id, includeAttachments: !_photosPending);
         if (!mounted) return;
-        await Sign2DigitalNavigation.open<void>(context, InvoicePreviewScreen(invoice: _photosPending ? saved.withPhotos(_allPhotos) : saved, repository: _repository, creationPreview: true));
+        await Sign2DigitalNavigation.open<void>(context, InvoicePreviewScreen(invoice: _photosPending ? saved.withPhotos(_allPhotos) : saved, repository: _repository, creationPreview: true, hasUnsavedChanges: _photosPending));
         return;
       }
       ClientProfile? client;
@@ -1080,7 +1080,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       if (draft == null) return;
       setState(() => _error = null);
       await Sign2DigitalNavigation.open<void>(context, InvoicePreviewScreen(
-        invoice: draft, repository: _repository, creationPreview: true));
+        invoice: draft, repository: _repository, creationPreview: true, hasUnsavedChanges: true));
     } catch (_) {
       if (mounted) _notice('Could not open invoice preview.');
     }
