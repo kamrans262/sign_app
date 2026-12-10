@@ -219,7 +219,23 @@ class QuotePaymentDetails {
     return raastFields(raastPayload) != null ? raastPayload : null;
   }
 
-  /// Swiss QR-bill SPC 0200 with NON or a validated QRR reference.
+  /// ISO 11649 creditor reference. The actual reference is assigned by Laravel
+  /// from the saved document ID; Flutter only validates and displays it.
+  static bool validCreditorReference(String reference) {
+    if (!RegExp(r'^RF[0-9]{2}[A-Z0-9]{1,21}$').hasMatch(reference)) return false;
+    final check = int.parse(reference.substring(2,4));
+    if (check < 2 || check > 98) return false;
+    var mod = 0;
+    for (final rune in (reference.substring(4)+reference.substring(0,4)).runes) {
+      final digits = rune >= 65 && rune <= 90 ? (rune-55).toString() : String.fromCharCode(rune);
+      for (final digit in digits.codeUnits) {
+        mod = (mod*10+digit-48)%97;
+      }
+    }
+    return mod == 1;
+  }
+
+  /// Swiss QR-bill SPC 0200 with NON, SCOR or a validated QRR reference.
   /// Validation is intentionally conservative: a partial account is not a QR.
   String? swissQrBillPayload({required String currency, required int? amountMinor, String documentNumber = ''}) {
     if (country == 'PK') return null;
@@ -237,7 +253,7 @@ class QuotePaymentDetails {
     }
     final iid = int.tryParse(account.substring(4, 9)) ?? 0;
     final qrr = iid >= 30000 && iid <= 31999;
-    final reference = qrr ? paymentReference.trim() : '';
+    final reference = paymentReference.trim().toUpperCase();
     if (qrr) {
       if (currency != 'CHF' || !RegExp(r'^[0-9]{27}$').hasMatch(reference) ||
           reference == List.filled(27, '0').join()) return null;
@@ -247,7 +263,7 @@ class QuotePaymentDetails {
         carry = table[(carry + digit - 48) % 10];
       }
       if ((10-carry)%10 != int.parse(reference[26])) return null;
-    } else if (paymentReference.trim().isNotEmpty) {
+    } else if (reference.isNotEmpty && !validCreditorReference(reference)) {
       return null;
     }
     final message = String.fromCharCodes(documentNumber.trim()
@@ -279,7 +295,7 @@ class QuotePaymentDetails {
       '${amountMinor ~/ 100}.${(amountMinor % 100).toString().padLeft(2, '0')}', currency,
       if (validPayer) ...['S', for(final key in payerFields.keys) payer[key] ?? '']
       else ...['', '', '', '', '', '', ''], // ultimate debtor (optional)
-      qrr ? 'QRR' : 'NON', reference, message, 'EPD',
+      qrr ? 'QRR' : (reference.isNotEmpty ? 'SCOR' : 'NON'), reference, message, 'EPD',
     ];
     final payload = rows.join('\n');
     return utf8.encode(payload).length <= 997 ? payload : null;

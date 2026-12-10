@@ -28,7 +28,7 @@ pw.Widget swissQrPaymentOverlay(String payload, String language) {
   final payerValue = rows[20]=='S' ? [rows[21],'${rows[22]} ${rows[23]}'.trim(),
     '${rows[24]} ${rows[25]}${rows[26]=='CH'?'':', ${rows[26]}'}'].join('\n') : '';
   final payerLabel = const {'en':'Payable by','fr':'Payable par','de':'Zahlbar durch','it':'Pagabile da'}[language] ?? 'Payable by';
-  final ref = rows[27]=='QRR' ? '${rows[28].substring(0,2)} ${group(rows[28].substring(2),5)}' : '';
+  final ref = rows[27]=='QRR' ? '${rows[28].substring(0,2)} ${group(rows[28].substring(2),5)}' : rows[27]=='SCOR' ? group(rows[28],4) : '';
   final amountParts = rows[18].split('.');
   final digits=amountParts[0];
   final formatted = [for (var i=0;i<digits.length;i++) 
@@ -118,7 +118,7 @@ pw.Widget swissQrInlineDetails(String payload,String language) {
   final city='${r[8]} ${r[9]}${r[10]=='CH'?'':', ${r[10]}'}';
   final debtorCity='${r[24]} ${r[25]}${r[26]=='CH'?'':', ${r[26]}'}';
   final hasDebtor=r[20]=='S';
-  final ref=r[27]=='QRR'?'${r[28].substring(0,2)} ${group(r[28].substring(2),5)}':'';
+  final ref=r[27]=='QRR'?'${r[28].substring(0,2)} ${group(r[28].substring(2),5)}':r[27]=='SCOR'?group(r[28],4):'';
   pw.Widget text(String s,double size,{bool bold=false})=>pw.Text(s,style:pw.TextStyle(
     font: bold?pw.Font.helveticaBold():pw.Font.helvetica(),fontSize:size*.75,color:PdfColors.black));
   pw.Widget field(String label,String value,{bool receipt=false})=>pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[

@@ -51,6 +51,23 @@ void main() {
     expect(details.swissQrBillPayload(currency:'CHF',amountMinor:0),isNull);
     expect(details.copy().debtor,details.debtor);
   });
+  test('standard Swiss IBAN supports ISO 11649 SCOR', () {
+    final details=QuotePaymentDetails(iban:'CH9300762011623852957',
+      accountHolder:'Example Company',street:'Example Street',
+      buildingNumber:'1',postalCode:'1200',city:'Geneva',
+      paymentReference:'RF18539007547034');
+    expect(QuotePaymentDetails.validCreditorReference(details.paymentReference),isTrue);
+    for(final currency in ['CHF','EUR']){
+      final rows=details.swissQrBillPayload(currency:currency,amountMinor:1405,
+        documentNumber:'INV-123')!.split('\n');
+      expect(rows[27],'SCOR');
+      expect(rows[28],details.paymentReference);
+      expect(rows[29],'INV-123');
+    }
+    details.paymentReference='RF00539007547034';
+    expect(details.swissQrBillPayload(currency:'CHF',amountMinor:1405),isNull);
+  });
+
   test('QR-IBAN supports QRR only with a valid reference in CHF', () {
     final details = QuotePaymentDetails(iban:'CH44 3199 9123 0008 8901 2',
       accountHolder:'Example Company',street:'Example Street',postalCode:'1200',
