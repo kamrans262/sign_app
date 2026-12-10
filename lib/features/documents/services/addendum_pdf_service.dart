@@ -26,7 +26,7 @@ class AddendumPdfService {
       metadata:[(tr('Original document'),original.number),(tr('Original reference'),original.id),
         (tr('Addendum reference'),draft.id),(tr('Job'),draft.linkedJobId??original.quote?.jobId??original.project)],
       items:draft.items!=null?draft.items!.map((i)=>['${i.title}\n${i.description}',i.quantity,money(i.priceMinor),money(i.totalMinor)]).toList():
-        [[draft.additionalWork,draft.quantity,money(unit),money(qty==null||unit==null?null:qty*unit)]],
+        draft.hasPricedWork?[[draft.additionalWork,draft.quantity,money(unit),money(qty==null||unit==null?null:qty*unit)]]:const <List<String>>[],
       totals:[(tr('Additional work subtotal'),money(subtotal),false),
         ('${tr('VAT')} (${quotePercentText(draft.vatBasisPoints)}%)',money(vat),false),
         (tr('Addendum total'),money(total),true)],

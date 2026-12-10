@@ -130,7 +130,7 @@ class FinancialDocumentPdf {
                 child:pw.Text('${entry.$1} ${entry.$2}',style:style(bodySize))),
           ])),
         pw.SizedBox(height:compact?5:12),
-        pw.TableHelper.fromTextArray(headers:[tr('Description'),tr('Qty'),tr('Unit Price'),tr('Total')],
+        if(data.items.isNotEmpty)pw.TableHelper.fromTextArray(headers:[tr('Description'),tr('Qty'),tr('Unit Price'),tr('Total')],
           data:data.items,headerDecoration:pw.BoxDecoration(color:blue),
           headerStyle:style(tableHeadingSize,color:PdfColors.white,bold:true),
           cellStyle:style(tableBodySize),cellPadding:pw.EdgeInsets.all(compact?4:9),

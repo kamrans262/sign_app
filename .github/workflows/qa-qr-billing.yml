@@ -16,7 +16,8 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: mkdir -p /tmp/s2d-qr && QR_TEST_OUTPUT_DIR=/tmp/s2d-qr flutter test --no-pub --reporter=expanded test/features/quotes/quote_review_models_test.dart test/features/quotes/m7_quote_pdf_parity_test.dart
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings --no-pub lib/features/quotes/services/financial_document_pdf.dart lib/features/quotes/services/quote_pdf_service.dart lib/features/invoices/services/invoice_pdf_service.dart lib/features/documents/services/addendum_pdf_service.dart
+      - run: mkdir -p /tmp/s2d-qr && QR_TEST_OUTPUT_DIR=/tmp/s2d-qr flutter test --no-pub --reporter=expanded test/features/quotes/quote_review_models_test.dart test/features/quotes/m7_quote_pdf_parity_test.dart test/features/quotes/financial_document_pdf_test.dart test/features/quotes/m8_pdf_parser_compatibility_test.dart
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -27,6 +28,19 @@ jobs:
           python -m pip install --disable-pip-version-check zxing-cpp==2.3.0 Pillow==11.3.0
           pdftoppm -r 300 -png /tmp/s2d-qr/flutter-qr.pdf /tmp/s2d-qr/page
           python .github/scripts/verify_swiss_qr.py /tmp/s2d-qr flutter
+          mkdir -p /tmp/s2d-qr/invoice
+          cp /tmp/s2d-qr/flutter-invoice.txt /tmp/s2d-qr/invoice/flutter-qr.txt
+          pdftoppm -r 300 -png /tmp/s2d-qr/flutter-invoice.pdf /tmp/s2d-qr/invoice/page
+          python .github/scripts/verify_swiss_qr.py /tmp/s2d-qr/invoice flutter
+          pdfinfo /tmp/s2d-qr/flutter-invoice.pdf | grep -E '^Pages:[[:space:]]+1
+      - name: Retain synthetic QR verification artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-qr-test-samples
+          path: /tmp/s2d-qr/
+          retention-days: 3
+
       - name: Retain synthetic QR verification artifacts
         if: always()
         uses: actions/upload-artifact@v4
