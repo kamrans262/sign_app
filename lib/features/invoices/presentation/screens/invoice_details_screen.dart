@@ -442,6 +442,18 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> with Widget
     }
   }
 
+  Future<void> _markPaid() async {
+    if (_busy || !_record.canRecordPayment) { return; }
+    final updated = await MarkInvoicePaidDialog.show(
+      context, invoice: _record, repository: widget.repository);
+    if (!mounted || updated == null) { return; }
+    setState(() => _record = updated);
+    _notice('Manual payment recorded; no bank transaction initiated.');
+  }
+
+
+  // Live documents must be approved. Local sample records with non-draft
+  // statuses retain their existing demo controls for UI regression checks.
   bool get _canDeliver => const ['approved', 'sent']
       .contains(_record.lifecycleStatus) ||
       (_record.demoOnly && _record.status != InvoiceStatus.draft);
