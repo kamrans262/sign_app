@@ -113,7 +113,7 @@ class QuotePaymentDetails {
   QuotePaymentDetails({
     this.iban = '', this.accountHolder = '', this.street = '',
     this.buildingNumber = '', this.postalCode = '', this.city = '',
-    this.country = 'CH', this.paymentReference = '',
+    this.country = 'CH', this.paymentReference = '', this.debtor,
   });
 
   String iban;
@@ -124,11 +124,13 @@ class QuotePaymentDetails {
   String city;
   String country;
   String paymentReference;
+  final Map<String,String>? debtor;
 
   QuotePaymentDetails copy() => QuotePaymentDetails(
     iban: iban, accountHolder: accountHolder, street: street,
     buildingNumber: buildingNumber, postalCode: postalCode, city: city,
     country: country, paymentReference: paymentReference,
+    debtor: debtor == null ? null : Map<String,String>.unmodifiable(debtor!),
   );
 
   /// Swiss QR-bill SPC 0200 with NON or a validated QRR reference.
@@ -177,12 +179,19 @@ class QuotePaymentDetails {
         .any((field) => field.contains('\n') || field.contains('\r'))) {
       return null;
     }
+    final payer = debtor;
+    final payerFields = <String,int>{'name':70,'street':70,'buildingNumber':16,'postalCode':16,'city':35,'country':2};
+    final validPayer = payer != null && ['CH','LI'].contains(payer['country']) && payerFields.entries.every((entry) {
+      final value = payer[entry.key] ?? '';
+      return value.length <= entry.value && !RegExp(r'[\x00-\x1f\x7f]').hasMatch(value) && (entry.key == 'buildingNumber' || value.trim().isNotEmpty);
+    });
     final rows = <String>[
       'SPC', '0200', '1', account, 'S', accountHolder.trim(), street.trim(),
       buildingNumber.trim(), postalCode.trim(), city.trim(), country.trim().toUpperCase(),
       '', '', '', '', '', '', '', // ultimate creditor (not used)
       '${amountMinor ~/ 100}.${(amountMinor % 100).toString().padLeft(2, '0')}', currency,
-      '', '', '', '', '', '', '', // ultimate debtor (optional)
+      if (validPayer) ...['S', for(final key in payerFields.keys) payer![key] ?? '']
+      else ...['', '', '', '', '', '', ''], // ultimate debtor (optional)
       qrr ? 'QRR' : 'NON', reference, message, 'EPD',
     ];
     return rows.join('\n');

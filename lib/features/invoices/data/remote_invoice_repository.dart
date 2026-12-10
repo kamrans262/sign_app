@@ -126,6 +126,7 @@ class RemoteInvoiceRepository extends InvoiceRepository {
         city:(row['payment_details']['city']??'').toString(),
         country:(row['payment_details']['country']??'CH').toString(),
         paymentReference:(row['payment_details']['paymentReference']??'').toString(),
+        debtor:row['payment_details']['debtor'] is Map ? Map<String,String>.from(row['payment_details']['debtor'] as Map) : null,
       ) : null,
     );
   }

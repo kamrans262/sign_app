@@ -105,6 +105,7 @@ class RemoteQuoteRepository {
         street:(payment['street']??'').toString(), buildingNumber:(payment['buildingNumber']??'').toString(),
         postalCode:(payment['postalCode']??'').toString(), city:(payment['city']??'').toString(),
         country:(payment['country']??'CH').toString(), paymentReference:(payment['paymentReference']??'').toString(),
+        debtor:payment['debtor'] is Map ? Map<String,String>.from(payment['debtor'] as Map) : null,
       ) : null;
     }
     copy.serverId=_id(raw['id']);
@@ -319,6 +320,7 @@ class RemoteQuoteRepository {
             city: (item['payment_details']['city'] ?? '').toString(),
             country: (item['payment_details']['country'] ?? 'CH').toString(),
             paymentReference: (item['payment_details']['paymentReference'] ?? '').toString(),
+            debtor:item['payment_details']['debtor'] is Map ? Map<String,String>.from(item['payment_details']['debtor'] as Map) : null,
           ) : null,
           approvedLocally:item['status']=='approved' || item['status']=='sent',
           serverStatus:(item['status'] ?? 'draft').toString(),

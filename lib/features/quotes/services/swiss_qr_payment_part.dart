@@ -21,6 +21,9 @@ void appendSwissQrPaymentPart(pw.Document pdf, String payload, String language) 
   ].join(' ');
   final account = [group(rows[3],4),rows[5],'${rows[6]} ${rows[7]}'.trim(),
     '${rows[8]} ${rows[9]}${rows[10]=='CH'?'':', ${rows[10]}'}'].join('\n');
+  final payerValue = rows[20]=='S' ? [rows[21],'${rows[22]} ${rows[23]}'.trim(),
+    '${rows[24]} ${rows[25]}${rows[26]=='CH'?'':', ${rows[26]}'}'].join('\n') : '';
+  final payerLabel = const {'en':'Payable by','fr':'Payable par','de':'Zahlbar durch','it':'Pagabile da'}[language] ?? 'Payable by';
   final ref = rows[27]=='QRR' ? '${rows[28].substring(0,2)} ${group(rows[28].substring(2),5)}' : '';
   final amountParts = rows[18].split('.');
   final digits=amountParts[0];
@@ -58,7 +61,7 @@ void appendSwissQrPaymentPart(pw.Document pdf, String payload, String language) 
       at(5,top+13,52,pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
         field(l[2],account,8),
         if(ref.isNotEmpty)field(l[3],ref,8),
-        payer(8,52,20),
+        if(payerValue.isNotEmpty)field(payerLabel,payerValue,8) else payer(8,52,20),
       ])),
       at(5,top+68,20,field(l[6],rows[19],8)),
       at(27,top+68,30,field(l[7],formatted,8)),
@@ -81,7 +84,7 @@ void appendSwissQrPaymentPart(pw.Document pdf, String payload, String language) 
         field(l[2],account,10),
         if(ref.isNotEmpty)field(l[3],ref,10),
         if(rows[29].isNotEmpty)field(l[4],rows[29],10),
-        payer(10,65,25),
+        if(payerValue.isNotEmpty)field(payerLabel,payerValue,10) else payer(10,65,25),
       ])),
     ]))));
 }

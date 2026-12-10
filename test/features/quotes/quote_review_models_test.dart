@@ -3,6 +3,34 @@ import 'package:sign2digital/features/quotes/domain/quote_review_models.dart';
 import 'package:sign2digital/features/quotes/domain/quote_extraction_models.dart';
 
 void main() {
+  test('Swiss payment QR uses exact deposit and frozen debtor details', () {
+    final details = QuotePaymentDetails(iban:'CH93 0076 2011 6238 5295 7',
+      accountHolder:'Example Company',street:'Example Street',buildingNumber:'1',
+      postalCode:'1200',city:'Geneva',country:'CH',
+      debtor:{'name':'Example Customer','street':'Example Street','buildingNumber':'2',
+        'postalCode':'1200','city':'Geneva','country':'CH'});
+    final rows = details.swissQrBillPayload(currency:'CHF',amountMinor:300000,
+      documentNumber:'Q-001')!.split('\n');
+    expect(rows[18],'3000.00');
+    expect(rows[20],'S');
+    expect(rows[21],'Example Customer');
+    expect(rows[27],'NON');
+    expect(rows[29],'Q-001');
+    expect(details.swissQrBillPayload(currency:'CHF',amountMinor:0),isNull);
+    expect(details.copy().debtor,details.debtor);
+  });
+  test('QR-IBAN supports QRR only with a valid reference in CHF', () {
+    final details = QuotePaymentDetails(iban:'CH44 3199 9123 0008 8901 2',
+      accountHolder:'Example Company',street:'Example Street',postalCode:'1200',
+      city:'Geneva',paymentReference:'210000000003139471430009017');
+    final rows=details.swissQrBillPayload(currency:'CHF',amountMinor:12345)!.split('\n');
+    expect(rows[27],'QRR');
+    expect(rows[28],details.paymentReference);
+    expect(details.swissQrBillPayload(currency:'EUR',amountMinor:12345),isNull);
+    details.paymentReference='123';
+    expect(details.swissQrBillPayload(currency:'CHF',amountMinor:12345),isNull);
+  });
+
   setUp(QuoteReviewSessionStore.clear);
 
   test('French fixed-price quotation maps explicit amount, deposit and validity', () {
