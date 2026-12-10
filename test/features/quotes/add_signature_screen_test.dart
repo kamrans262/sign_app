@@ -15,6 +15,7 @@ void main() {
     Future<bool> Function(QuoteSignatureDraft)? onSubmit,
     bool navigation = false,
     bool allowSaved = false,
+    bool business = false,
     ValueChanged<int>? onTabSelected,
     String requestId = 'request-01',
   }) => MaterialApp(home: AddSignatureScreen(
@@ -23,6 +24,7 @@ void main() {
     consentReference: 'terms-v1', termsText: 'Test document terms and services.',
     onSubmit: onSubmit,
     allowSavedSignature: allowSaved,
+    isBusinessSigner: business,
     showBusinessNavigation: navigation, onTabSelected: onTabSelected,
   ));
 
@@ -74,6 +76,28 @@ void main() {
     await tester.tap(find.text('Confirm Signature'));
     await tester.pump();
     expect(find.textContaining('Please add a signature'), findsOneWidget);
+  });
+
+  testWidgets('business confirms signature without customer terms popup', (tester) async {
+    QuoteSignatureDraft? captured;
+    await tester.pumpWidget(screen(business: true, allowSaved: true,
+      onSubmit: (draft) async { captured = draft; return false; }));
+    await tester.tap(find.byKey(const Key('signature-tab-type')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('signature-type-input')), 'Business signer');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Confirm Signature'));
+    await tester.tap(find.text('Confirm Signature'));
+    await tester.pump();
+    expect(find.text('Confirm agreement'), findsNothing);
+    expect(find.byKey(const Key('signature-consent-checkbox')), findsNothing);
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await tester.pump();
+    expect(captured, isNotNull);
+    expect(captured!.consentAccepted, isTrue);
   });
 
   testWidgets('typed signature requires consent and sends correct IDs, png, method',

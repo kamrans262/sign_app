@@ -773,6 +773,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     final result = await Sign2DigitalNavigation.push<QuoteSignatureDraft>(
       context, MaterialPageRoute<QuoteSignatureDraft>(builder: (_) => AddSignatureScreen(
         allowSavedSignature: true,
+        isBusinessSigner: true,
         quoteId: signing.quoteId, documentId: signing.documentId,
         requestId: signing.requestId, signerId: signing.signerId,
         documentVersion: signing.documentVersion,
