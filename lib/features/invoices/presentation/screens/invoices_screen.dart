@@ -69,10 +69,12 @@ Future<void> _openInvoiceCreation(BuildContext context, {int? quoteId, String? j
           height: MediaQuery.sizeOf(sheet).height * .55,
           child: ListView(children: [
             ListTile(leading: const Icon(Icons.add),
-              title: const LocalizedUiText('Create Invoice Manually'),
+              title: const LocalizedUiText('Create Invoice Manually',
+                style: TextStyle(fontWeight: FontWeight.w600)),
               onTap: () => Navigator.of(sheet).pop('manual')),
             for (final quote in options)
-              ListTile(title: Text(quote.quoteNumber),
+              ListTile(title: Text(quote.quoteNumber,
+                style: const TextStyle(fontWeight: FontWeight.w600)),
                 subtitle: Text(quote.clientName),
                 onTap: () => Navigator.of(sheet).pop(quote.serverId.toString())),
           ]),

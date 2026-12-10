@@ -136,6 +136,7 @@ class Sign2DigitalSelectionSheet {
     bool translateOptions = true,
     IconData? Function(String)? iconForOption,
     Key Function(String)? keyForOption,
+    FontWeight? optionFontWeight,
   }) => showCustom<String>(
     context: context,
     title: title,
@@ -182,8 +183,8 @@ class Sign2DigitalSelectionSheet {
                     optionLabel,
                     style: TextStyle(
                       fontFamily: 'Inter', fontSize: 14,
-                      fontWeight: isSelected
-                          ? FontWeight.w600 : FontWeight.w500,
+                      fontWeight: optionFontWeight ?? (isSelected
+                          ? FontWeight.w600 : FontWeight.w500),
                       letterSpacing: -0.3,
                       color: AppColors.dark,
                     ),

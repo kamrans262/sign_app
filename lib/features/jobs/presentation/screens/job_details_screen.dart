@@ -280,6 +280,7 @@ class _JobDetailsScreenState extends State<JobDetailsScreen> {
               subtitle: job.referenceNumber,
               icon: Icons.description_outlined,
               options: options,
+              optionFontWeight: FontWeight.w600,
             );
             if (!context.mounted || choice == null) return;
             if (choice != 'Create New Quote') {

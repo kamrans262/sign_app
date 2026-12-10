@@ -340,7 +340,10 @@ class _CreateAddendumScreenState extends State<CreateAddendumScreen> {
                 for (final doc in candidates)
                   ListTile(
                     key: Key('addendum-document-choice-${doc.id}'),
-                    title: Text(doc.title),
+                    title: Text(doc.title, style:
+                      doc.category == DocumentCategory.quotes ||
+                      doc.category == DocumentCategory.invoices
+                        ? const TextStyle(fontWeight: FontWeight.w600) : null),
                     subtitle: Text(doc.project),
                     trailing: matching.contains(doc)
                         ? const Icon(Icons.check, color: AppColors.primary) : null,
