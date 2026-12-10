@@ -132,6 +132,17 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
       'Sign2Digital_Invoice_${_record.number.replaceAll(
         RegExp(r'[^A-Za-z0-9_-]'), '_')}.pdf';
 
+  Future<Uint8List>? _serverPdf;
+  String? _pdfKey;
+  Future<Uint8List> _previewBytes(){
+    final key='${_record.id}:${_record.lockVersion}:${_record.customerSigned}';
+    if(_pdfKey!=key || _serverPdf==null){
+      _pdfKey=key;
+      _serverPdf=(widget.repository as RemoteInvoiceRepository).previewPdf(_record);
+    }
+    return _serverPdf!;
+  }
+
   QuoteReviewDraft get _document => invoicePreviewDocument(_record, includePhotos: widget.creationPreview);
 
   void _notice(String text) {
@@ -315,17 +326,21 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                sections.invoiceOrQuoteDocument(),
-                if (!widget.creationPreview && (_record.photos.isNotEmpty || _editableAttachments)) ...[
+                if(!_record.demoOnly && widget.repository is RemoteInvoiceRepository)
+                  SizedBox(height:560,child:PdfPreview(key:ValueKey('invoice-server-pdf-${_record.lockVersion}'),
+                    build:(_)=>_previewBytes(),allowPrinting:false,allowSharing:false,
+                    canChangeOrientation:false,canChangePageFormat:false,useActions:false))
+                else sections.invoiceOrQuoteDocument(),
+                if (!widget.creationPreview && (_editableAttachments || (_record.demoOnly && _record.photos.isNotEmpty))) ...[
                   const SizedBox(height: 20), _photos(),
                 ],
-                if (sections.paymentPayload != null) ...[
+                if ((_record.demoOnly || widget.repository is! RemoteInvoiceRepository) && sections.paymentPayload != null) ...[
                   const SizedBox(height: 20),
                   sections.paymentDetails(),
                 ],
                 const SizedBox(height: 20),
-                sections.terms(),
-                if (_record.customerSigned) ...[
+                if(_record.demoOnly || widget.repository is! RemoteInvoiceRepository)sections.terms(),
+                if (_record.customerSigned && (_record.demoOnly || widget.repository is! RemoteInvoiceRepository)) ...[
                   const SizedBox(height: 20),
                   invoiceCustomerSignature(context, _record),
                 ],

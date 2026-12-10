@@ -11,7 +11,8 @@ import '../../data/document_preferences_repository.dart';
 import '../../../quotes/domain/quote_review_models.dart';
 
 class QrBillingScreen extends StatefulWidget {
-  const QrBillingScreen({super.key});
+  const QrBillingScreen({super.key,this.fromInvoice=false});
+  final bool fromInvoice;
   @override
   State<QrBillingScreen> createState() => _QrBillingScreenState();
 }
@@ -79,7 +80,7 @@ class _QrBillingScreenState extends State<QrBillingScreen> {
         for (final e in _controllers.entries)
           if (e.key != 'raastPayload' || _pakistan) e.key:e.value.text.trim(),
       }});
-      if (mounted && _allowed) Navigator.of(context).pop();
+      if (mounted && _allowed) Navigator.of(context).pop(_enabled && !_pakistan);
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
         AppStrings.of(context).tr(_pakistan ? 'Check the bank-issued Raast QR payload.' : 'Check the Swiss IBAN and required address fields.'))));
@@ -121,7 +122,7 @@ class _QrBillingScreenState extends State<QrBillingScreen> {
               maxLength:const {'accountHolder':70,'iban':48,'street':70,'buildingNumber':16,'postalCode':16,'city':35,'raastPayload':512}[e.key]),
             const SizedBox(height:20),
           ],
-          const LocalizedUiText('Changes apply to new documents only. Existing documents keep their original payment details.'),
+          LocalizedUiText(widget.fromInvoice?'Changes can be applied to this editable draft. Approved invoices retain their original payment details.':'Changes apply to new documents only. Existing documents keep their original payment details.'),
           const SizedBox(height:12),
           if (_pakistan) const LocalizedUiText('Raast static merchant QR for PKR quotation deposits only. Use the exact bank-issued QR text. Customers enter the amount manually. CHF invoices are not supported by this QR.')
           else const LocalizedUiText('Swiss IBAN and QR-IBAN are supported. Confirm any bank-specific QR reference requirements before use.'),

@@ -197,6 +197,22 @@ class RemoteInvoiceRepository extends InvoiceRepository {
     return message;
   }
 
+  Future<Uint8List> previewPdf(InvoiceRecord invoice) async {
+    if(invoice.lifecycleStatus!='draft')return issuedPdf(invoice.id);
+    final company=_company(),id=_id(invoice.id);
+    final bytes=await _api.getPdf('/api/v1/invoices/$id/review-pdf',companyScoped:true);
+    _check(company);
+    return bytes;
+  }
+
+  Future<InvoiceRecord> applyQrBilling(InvoiceRecord invoice) async {
+    final company=_company(),id=_id(invoice.id);
+    await _api.post('/api/v1/invoices/$id/apply-qr-billing',companyScoped:true,
+      data:{'lock_version':invoice.lockVersion});
+    _check(company);
+    return invoiceDetail(invoice.id,includeAttachments:false);
+  }
+
   Future<void> sendBill(String identifier,{required String recipientEmail}) async {
     final company=_company(),id=_id(identifier);
     final email=recipientEmail.trim();

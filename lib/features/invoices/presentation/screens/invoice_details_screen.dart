@@ -34,6 +34,7 @@ import '../../../quotes/presentation/widgets/sign2digital_quote_summary_card.dar
 import '../../../quotes/presentation/widgets/sign2digital_financial_document_sections.dart';
 import '../../../quotes/presentation/screens/document_signed_success_screen.dart';
 import '../widgets/mark_invoice_paid_dialog.dart';
+import '../../../profile/presentation/screens/qr_billing_screen.dart';
 
 typedef InvoicePdfAction = Future<void> Function(
     InvoiceRecord invoice, Uint8List pdfBytes);
@@ -763,23 +764,54 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     }finally{if(mounted)setState(()=>_busy=false);}
   }
 
+  bool get _canEnableQr => !_record.demoOnly && _record.payment==null &&
+      ActiveCompanySession.isOwner && ActiveCompanySession.canWrite('invoices') &&
+      widget.repository is RemoteInvoiceRepository &&
+      _record.status!=InvoiceStatus.voided && _record.status!=InvoiceStatus.paid;
+
+  Future<void> _enableQr() async {
+    final company=ActiveCompanySession.companyId;
+    final id=_record.id;
+    final saved=await Sign2DigitalNavigation.push<bool>(context,
+      MaterialPageRoute<bool>(builder:(_)=>const QrBillingScreen(fromInvoice:true)));
+    if(saved!=true || !mounted || company!=ActiveCompanySession.companyId || _record.id!=id)return;
+    if(!_isDraft){
+      _notice('QR billing enabled for new invoices. Approved invoices retain their original payment details.');
+      return;
+    }
+    setState(()=>_busy=true);
+    try{
+      final record=await (widget.repository as RemoteInvoiceRepository).applyQrBilling(_record);
+      if(mounted && company==ActiveCompanySession.companyId && _record.id==id)
+        setState(()=>_record=record.withPhotos(_record.photos));
+    }catch(error){
+      if(mounted)_notice(error is SignApiException?error.message:'Unable to apply QR billing to this invoice.');
+    }finally{if(mounted)setState(()=>_busy=false);}
+  }
+
   Future<void> _more() async {
-    if(_busy || !_canSendBill)return;
-    final selected=await showSign2DigitalBottomSheet<bool>(
+    if(_busy || (!_canSendBill && !_canEnableQr))return;
+    final selected=await showSign2DigitalBottomSheet<String>(
       context:context,builder:(sheet)=>SafeArea(child:Column(
         mainAxisSize:MainAxisSize.min,children:[
-          ListTile(key:const Key('invoice-more-send-bill'),
+          if(_canSendBill)ListTile(key:const Key('invoice-more-send-bill'),
             leading:const Icon(Icons.receipt_long_outlined,color:AppColors.primary),
             title:const LocalizedUiText('Send Bill'),
-            onTap:()=>Navigator.of(sheet).pop(true)),
+            onTap:()=>Navigator.of(sheet).pop('send')),
+          if(_canEnableQr)ListTile(key:const Key('invoice-more-enable-qr'),
+            leading:const Icon(Icons.qr_code_outlined,color:AppColors.primary),
+            title:const LocalizedUiText('Enable QR-Billing'),
+            onTap:()=>Navigator.of(sheet).pop('enable')),
         ])));
-    if(selected==true && mounted)await _sendBill();
+    if(!mounted)return;
+    if(selected=='send')await _sendBill();
+    if(selected=='enable')await _enableQr();
   }
 
   Widget _actions() {
     if (_quoteStyle) {
       final existing=_documentActions();
-      if(_tab>=2 || !_canSendBill)return existing;
+      if(_tab>=2 || (!_canSendBill && !_canEnableQr))return existing;
       return Column(mainAxisSize:MainAxisSize.min,
         crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           existing,const SizedBox(height:10),

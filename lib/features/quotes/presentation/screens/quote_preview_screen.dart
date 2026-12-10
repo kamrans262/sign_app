@@ -2,6 +2,7 @@ import '../../../../core/navigation/sign2digital_navigation.dart';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 import 'package:sign2digital/core/localization/app_strings.dart';
 import 'package:sign2digital/core/localization/localized_ui_text.dart';
 import '../../../documents/data/document_activity_session.dart';
@@ -248,6 +249,7 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
             legacyCopy = true;
           }
         }
+        if(_serverPreview && !legacyCopy)return _previewBytes();
         return const Sign2DigitalQuotePdfBuilder().build(_quote);
       })();
       final path = await FilePicker.saveFile(
@@ -369,7 +371,21 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
   // Always render the original approved/sent Quote Preview layout.
   // The signed PDF remains the immutable downloadable artifact, not an
   // embedded viewer replacing the quote's payment and terms sections.
-  Widget _quoteDocument() => _sections.invoiceOrQuoteDocument();
+  bool get _serverPreview => !_quote.isDemo && !widget.draftPreview &&
+      (_quote.serverId!=null || widget.verifiedSignedPdf!=null) &&
+      MobileAuthRepository.shared.isSignedIn;
+  Future<Uint8List>? _serverPdf;
+  Future<Uint8List> _previewBytes()=>_serverPdf??=() async {
+    if(widget.verifiedSignedPdf case final Uint8List signed when signed.isNotEmpty)return signed;
+    final repository=RemoteQuoteRepository.shared;
+    if(_quote.approvedLocally)return repository.fetchApprovedPdf(_quote);
+    return repository.fetchReviewPdf(_quote);
+  }();
+  Widget _quoteDocument() => _serverPreview
+      ? SizedBox(height:560,child:PdfPreview(key:const Key('quote-server-pdf'),
+          build:(_)=>_previewBytes(),allowPrinting:false,allowSharing:false,
+          canChangeOrientation:false,canChangePageFormat:false,useActions:false))
+      : _sections.invoiceOrQuoteDocument();
 
   Widget? _signatureEvidence() {
     if (widget.verifiedSignedPdf case final Uint8List signed
@@ -466,12 +482,12 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
               ],
               if (widget.customerView && !widget.draftPreview) _customerHeading(),
               _quoteDocument(),
-              if (_sections.paymentPayload != null) ...[
+              if (!_serverPreview && _sections.paymentPayload != null) ...[
                 const SizedBox(height: 20),
                 _paymentDetails(),
               ],
               const SizedBox(height: 20),
-              _terms(),
+              if(!_serverPreview)_terms(),
               const SizedBox(height: 60),
               if (!widget.draftPreview) ...[
                 if (widget.customerView) _customerAction() else _actions(),
