@@ -466,7 +466,7 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
               ],
               if (widget.customerView && !widget.draftPreview) _customerHeading(),
               _quoteDocument(),
-              if (widget.quote.payment?.iban.trim().isNotEmpty == true) ...[
+              if (_sections.paymentPayload != null) ...[
                 const SizedBox(height: 20),
                 _paymentDetails(),
               ],

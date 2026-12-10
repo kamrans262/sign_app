@@ -286,12 +286,15 @@ class Sign2DigitalFinancialDocumentSections {
     ),
   );
 
+  int? get paymentAmountMinor => documentTitle == 'Invoice'
+      ? invoiceAmountDueMinor : document.depositMinor;
+  String? get paymentPayload => document.isDemo ? null : document.payment?.swissQrBillPayload(
+      currency: document.currency, amountMinor: paymentAmountMinor,
+      documentNumber: document.quoteNumber);
   Widget paymentDetails() {
     final payment = document.payment;
-    final payload = document.isDemo
-        ? null : payment?.swissQrBillPayload(
-            currency: document.currency,
-            amountMinor: document.totalMinor);
+    final payload = paymentPayload;
+    if (payload == null || payment == null) return const SizedBox.shrink();
     return _card(
       padding: const EdgeInsets.all(15),
       child: Column(
@@ -300,32 +303,24 @@ class Sign2DigitalFinancialDocumentSections {
           LocalizedUiText('Payment Details',
             style: _text(14, weight: FontWeight.w600)),
           const SizedBox(height: 5),
-          LocalizedUiText(payload == null ? 'Payment QR unavailable' : 'Scan to Pay',
-            style: _text(12)),
+          const LocalizedUiText('Scan to Pay'),
           const SizedBox(height: 20),
-          if (payload == null) ...[
-            LocalizedUiText('A valid Swiss payment account, payee address and payable '
-              'amount are needed to display a payment QR.',
-              style: _text(12, color: AppColors.placeholder)),
-            const SizedBox(height: 12),
-            if (payment != null && payment.iban.trim().isNotEmpty)
-              _paymentField('Account / payable to', payment.iban),
-            if (payment != null && payment.accountHolder.trim().isNotEmpty)
-              _paymentField('Company Name', payment.accountHolder),
-            _paymentField('Payable amount',
-              quoteMoney(document.totalMinor, document.currency)),
-            _paymentField('Currency', document.currency),
-          ] else Row(
+          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 92, height: 92,
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withAlpha(20),
-                  borderRadius: BorderRadius.circular(10)),
-                child: QrImageView(
-                  data: payload, size: 76, version: QrVersions.auto),
+                width: 112, height: 112,
+                color: Colors.white,
+                child: Stack(alignment: Alignment.center, children: [
+                  QrImageView(data: payload, size: 112, version: QrVersions.auto,
+                    errorCorrectionLevel: QrErrorCorrectLevel.M, backgroundColor: Colors.white),
+                  Container(width: 14, height: 14, color: Colors.white,
+                    alignment: Alignment.center, child: Container(width: 12,height: 12,
+                      color: Colors.black, child: Stack(alignment: Alignment.center, children: [
+                        Container(width: 8,height: 3,color: Colors.white),
+                        Container(width: 3,height: 8,color: Colors.white),
+                      ]))),
+                ]),
               ),
               const SizedBox(width: 14),
               Expanded(child: Column(
@@ -334,7 +329,7 @@ class Sign2DigitalFinancialDocumentSections {
                   _paymentField('Account / payable to', payment!.iban),
                   _paymentField('Company Name', payment.accountHolder),
                   _paymentField('Payable amount',
-                    quoteMoney(document.totalMinor, document.currency)),
+                    quoteMoney(paymentAmountMinor, document.currency)),
                   _paymentField('Currency', document.currency),
                 ],
               )),

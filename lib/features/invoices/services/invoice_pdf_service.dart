@@ -53,7 +53,7 @@ class Sign2DigitalInvoicePdfBuilder {
         ? QuotePaymentDetails(iban: invoice.iban) : null);
     final qrPayload = invoice.demoOnly ? null :
       payment?.swissQrBillPayload(
-        currency: invoice.currency, amountMinor: invoice.amountDueMinor);
+        currency: invoice.currency, amountMinor: invoice.amountDueMinor, documentNumber: invoice.number);
 
     pdf.addPage(pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
@@ -204,7 +204,7 @@ class Sign2DigitalInvoicePdfBuilder {
                   child: pw.Image(pw.MemoryImage(photo.bytes), fit: pw.BoxFit.contain)),
           ]),
         ],
-        if (invoice.iban.trim().isNotEmpty) ...[
+        if (qrPayload != null) ...[
           pw.SizedBox(height: 20),
           pw.Container(
             padding: const pw.EdgeInsets.all(15),

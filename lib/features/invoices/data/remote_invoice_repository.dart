@@ -117,7 +117,16 @@ class RemoteInvoiceRepository extends InvoiceRepository {
       updatedAt:Sign2DigitalServerTimestamp.tryParse(row['updated_at']),
       createdBy:row['created_by_name']?.toString(),
       items:items,payments:payments,history:history,photos:photos,
-      payment:QuotePaymentDetails(iban:(row['iban']??'').toString()),
+      payment:row['payment_details'] is Map ? QuotePaymentDetails(
+        iban:(row['payment_details']['iban']??'').toString(),
+        accountHolder:(row['payment_details']['accountHolder']??'').toString(),
+        street:(row['payment_details']['street']??'').toString(),
+        buildingNumber:(row['payment_details']['buildingNumber']??'').toString(),
+        postalCode:(row['payment_details']['postalCode']??'').toString(),
+        city:(row['payment_details']['city']??'').toString(),
+        country:(row['payment_details']['country']??'CH').toString(),
+        paymentReference:(row['payment_details']['paymentReference']??'').toString(),
+      ) : null,
     );
   }
 

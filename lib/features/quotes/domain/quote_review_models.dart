@@ -131,11 +131,11 @@ class QuotePaymentDetails {
     country: country, paymentReference: paymentReference,
   );
 
-  /// Swiss QR-bill v2.0, reference type NON (no structured reference).
+  /// Swiss QR-bill SPC 0200 with NON or a validated QRR reference.
   /// Validation is intentionally conservative: a partial account is not a QR.
-  String? swissQrBillPayload({required String currency, required int? amountMinor}) {
-    final account = iban.replaceAll(' ', '').toUpperCase();
-    if (account.length != 21 || !RegExp(r'^(CH|LI)[0-9]{2}[A-Z0-9]{17}$').hasMatch(account)) {
+  String? swissQrBillPayload({required String currency, required int? amountMinor, String documentNumber = ''}) {
+    final account = iban.replaceAll(RegExp(r'\s+'), '').toUpperCase();
+    if (account.length != 21 || !RegExp(r'^(CH|LI)[0-9]{7}[A-Z0-9]{12}$').hasMatch(account)) {
       return null;
     }
     final rearranged = account.substring(4) + account.substring(0, 4);
@@ -147,16 +147,30 @@ class QuotePaymentDetails {
       }
     }
     final iid = int.tryParse(account.substring(4, 9)) ?? 0;
-    if (iid >= 30000 && iid <= 31999) {
-      // QR-IBAN requires a QR reference (QRR), not the NON reference type.
+    final qrr = iid >= 30000 && iid <= 31999;
+    final reference = qrr ? paymentReference.trim() : '';
+    if (qrr) {
+      if (currency != 'CHF' || !RegExp(r'^[0-9]{27}$').hasMatch(reference) ||
+          reference == List.filled(27, '0').join()) return null;
+      const table = [0,9,4,6,8,2,7,1,3,5];
+      var carry = 0;
+      for (final digit in reference.substring(0,26).codeUnits) {
+        carry = table[(carry + digit - 48) % 10];
+      }
+      if ((10-carry)%10 != int.parse(reference[26])) return null;
+    } else if (paymentReference.trim().isNotEmpty) {
       return null;
     }
+    final message = String.fromCharCodes(documentNumber.trim()
+        .replaceAll(RegExp(r'[\x00-\x1f\x7f]'), ' ').runes.take(140));
     if (mod != 1 || (currency != 'CHF' && currency != 'EUR') ||
         amountMinor == null || amountMinor <= 0 || amountMinor > 99999999999 ||
         accountHolder.trim().isEmpty || street.trim().isEmpty ||
         postalCode.trim().isEmpty || city.trim().isEmpty ||
         !RegExp(r'^(CH|LI)$').hasMatch(country.trim().toUpperCase()) ||
-        paymentReference.trim().isNotEmpty) {
+        accountHolder.trim().length > 70 || street.trim().length > 70 ||
+        buildingNumber.trim().length > 16 || postalCode.trim().length > 16 ||
+        city.trim().length > 35) {
       return null;
     }
     if ([accountHolder, street, buildingNumber, postalCode, city, country]
@@ -169,7 +183,7 @@ class QuotePaymentDetails {
       '', '', '', '', '', '', '', // ultimate creditor (not used)
       '${amountMinor ~/ 100}.${(amountMinor % 100).toString().padLeft(2, '0')}', currency,
       '', '', '', '', '', '', '', // ultimate debtor (optional)
-      'NON', '', '', 'EPD', '', '',
+      qrr ? 'QRR' : 'NON', reference, message, 'EPD',
     ];
     return rows.join('\n');
   }

@@ -540,7 +540,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     if (_remoteMode && DocumentPreferencesRepository.shared.available) {
       try {
         final prefs = await DocumentPreferencesRepository.shared.load();
-        if (prefs.qrBilling != null) snapshot.payment = prefs.qrPayment;
+        if (snapshot.serverId == null && prefs.qrBilling != null) snapshot.payment = prefs.qrPayment;
       } catch (_) { if (mounted) _notice('Unable to load payment settings.'); return; }
     }
     if (!mounted) return;

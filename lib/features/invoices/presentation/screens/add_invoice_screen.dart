@@ -96,6 +96,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   final _client = TextEditingController();
   final _number = TextEditingController();
   final _iban = TextEditingController();
+  QuotePaymentDetails? _payment;
   final _notes = TextEditingController();
   final _items = <InvoiceLineItem>[];
   final _inheritedPhotos = <LocalJobPhotoSelection>[];
@@ -198,8 +199,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       _dueDate = _issueDate!.add(const Duration(days: 30));
     }
     _sourceAddendaIds=[...?initial?.sourceAddendaIds];
-    final defaultIban = widget.initialIban.trim().isNotEmpty ? widget.initialIban : widget.sourceQuote?.payment?.iban ?? '';
-    _iban.text = initial?.iban ?? (isValidInvoiceIban(defaultIban) ? defaultIban : '');
+    _payment = initial?.payment?.copy();
+    _iban.text = initial?.iban ?? '';
     _items.addAll(initial?.items ?? widget.initialItems);
     _number.text = initial?.number ??
         (_repository is RemoteInvoiceRepository
@@ -257,16 +258,10 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         _invoiceTerms = terms == null || terms.trim().isEmpty
             ? AppStrings.of(context).tr(_sampleTerms) : terms;
       });
-      if (prefs.qrBilling != null) {
-        if (widget.initialInvoice == null) setState(() => _iban.text = prefs.qrPayment?.iban ?? '');
-      } else if (widget.initialInvoice == null && company != null && _iban.text.trim().isEmpty) {
-        try {
-          final profile = await RemoteCompanyRepository.shared.byId(company.toString());
-          if (mounted && company == ActiveCompanySession.companyId && _iban.text.trim().isEmpty && profile != null && isValidInvoiceIban(profile.iban)) {
-            setState(() => _iban.text = profile.iban);
-          }
-        } catch (_) { /* IBAN is optional when no verified company value is available. */ }
-      }
+      if (widget.initialInvoice == null) setState(() {
+        _payment = prefs.qrPayment;
+        _iban.text = _payment?.iban ?? '';
+      });
     } catch (_) {
       if (mounted) setState(() => _defaultsFailed = true);
     } finally {
@@ -897,10 +892,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           (replace || _client.text.trim().isEmpty)) {
         _client.text = result.clientName!;
       }
-      if (result.iban != null &&
-          (replace || _iban.text.trim().isEmpty)) {
-        _iban.text = result.iban!;
-      }
+      // Banking instructions are configured centrally, never by AI.
       if (result.issueDate != null && (replace || _issueDate == null)) {
         _issueDate = result.issueDate;
       }
@@ -1040,7 +1032,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         payments: initial?.payments ?? const [],
         demoOnly: initial?.demoOnly ??
             (_repository is! RemoteInvoiceRepository),
-        iban: _iban.text.trim(),
+        iban: _iban.text.trim(), payment: _payment?.copy(),
         notes: _notes.text.trim(),
          terms: DocumentPreferences.render(_invoiceTerms == _sampleTerms ? AppStrings.of(context).tr(_sampleTerms) : _invoiceTerms, {
            'client': _client.text.trim(), 'date': DocumentPreferences.date(due),

@@ -71,7 +71,7 @@ class Sign2DigitalQuotePdfBuilder {
     }
 
     final qrPayload = quote.isDemo ? null : quote.payment?.swissQrBillPayload(
-      currency: quote.currency, amountMinor: quote.depositMinor);
+      currency: quote.currency, amountMinor: quote.depositMinor, documentNumber: quote.quoteNumber);
 
     pdf.addPage(pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
@@ -241,7 +241,7 @@ class Sign2DigitalQuotePdfBuilder {
                       pw.Text(quote.payment!.accountHolder, style: style(10, color: grey)),
                       pw.SizedBox(height: 5),
                       pw.Text(tr('Amount'), style: style(10, bold: true)),
-                      pw.Text(quoteMoney(quote.totalMinor, quote.currency),
+                      pw.Text(quoteMoney(quote.depositMinor, quote.currency),
                           style: style(10, color: grey)),
                     ]),
                   ),

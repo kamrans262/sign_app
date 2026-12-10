@@ -78,7 +78,7 @@ class _QrBillingScreenState extends State<QrBillingScreen> {
               maxLength:const {'accountHolder':70,'iban':48,'street':70,'buildingNumber':16,'postalCode':16,'city':35,'country':2}[e.key]),
             const SizedBox(height:20),
           ],
-          const LocalizedUiText('Use a standard Swiss or Liechtenstein IBAN. QR-IBAN requires a separate reference configuration.'),
+          const LocalizedUiText('Swiss IBAN and QR-IBAN are supported. Confirm any bank-specific QR reference requirements before use.'),
           const SizedBox(height:20),
           Sign2DigitalPrimaryButton(label:'Save Changes',loading:_saving,enabled:!_saving,onPressed:_save),
         ],
