@@ -55,11 +55,15 @@ class Sign2DigitalQuotePdfBuilder {
           textAlign: pw.TextAlign.right, style: style(11, color: grey))),
       ],
     );
+    final qrPayload = quote.isDemo ? null : quote.payment?.swissQrBillPayload(
+      currency: quote.currency, amountMinor: quote.depositMinor, documentNumber: quote.quoteNumber);
+
+    final compact = qrPayload != null;
     pw.Widget lineAmount(String label, String amount, {bool total = false}) {
-      return pw.Container(
+      return pw.Align(alignment:pw.Alignment.centerRight,child:pw.Container(
         color: total ? blue : PdfColors.white,
-        padding: const pw.EdgeInsets.symmetric(vertical: 7, horizontal: 9),
-        child: pw.Row(mainAxisAlignment: pw.MainAxisAlignment.end, children: [
+        padding: pw.EdgeInsets.symmetric(vertical: compact ? 3 : 7, horizontal: 9),
+        child: pw.Row(mainAxisSize:pw.MainAxisSize.min, mainAxisAlignment: pw.MainAxisAlignment.end, children: [
           pw.SizedBox(width: 110, child: pw.Text(label,
               style: style(total ? 12 : 10,
                   color: total ? PdfColors.white : grey, bold: total))),
@@ -68,18 +72,18 @@ class Sign2DigitalQuotePdfBuilder {
               style: style(total ? 12 : 10,
                   color: total ? PdfColors.white : ink, bold: total))),
         ]),
-      );
+      ));
     }
-
-    final qrPayload = quote.isDemo ? null : quote.payment?.swissQrBillPayload(
-      currency: quote.currency, amountMinor: quote.depositMinor, documentNumber: quote.quoteNumber);
 
     final raast = quote.isDemo ? null : quote.payment?.raastQrPayload(
       currency: quote.currency, amountMinor: quote.depositMinor);
 
     pdf.addPage(pw.MultiPage(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.all(38),
+      pageTheme: pw.PageTheme(pageFormat:PdfPageFormat.a4,
+        margin:const pw.EdgeInsets.all(38),
+        buildForeground: qrPayload == null ? null : (context) =>
+          context.pageNumber == context.pagesCount
+            ? swissQrPaymentOverlay(qrPayload,language) : pw.SizedBox()),
       build: (context) => [
         if (quote.isDemo) pw.Container(
           padding: const pw.EdgeInsets.all(7),
@@ -88,7 +92,7 @@ class Sign2DigitalQuotePdfBuilder {
             style: style(10, color: ink, bold: true)),
         ),
         pw.Container(
-          padding: const pw.EdgeInsets.all(20),
+          padding: pw.EdgeInsets.all(compact ? 10 : 20),
           decoration: pw.BoxDecoration(
             border: pw.Border.all(color: rule, width: .7),
             borderRadius: pw.BorderRadius.circular(10),
@@ -107,7 +111,7 @@ class Sign2DigitalQuotePdfBuilder {
                           : quote.quoteNumber, style: style(12, color: grey)),
                     ]),
                 ]),
-              pw.SizedBox(height: 20),
+              pw.SizedBox(height: compact ? 8 : 20),
               pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
                   pw.Expanded(child: pw.Column(
@@ -133,10 +137,10 @@ class Sign2DigitalQuotePdfBuilder {
                     ],
                   )),
                 ]),
-              pw.SizedBox(height: 24),
+              pw.SizedBox(height: compact ? 5 : 24),
             ]),
         ),
-        pw.SizedBox(height: 12),
+        pw.SizedBox(height: compact ? 5 : 12),
         pw.TableHelper.fromTextArray(
                 headers: [tr('Description'), tr('Qty'), tr('Unit Price'), tr('Total')],
                 data: quote.items.map((item) => <String>[
@@ -148,7 +152,7 @@ class Sign2DigitalQuotePdfBuilder {
                 headerDecoration: pw.BoxDecoration(color: blue),
                 headerStyle: style(11, color: PdfColors.white, bold: true),
                 cellStyle: style(10),
-                cellPadding: const pw.EdgeInsets.all(9),
+                cellPadding: pw.EdgeInsets.all(compact ? 4 : 9),
                 border: pw.TableBorder(
                   horizontalInside: pw.BorderSide(color: rule, width: .6),
                   verticalInside: pw.BorderSide(color: rule, width: .6)),
@@ -159,7 +163,7 @@ class Sign2DigitalQuotePdfBuilder {
                   3: const pw.FlexColumnWidth(2.2),
                 },
               ),
-        pw.SizedBox(height: 12),
+        pw.SizedBox(height: compact ? 4 : 12),
         if (!quote.allItemPricesValid)
                 pw.Text(tr('Pricing incomplete - unresolved work item prices.'),
                   style: style(10, color: PdfColor.fromHex('#E6A23C'))),
@@ -213,15 +217,15 @@ class Sign2DigitalQuotePdfBuilder {
             ],
           ),
         ])),
-        pw.SizedBox(height: 20),
+        pw.SizedBox(height: compact ? 5 : 20),
         pw.Text(tr('General Terms & Conditions'), style: style(15, bold: true)),
-        pw.SizedBox(height: 12),
+        pw.SizedBox(height: compact ? 4 : 12),
         pw.Text(quote.terms.trim().isEmpty ?
             tr('No terms and conditions have been provided.') : quote.terms,
             style: style(12, color: grey)),
+        if (qrPayload != null) swissQrReservation(),
       ],
     ));
-    if (qrPayload != null) appendSwissQrPaymentPart(pdf, qrPayload, language);
     if (raast != null) {
       final fields = QuotePaymentDetails.raastFields(raast)!;
       pdf.addPage(pw.Page(pageFormat:PdfPageFormat.a4, margin:const pw.EdgeInsets.all(38),

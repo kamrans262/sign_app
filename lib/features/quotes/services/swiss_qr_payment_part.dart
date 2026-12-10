@@ -1,9 +1,9 @@
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
-/// Printable QR payment part with receipt, using the exact payload values.
-/// The payment section is at the lower edge of a separate A4 page.
-void appendSwissQrPaymentPart(pw.Document pdf, String payload, String language) {
+/// Full-page overlay. The 210 x 105 mm payment strip stays at the lower
+/// edge of A4; callers reserve 115 mm including the payment section heading.
+pw.Widget swissQrPaymentOverlay(String payload, String language) {
   final rows = payload.split('\n');
   final labels = const <String,List<String>>{
     'en':['Receipt','Payment part','Account / Payable to','Reference','Additional information','Payable by (name/address)','Currency','Amount','Acceptance point','Separate before paying in'],
@@ -55,8 +55,11 @@ void appendSwissQrPaymentPart(pw.Document pdf, String payload, String language) 
       text(l[5],size < 8 ? 6 : size-2,heading:true),pw.SizedBox(height:1*mm),blank(w,h),
     ]);
   const top=192.0;
-  pdf.addPage(pw.Page(pageFormat:PdfPageFormat.a4,margin:pw.EdgeInsets.zero,
-    build:(_)=>pw.SizedBox(width:210*mm,height:297*mm,child:pw.Stack(children:[
+  final heading = const {'en':'Payment Details','fr':'Détails du paiement',
+    'de':'Zahlungsdetails','it':'Dettagli di pagamento'}[language] ?? 'Payment Details';
+  return pw.FullPage(ignoreMargins:true,
+    child:pw.SizedBox(width:210*mm,height:297*mm,child:pw.Stack(children:[
+      at(13.4,182,183,text(heading,10,heading:true)),
       at(5,top-5,52,text(l[9],6)),
       at(67,top-5,138,text(l[9],8)),
       pw.Positioned(left:0,top:top*mm,child:line(210,.2)),
@@ -91,5 +94,10 @@ void appendSwissQrPaymentPart(pw.Document pdf, String payload, String language) 
         if(rows[29].isNotEmpty)field(l[4],rows[29],10),
         if(payerValue.isNotEmpty)field(payerLabel,payerValue,10) else payer(10,65,25),
       ])),
-    ]))));
+    ])));
 }
+
+/// Reserve the bottom strip in the document flow; if it cannot fit, MultiPage
+/// moves it intact to the next page. Foreground paints it only on that page.
+pw.Widget swissQrReservation() => pw.SizedBox(height:115*PdfPageFormat.mm-38);
+

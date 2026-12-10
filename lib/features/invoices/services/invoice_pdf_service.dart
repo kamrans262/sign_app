@@ -56,9 +56,13 @@ class Sign2DigitalInvoicePdfBuilder {
       payment?.swissQrBillPayload(
         currency: invoice.currency, amountMinor: invoice.amountDueMinor, documentNumber: invoice.number);
 
+    final compact = qrPayload != null;
     pdf.addPage(pw.MultiPage(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.all(38),
+      pageTheme: pw.PageTheme(pageFormat:PdfPageFormat.a4,
+        margin:const pw.EdgeInsets.all(38),
+        buildForeground: qrPayload == null ? null : (context) =>
+          context.pageNumber == context.pagesCount
+            ? swissQrPaymentOverlay(qrPayload,language) : pw.SizedBox()),
       build: (context) => [
         if (invoice.demoOnly) pw.Container(
           padding: const pw.EdgeInsets.all(8),
@@ -66,7 +70,7 @@ class Sign2DigitalInvoicePdfBuilder {
           child: pw.Text('LOCAL DEMONSTRATION INVOICE - NOT A VERIFIED DELIVERY',
             style: style(9, bold: true))),
         pw.Container(
-          padding: const pw.EdgeInsets.all(20),
+          padding: pw.EdgeInsets.all(compact ? 10 : 20),
           decoration: pw.BoxDecoration(
             border: pw.Border.all(color: rule, width: .7),
             borderRadius: pw.BorderRadius.circular(10),
@@ -90,7 +94,7 @@ class Sign2DigitalInvoicePdfBuilder {
                     ]),
                 ],
               ),
-              pw.SizedBox(height: 20),
+              pw.SizedBox(height: compact ? 8 : 20),
               pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
                   pw.Expanded(child: pw.Column(
@@ -133,13 +137,13 @@ class Sign2DigitalInvoicePdfBuilder {
               pw.SizedBox(height: 10),
               pw.Text('${tr('Project:')} ${invoice.project}', style: style(11)),
               pw.Text('${tr('Status:')} ${tr(invoice.status.label)}', style: style(11)),
-              if (invoice.iban.trim().isNotEmpty)
+              if (qrPayload == null && invoice.iban.trim().isNotEmpty)
                 pw.Text('IBAN: ${invoice.iban}', style: style(11)),
               pw.SizedBox(height: 6),
             ],
           ),
         ),
-        pw.SizedBox(height: 12),
+        pw.SizedBox(height: compact ? 5 : 12),
         pw.TableHelper.fromTextArray(
           headers: [tr('Description'), tr('Qty'), tr('Unit Price'), tr('Total')],
           data: invoice.items.isEmpty
@@ -151,7 +155,7 @@ class Sign2DigitalInvoicePdfBuilder {
           headerDecoration: pw.BoxDecoration(color: blue),
           headerStyle: style(11, color: PdfColors.white, bold: true),
           cellStyle: style(10),
-          cellPadding: const pw.EdgeInsets.all(9),
+          cellPadding: pw.EdgeInsets.all(compact ? 4 : 9),
           border: pw.TableBorder(
             horizontalInside: pw.BorderSide(color: rule, width: .6),
             verticalInside: pw.BorderSide(color: rule, width: .6)),
@@ -162,7 +166,7 @@ class Sign2DigitalInvoicePdfBuilder {
             3: const pw.FlexColumnWidth(2.2),
           },
         ),
-        pw.SizedBox(height: 12),
+        pw.SizedBox(height: compact ? 4 : 12),
         for (final entry in <(String, String)>[
           (tr('Subtotal'), money(invoice.subtotalMinor)),
           ('${tr('VAT')} (${(invoice.vatBasisPoints / 100).toStringAsFixed(2)}%)',
@@ -172,28 +176,29 @@ class Sign2DigitalInvoicePdfBuilder {
           (tr('Received via recorded payments'),
             money(invoice.payments.isEmpty ? null : invoice.receivedMinor)),
           (tr('Amount due'), money(invoice.amountDueMinor)),
-        ]) pw.Container(
-          color: entry.$1 == tr('Total') ? blue : PdfColors.white,
-          padding: const pw.EdgeInsets.symmetric(
-            vertical: 7, horizontal: 9),
+        ]) pw.Align(alignment:pw.Alignment.centerRight,child:pw.Container(
+          color: [tr('Total'),tr('Amount due')].contains(entry.$1) ? blue : PdfColors.white,
+          padding: pw.EdgeInsets.symmetric(
+            vertical: compact ? 3 : 7, horizontal: 9),
           child: pw.Row(
+            mainAxisSize:pw.MainAxisSize.min,
             mainAxisAlignment: pw.MainAxisAlignment.end,
             children: [
               pw.SizedBox(width: 170,
                 child: pw.Text(entry.$1,
                   textAlign: pw.TextAlign.right,
-                  style: style(entry.$1 == tr('Total') ? 12 : 10,
-                    color: entry.$1 == tr('Total') ? PdfColors.white : grey,
-                    bold: entry.$1 == tr('Total')))),
+                  style: style([tr('Total'),tr('Amount due')].contains(entry.$1) ? 12 : 10,
+                    color: [tr('Total'),tr('Amount due')].contains(entry.$1) ? PdfColors.white : grey,
+                    bold: [tr('Total'),tr('Amount due')].contains(entry.$1)))),
               pw.SizedBox(width: 110,
                 child: pw.Text(entry.$2,
                   textAlign: pw.TextAlign.right,
-                  style: style(entry.$1 == tr('Total') ? 12 : 10,
-                    color: entry.$1 == tr('Total') ? PdfColors.white : dark,
-                    bold: entry.$1 == tr('Total')))),
+                  style: style([tr('Total'),tr('Amount due')].contains(entry.$1) ? 12 : 10,
+                    color: [tr('Total'),tr('Amount due')].contains(entry.$1) ? PdfColors.white : dark,
+                    bold: [tr('Total'),tr('Amount due')].contains(entry.$1)))),
             ],
           ),
-        ),
+        )),
         if (invoice.photos.any((p) => !p.name.toLowerCase().endsWith('.pdf'))) ...[
           pw.SizedBox(height: 12),
           pw.Text(tr('Attached Photos'), style: style(14, bold: true)),
@@ -205,22 +210,33 @@ class Sign2DigitalInvoicePdfBuilder {
                   child: pw.Image(pw.MemoryImage(photo.bytes), fit: pw.BoxFit.contain)),
           ]),
         ],
-        pw.SizedBox(height: 20),
+        pw.SizedBox(height: compact ? 5 : 20),
         pw.Text(tr('General Terms & Conditions'),
           style: style(15, bold: true)),
-        pw.SizedBox(height: 10),
+        pw.SizedBox(height: compact ? 4 : 10),
         pw.Text(invoice.terms.trim().isEmpty
           ? tr('No terms and conditions have been provided.')
           : invoice.terms,
           style: style(11, color: grey)),
         if (invoice.notes.trim().isNotEmpty) ...[
-          pw.SizedBox(height: 20),
+          pw.SizedBox(height: compact ? 5 : 20),
           pw.Text(tr('Notes'), style: style(12, bold: true)),
           pw.Text(invoice.notes, style: style(11)),
         ],
+        pw.Container(child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
+          pw.SizedBox(height:65),
+          pw.Row(mainAxisAlignment:pw.MainAxisAlignment.spaceBetween,children:[
+            for(final label in [tr('Customer Signature'),tr('Date')])
+              pw.SizedBox(width:138,child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
+                pw.Container(height:2,color:grey),
+                pw.SizedBox(height:6),
+                pw.Text(label,style:style(10,color:grey)),
+              ])),
+          ]),
+        ])),
+        if (qrPayload != null) swissQrReservation(),
       ],
     ));
-    if (qrPayload != null) appendSwissQrPaymentPart(pdf, qrPayload, language);
     return pdf.save();
   }
 }
