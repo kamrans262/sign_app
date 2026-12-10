@@ -101,3 +101,66 @@ pw.Widget swissQrPaymentOverlay(String payload, String language) {
 /// moves it intact to the next page. Foreground paints it only on that page.
 pw.Widget swissQrReservation() => pw.SizedBox(height:115*PdfPageFormat.mm-38);
 
+
+/// Electronic payment presentation in normal document flow. A standalone
+/// paper QR-bill uses the bank-format layout instead.
+pw.Widget swissQrInlineDetails(String payload,String language) {
+  final r=payload.split('\n');
+  final l=const <String,List<String>>{
+    'en':['Receipt','Payment part','Account / Payable to','Reference','Additional information','Payable by','Payable by (name/address)','Currency','Amount','Acceptance point'],
+    'fr':['Récépissé','Section paiement','Compte / Payable à','Référence','Informations supplémentaires','Payable par','Payable par (nom/adresse)','Monnaie','Montant','Point de dépôt'],
+    'de':['Empfangsschein','Zahlteil','Konto / Zahlbar an','Referenz','Zusätzliche Informationen','Zahlbar durch','Zahlbar durch (Name/Adresse)','Währung','Betrag','Annahmestelle'],
+    'it':['Ricevuta','Sezione pagamento','Conto / Pagabile a','Riferimento','Informazioni supplementari','Pagabile da','Pagabile da (nome/indirizzo)','Valuta','Importo','Punto di accettazione'],
+  }[language]??const ['Receipt','Payment part','Account / Payable to','Reference','Additional information','Payable by','Payable by (name/address)','Currency','Amount','Acceptance point'];
+  final mm=PdfPageFormat.mm;
+  String group(String s,int n)=>[for(var i=0;i<s.length;i+=n)s.substring(i,i+n>s.length?s.length:i+n)].join(' ');
+  final account=group(r[3],4);
+  final city='${r[8]} ${r[9]}${r[10]=='CH'?'':', ${r[10]}'}';
+  final debtorCity='${r[24]} ${r[25]}${r[26]=='CH'?'':', ${r[26]}'}';
+  final hasDebtor=r[20]=='S';
+  final ref=r[27]=='QRR'?'${r[28].substring(0,2)} ${group(r[28].substring(2),5)}':'';
+  pw.Widget text(String s,double size,{bool bold=false})=>pw.Text(s,style:pw.TextStyle(
+    font: bold?pw.Font.helveticaBold():pw.Font.helvetica(),fontSize:size,color:PdfColors.black));
+  pw.Widget field(String label,String value)=>pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
+    text(label,9,bold:true),if(value.isNotEmpty)text(value,10)
+    else pw.Container(height:30,decoration:pw.BoxDecoration(border:pw.Border.all(width:.5))),
+    pw.SizedBox(height:3),
+  ]);
+  pw.Widget money()=>pw.Row(children:[
+    pw.Expanded(child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[text(l[7],9,bold:true),text(r[19],10)])),
+    pw.Expanded(child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[text(l[8],9,bold:true),text(r[18],10)])),
+  ]);
+  pw.Widget code()=>pw.Container(color:PdfColors.white,padding:pw.EdgeInsets.all(5*mm),child:
+    pw.SizedBox(width:46*mm,height:46*mm,child:pw.Stack(alignment:pw.Alignment.center,children:[
+      pw.BarcodeWidget(barcode:pw.Barcode.qrCode(errorCorrectLevel:pw.BarcodeQRCorrectionLevel.medium),
+        data:payload,width:46*mm,height:46*mm,drawText:false),
+      pw.Container(width:7*mm,height:7*mm,color:PdfColors.white,alignment:pw.Alignment.center,
+        child:pw.Container(width:6*mm,height:6*mm,color:PdfColors.black,alignment:pw.Alignment.center,
+          child:pw.Stack(alignment:pw.Alignment.center,children:[
+            pw.Container(width:4.2*mm,height:1.4*mm,color:PdfColors.white),
+            pw.Container(width:1.4*mm,height:4.2*mm,color:PdfColors.white),
+          ]))),
+    ])));
+  return pw.Container(decoration:pw.BoxDecoration(border:pw.Border.all(width:.5)),
+    child:pw.Table(columnWidths:{0:const pw.FlexColumnWidth(29.524),1:pw.FixedColumnWidth(59*mm),2:const pw.FlexColumnWidth(40)},
+      children:[
+        pw.TableRow(children:[
+          pw.Padding(padding:const pw.EdgeInsets.all(8),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
+            text(l[0],12,bold:true),pw.SizedBox(height:5),field(l[2],[account,r[5],city].join('\n')),
+            if(ref.isNotEmpty)field(l[3],ref),field(hasDebtor?l[5]:l[6],hasDebtor?[r[21],debtorCity].join('\n'):''),
+          ])),
+          pw.Padding(padding:const pw.EdgeInsets.only(left:5,top:8),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[text(l[1],12,bold:true),code()])),
+          pw.Padding(padding:const pw.EdgeInsets.all(8),child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
+            field(l[2],[account,r[5],'${r[6]} ${r[7]}'.trim(),city].join('\n')),
+            if(ref.isNotEmpty)field(l[3],ref),if(r[29].isNotEmpty)field(l[4],r[29]),
+            field(hasDebtor?l[5]:l[6],hasDebtor?[r[21],'${r[22]} ${r[23]}'.trim(),debtorCity].join('\n'):''),
+          ])),
+        ]),
+        pw.TableRow(children:[
+          pw.Padding(padding:const pw.EdgeInsets.all(8),child:money()),
+          pw.Padding(padding:const pw.EdgeInsets.all(8),child:money()),pw.SizedBox(),
+        ]),
+        pw.TableRow(children:[pw.Padding(padding:const pw.EdgeInsets.only(right:8,bottom:5),
+          child:pw.Align(alignment:pw.Alignment.centerRight,child:text(l[9],7,bold:true))),pw.SizedBox(),pw.SizedBox()]),
+      ]));
+}

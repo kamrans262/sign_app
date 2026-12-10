@@ -1,242 +1,40 @@
-import 'package:flutter/services.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
+import 'dart:typed_data';
 
 import '../../quotes/domain/quote_review_models.dart';
 import '../domain/invoice_record.dart';
 import '../../quotes/services/quote_pdf_locale.dart';
-import '../../quotes/services/swiss_qr_payment_part.dart';
+import '../../quotes/services/financial_document_pdf.dart';
 
-/// Invoice-specific document backed by the same PDF package as Quote PDF.
-/// Never prints Figma placeholder amounts as if they were confirmed records.
+/// Local preview only. The official issued invoice remains server-authoritative.
 class Sign2DigitalInvoicePdfBuilder {
   const Sign2DigitalInvoicePdfBuilder();
 
   Future<Uint8List> build(InvoiceRecord invoice) async {
-    final language = QuotePdfLocale.selectedCode();
-    String tr(String english) => QuotePdfLocale.tr(english, language);
-    // Reuse Quote PDF's bundled Inter font so CHF values and Unicode
-    // placeholders are rendered rather than lost in Helvetica fallback.
-    pw.Font? inter;
-    try {
-      inter = pw.Font.ttf(
-        await rootBundle.load('assets/fonts/Inter-Variable.ttf'),
-      );
-    } catch (_) {
-      // Keep the PDF usable if the bundled font cannot be read.
-    }
-    final pdf = pw.Document(
-      version: PdfVersion.pdf_1_4,
-      theme: inter == null
-          ? null
-          : pw.ThemeData.withFont(base: inter, bold: inter),
-    );
-    pw.MemoryImage? logo;
-    try {
-      final data = await rootBundle.load('assets/header_logo.png');
-      logo = pw.MemoryImage(data.buffer.asUint8List(
-        data.offsetInBytes, data.lengthInBytes));
-    } catch (_) {
-      // The invoice remains exportable without an optional logo image.
-    }
-    final blue = PdfColor.fromHex('#166282');
-    final dark = PdfColor.fromHex('#122536');
-    final grey = PdfColor.fromHex('#8A9AA8');
-    final rule = PdfColor.fromHex('#E4EAF0');
-    pw.TextStyle style(double size, {bool bold = false, PdfColor? color}) =>
-        pw.TextStyle(fontSize: size, color: color ?? dark,
-          fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal);
-    String date(DateTime? d) => d == null ? tr('Not recorded') : QuotePdfLocale.date(d, language);
-    String money(int? minor) => quoteMoney(minor, invoice.currency);
-
-    final payment = invoice.payment ??
-      (invoice.iban.trim().isNotEmpty
-        ? QuotePaymentDetails(iban: invoice.iban) : null);
-    final qrPayload = invoice.demoOnly ? null :
-      payment?.swissQrBillPayload(
-        currency: invoice.currency, amountMinor: invoice.amountDueMinor, documentNumber: invoice.number);
-
-    final compact = qrPayload != null;
-    pdf.addPage(pw.MultiPage(
-      pageTheme: pw.PageTheme(pageFormat:PdfPageFormat.a4,
-        margin:const pw.EdgeInsets.all(38),
-        buildForeground: qrPayload == null ? null : (context) =>
-          context.pageNumber == context.pagesCount
-            ? swissQrPaymentOverlay(qrPayload,language) : pw.SizedBox()),
-      build: (context) => [
-        if (invoice.demoOnly) pw.Container(
-          padding: const pw.EdgeInsets.all(8),
-          color: PdfColor.fromHex('#EEF2F5'),
-          child: pw.Text('LOCAL DEMONSTRATION INVOICE - NOT A VERIFIED DELIVERY',
-            style: style(9, bold: true))),
-        pw.Container(
-          padding: pw.EdgeInsets.all(compact ? 10 : 20),
-          decoration: pw.BoxDecoration(
-            border: pw.Border.all(color: rule, width: .7),
-            borderRadius: pw.BorderRadius.circular(10),
-          ),
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-            children: [
-              pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  if (logo != null)
-                    pw.Image(logo, width: 132, height: 43, fit: pw.BoxFit.contain)
-                  else
-                    pw.Text('Sign2Digital', style: style(18, bold: true)),
-                  pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end,
-                    children: [
-                      pw.Text(tr('Invoice'), style: style(18, bold: true)),
-                      pw.SizedBox(height: 6),
-                      pw.Text(invoice.number, style: style(12, color: grey)),
-                    ]),
-                ],
-              ),
-              pw.SizedBox(height: compact ? 8 : 20),
-              pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Expanded(child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text(tr('Bill To:'), style: style(14, bold: true)),
-                      pw.SizedBox(height: 8),
-                      for (final text in [
-                        invoice.clientName, invoice.billingAddress,
-                        invoice.clientEmail, invoice.clientPhone,
-                      ]) if (text.trim().isNotEmpty)
-                        pw.Padding(
-                          padding: const pw.EdgeInsets.only(bottom: 5),
-                          child: pw.Text(text, style: style(11, color: grey))),
-                    ],
-                  )),
-                  pw.SizedBox(width: 12),
-                  pw.SizedBox(width: 156, child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-                    children: [
-                      for (final entry in <(String, String)>[
-                        (tr('Date:'), date(invoice.date)),
-                        (tr('Due Date:'), date(invoice.dueDate)),
-                      ]) ...[
-                        pw.Row(children: [
-                          pw.SizedBox(width: 72, child: pw.Text(entry.$1,
-                            textAlign: pw.TextAlign.right,
-                            style: style(11, bold: true))),
-                          pw.SizedBox(width: 6),
-                          pw.Expanded(child: pw.Text(entry.$2,
-                            textAlign: pw.TextAlign.right,
-                            style: style(11, color: grey))),
-                        ]),
-                        pw.SizedBox(height: 8),
-                      ],
-                    ],
-                  )),
-                ],
-              ),
-              pw.SizedBox(height: 10),
-              pw.Text('${tr('Project:')} ${invoice.project}', style: style(11)),
-              pw.Text('${tr('Status:')} ${tr(invoice.status.label)}', style: style(11)),
-              if (qrPayload == null && invoice.iban.trim().isNotEmpty)
-                pw.Text('IBAN: ${invoice.iban}', style: style(11)),
-              pw.SizedBox(height: 6),
-            ],
-          ),
-        ),
-        pw.SizedBox(height: compact ? 5 : 12),
-        pw.TableHelper.fromTextArray(
-          headers: [tr('Description'), tr('Qty'), tr('Unit Price'), tr('Total')],
-          data: invoice.items.isEmpty
-              ? [[tr('No itemized lines recorded'), '-', '-', '-']]
-              : invoice.items.map((item) => [
-                  item.description, '${item.quantity}',
-                  money(item.unitPriceMinor), money(item.totalMinor),
-                ]).toList(),
-          headerDecoration: pw.BoxDecoration(color: blue),
-          headerStyle: style(11, color: PdfColors.white, bold: true),
-          cellStyle: style(10),
-          cellPadding: pw.EdgeInsets.all(compact ? 4 : 9),
-          border: pw.TableBorder(
-            horizontalInside: pw.BorderSide(color: rule, width: .6),
-            verticalInside: pw.BorderSide(color: rule, width: .6)),
-          columnWidths: {
-            0: const pw.FlexColumnWidth(4),
-            1: const pw.FlexColumnWidth(1),
-            2: const pw.FlexColumnWidth(2.2),
-            3: const pw.FlexColumnWidth(2.2),
-          },
-        ),
-        pw.SizedBox(height: compact ? 4 : 12),
-        for (final entry in <(String, String)>[
-          (tr('Subtotal'), money(invoice.subtotalMinor)),
-          ('${tr('VAT')} (${(invoice.vatBasisPoints / 100).toStringAsFixed(2)}%)',
-            money(invoice.vatMinor)),
-          (tr('Total'), invoice.formattedAmount),
-          (tr('Deposit paid'), money(invoice.depositPaidMinor)),
-          (tr('Received via recorded payments'),
-            money(invoice.payments.isEmpty ? null : invoice.receivedMinor)),
-          (tr('Amount due'), money(invoice.amountDueMinor)),
-        ]) pw.Align(alignment:pw.Alignment.centerRight,child:pw.Container(
-          color: [tr('Total'),tr('Amount due')].contains(entry.$1) ? blue : PdfColors.white,
-          padding: pw.EdgeInsets.symmetric(
-            vertical: compact ? 3 : 7, horizontal: 9),
-          child: pw.Row(
-            mainAxisSize:pw.MainAxisSize.min,
-            mainAxisAlignment: pw.MainAxisAlignment.end,
-            children: [
-              pw.SizedBox(width: 170,
-                child: pw.Text(entry.$1,
-                  textAlign: pw.TextAlign.right,
-                  style: style([tr('Total'),tr('Amount due')].contains(entry.$1) ? 12 : 10,
-                    color: [tr('Total'),tr('Amount due')].contains(entry.$1) ? PdfColors.white : grey,
-                    bold: [tr('Total'),tr('Amount due')].contains(entry.$1)))),
-              pw.SizedBox(width: 110,
-                child: pw.Text(entry.$2,
-                  textAlign: pw.TextAlign.right,
-                  style: style([tr('Total'),tr('Amount due')].contains(entry.$1) ? 12 : 10,
-                    color: [tr('Total'),tr('Amount due')].contains(entry.$1) ? PdfColors.white : dark,
-                    bold: [tr('Total'),tr('Amount due')].contains(entry.$1)))),
-            ],
-          ),
-        )),
-        if (invoice.photos.any((p) => !p.name.toLowerCase().endsWith('.pdf'))) ...[
-          pw.SizedBox(height: 12),
-          pw.Text(tr('Attached Photos'), style: style(14, bold: true)),
-          pw.SizedBox(height: 8),
-          pw.Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final photo in invoice.photos)
-              if (!photo.name.toLowerCase().endsWith('.pdf'))
-                pw.SizedBox(width: 145, height: 90,
-                  child: pw.Image(pw.MemoryImage(photo.bytes), fit: pw.BoxFit.contain)),
-          ]),
-        ],
-        pw.SizedBox(height: compact ? 5 : 20),
-        pw.Text(tr('General Terms & Conditions'),
-          style: style(15, bold: true)),
-        pw.SizedBox(height: compact ? 4 : 10),
-        pw.Text(invoice.terms.trim().isEmpty
-          ? tr('No terms and conditions have been provided.')
-          : invoice.terms,
-          style: style(11, color: grey)),
-        if (invoice.notes.trim().isNotEmpty) ...[
-          pw.SizedBox(height: compact ? 5 : 20),
-          pw.Text(tr('Notes'), style: style(12, bold: true)),
-          pw.Text(invoice.notes, style: style(11)),
-        ],
-        pw.Container(child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
-          pw.SizedBox(height:65),
-          pw.Row(mainAxisAlignment:pw.MainAxisAlignment.spaceBetween,children:[
-            for(final label in [tr('Customer Signature'),tr('Date')])
-              pw.SizedBox(width:138,child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
-                pw.Container(height:2,color:grey),
-                pw.SizedBox(height:6),
-                pw.Text(label,style:style(10,color:grey)),
-              ])),
-          ]),
-        ])),
-        if (qrPayload != null) swissQrReservation(),
-      ],
-    ));
-    return pdf.save();
+    final lang=QuotePdfLocale.selectedCode();
+    String tr(String s)=>QuotePdfLocale.tr(s,lang);
+    String money(int? amount)=>quoteMoney(amount,invoice.currency);
+    String date(DateTime? d)=>d==null?tr('Not recorded'):QuotePdfLocale.date(d,lang);
+    final payment=invoice.payment??(invoice.iban.trim().isNotEmpty?QuotePaymentDetails(iban:invoice.iban):null);
+    final qr=invoice.demoOnly?null:payment?.swissQrBillPayload(
+      currency:invoice.currency,amountMinor:invoice.amountDueMinor,documentNumber:invoice.number);
+    return const FinancialDocumentPdf().build(FinancialPdfData(
+      title:tr('Invoice'),number:invoice.number,
+      client:[invoice.clientName,invoice.billingAddress,invoice.clientEmail,invoice.clientPhone],
+      dates:[(tr('Date:'),date(invoice.date)),(tr('Due Date:'),date(invoice.dueDate))],
+      metadata:[(tr('Project:'),invoice.project),(tr('Status:'),tr(invoice.status.label)),
+        if(qr==null&&invoice.iban.trim().isNotEmpty)('IBAN:',invoice.iban)],
+      items:invoice.items.isEmpty?[[tr('No itemized lines recorded'),'-','-','-']]:
+        invoice.items.map((i)=>[i.description,'${i.quantity}',money(i.unitPriceMinor),money(i.totalMinor)]).toList(),
+      totals:[(tr('Subtotal'),money(invoice.subtotalMinor),false),
+        ('${tr('VAT')} (${quotePercentText(invoice.vatBasisPoints)}%)',money(invoice.vatMinor),false),
+        (tr('Total'),invoice.formattedAmount,true),(tr('Deposit paid'),money(invoice.depositPaidMinor),false),
+        if(invoice.receivedMinor!=0)(tr('Received via recorded payments'),money(invoice.receivedMinor),false),
+        (tr('Amount due'),money(invoice.amountDueMinor),true)],
+      photos:invoice.photos.where((p)=>!p.name.toLowerCase().endsWith('.pdf')).map((p)=>p.bytes).toList(),
+      terms:invoice.terms,notes:invoice.notes,qrPayload:qr,
+      signaturePng:invoice.customerSignaturePng,
+      signatureDate:invoice.customerSignedAt==null?null:date(invoice.customerSignedAt),
+      notice:invoice.demoOnly?'LOCAL DEMONSTRATION INVOICE - NOT A VERIFIED DELIVERY':'',
+    ),lang);
   }
 }
