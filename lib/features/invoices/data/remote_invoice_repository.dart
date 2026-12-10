@@ -135,12 +135,10 @@ class RemoteInvoiceRepository extends InvoiceRepository {
   /// Server-issued PDF is the only official version for authenticated invoices.
   Future<Map<String,dynamic>> _ensureIssued(String identifier) async {
     final company=_company(),id=_id(identifier);
-    Map<String,dynamic> data;
-    try {
-      data=_data(await _api.get('/api/v1/invoices/$id/document',companyScoped:true));
-    } on SignApiException catch(error) {
-      if(error.statusCode!=404) rethrow;
-      _check(company);
+    var data=_data(await _api.get('/api/v1/invoices/$id/document',
+      companyScoped:true,queryParameters:{'allow_unissued':'1'}));
+    _check(company);
+    if(data.containsKey('document') && data['document']==null){
       data=_data(await _api.post('/api/v1/invoices/$id/issue',
         companyScoped:true,data:{'confirm':true}));
     }

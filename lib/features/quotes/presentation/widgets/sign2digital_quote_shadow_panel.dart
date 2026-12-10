@@ -26,6 +26,11 @@ class Sign2DigitalQuoteShadowPanel extends StatelessWidget {
     clipBehavior: clip ? Clip.antiAlias : Clip.none,
     decoration: decoration,
     padding: padding,
-    child: child,
+    child: Material(
+      type: MaterialType.transparency,
+      borderRadius: BorderRadius.circular(10),
+      clipBehavior: clip ? Clip.antiAlias : Clip.none,
+      child: child,
+    ),
   );
 }

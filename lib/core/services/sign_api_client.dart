@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import '../localization/app_language_controller.dart';
@@ -18,7 +19,8 @@ abstract final class SignApiConfig {
 }
 
 class SignApiException implements Exception {
-  const SignApiException(this.message, {this.statusCode, this.retryAfterSeconds});
+  const SignApiException(this.message, {this.statusCode, this.retryAfterSeconds, this.timedOut = false});
+  final bool timedOut;
   final String message;
   final int? statusCode;
   final int? retryAfterSeconds;
@@ -97,8 +99,9 @@ class SignApiClient {
 
     // PDF generation and synchronous SMTP can exceed the normal JSON timeout.
     final invoiceDelivery = method == 'POST' &&
-        RegExp(r'^/api/v1/invoices/[1-9][0-9]*/(issue|send)$').hasMatch(endpoint);
-    final timeout = Duration(seconds: invoiceDelivery ? 90 : 20);
+        RegExp(r'^/api/v1/invoices/[1-9][0-9]*/(issue|send|send-bill)$').hasMatch(endpoint);
+    final expenseList = method == 'GET' && endpoint == '/api/v1/expenses';
+    final timeout = Duration(seconds: invoiceDelivery ? 90 : expenseList ? 30 : 20);
     try {
       final streamed = await _http
           .send(request)
@@ -118,6 +121,9 @@ class SignApiClient {
       if (kDebugMode) {
         debugPrint('[Sign2Digital API] $method ${_diagnosticRoute(endpoint)} transport failure (${error.runtimeType})');
       }
+      if (error is TimeoutException) {
+        throw const SignApiException('Unable to connect to Sign2Digital.', timedOut: true);
+      }
       throw const SignApiException('Unable to connect to Sign2Digital.');
     }
   }
@@ -130,7 +136,9 @@ class SignApiClient {
       'notifications','notification-preferences','document-preferences',
       'expenses','deposits','labour','equipment','billing','health',
       'read','read-all','pdf','signatures','saved-signature','members',
-      'roles','attachments','photos','notes','search','support'};
+      'roles','attachments','photos','notes','search','support',
+      'document','review-pdf','approved-pdf','issue','send','send-bill',
+      'customer-link','email-preview','apply-qr-billing','reconciliation'};
     return endpoint.split('/').map((part) =>
       part.isEmpty || safe.contains(part) ? part : ':id').join('/');
   }

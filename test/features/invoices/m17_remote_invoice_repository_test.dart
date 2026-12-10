@@ -57,6 +57,35 @@ void main(){
         activeCompanyId:()=>ActiveCompanySession.companyId,
         httpClient:MockClient(callback));
 
+  test('unissued lookup returns null and issues once, not after a missing invoice', () async {
+    final hash=List.filled(64,'a').join();
+    var issues=0;
+    var missing=false;
+    final c=api((r) async {
+      if(r.url.path.endsWith('/document')){
+        expect(r.url.queryParameters['allow_unissued'],'1');
+        if(missing)return http.Response('{"message":"Not found"}',404);
+        return http.Response('{"data":{"document":null}}',200);
+      }
+      if(r.url.path.endsWith('/issue')){
+        issues++;
+        return http.Response(jsonEncode({'data':{'document':{
+          'invoice_id':31,'revision':1,'byte_size':100,'sha256':hash
+        }}}),200);
+      }
+      expect(r.url.path,'/api/v1/invoices/31/send');
+      return http.Response(jsonEncode({'data':{'delivered':true,'pdf_attached':true,'pdf_sha256':hash}}),200);
+    });
+    final repo=RemoteInvoiceRepository(api:c);
+    await repo.sendIssuedInvoice('invoice-31',recipientEmail:'jean@example.test');
+    expect(issues,1);
+    missing=true;
+    await expectLater(repo.sendIssuedInvoice('invoice-31',recipientEmail:'jean@example.test'),
+      throwsA(isA<SignApiException>().having((e)=>e.statusCode,'status',404)));
+    expect(issues,1);
+    c.dispose();
+  });
+
   test('invoice delivery retries use existing PDF and same request key after HTTP 429', () async {
     final hash = List.filled(64, 'a').join();
     final keys = <String>[];

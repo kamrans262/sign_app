@@ -137,9 +137,19 @@ class RemoteExpenseRepository implements ExpenseRepository {
     final records = <ExpenseRecord>[];
     var page = 1;
     while (true) {
-      final response = _data(await _api.get('/api/v1/expenses',
+      Future<Map<String,dynamic>> fetchPage() => _api.get('/api/v1/expenses',
         companyScoped: true,
-        queryParameters: {'page': '$page', 'per_page': '100'}));
+        queryParameters: {'page': '$page', 'per_page': '100'});
+      Map<String,dynamic> rawResponse;
+      try {
+        rawResponse = await fetchPage();
+      } on SignApiException catch (error) {
+        if (!error.timedOut) rethrow;
+        _assertCompany(company);
+        // Retry only the safe read, once, for the same tenant and page.
+        rawResponse = await fetchPage();
+      }
+      final response = _data(rawResponse);
       _assertCompany(company);
       final raw = response['records'];
       if (raw is! List) {
