@@ -13,6 +13,8 @@ InvoiceRecord _invoice({
   List<InvoiceHistoryEvent> history = const [],
   String lifecycleStatus = 'draft',
   DateTime? sentAt,
+  bool demoOnly = true,
+  DateTime? customerSignedAt,
 }) => InvoiceRecord(
   id: 'detail-test',
   number: 'INV-2026-0098',
@@ -26,6 +28,8 @@ InvoiceRecord _invoice({
   status: status,
   lifecycleStatus: lifecycleStatus,
   sentAt: sentAt,
+  demoOnly: demoOnly,
+  customerSignedAt: customerSignedAt,
   vatBasisPoints: 810,
   items: items,
   payments: payments,
@@ -112,6 +116,32 @@ void main() {
     expect(preview, findsOneWidget);
     expect(find.byKey(const Key('invoice-details-download')), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('live invoices keep only previous business actions and signature payment guard', (tester) async {
+    final removed = ['invoice-details-more','invoice-details-refresh-signature','invoice-details-sign-in-person'];
+    final preview = find.byKey(const Key('invoice-details-preview'));
+    final send = find.byKey(const Key('invoice-details-send-draft'));
+    final paid = find.byKey(const Key('invoice-details-mark-paid'));
+    final download = find.byKey(const Key('invoice-details-download'));
+    for (final lifecycle in ['draft','approved','sent']) {
+      await tester.pumpWidget(const SizedBox());
+      await _open(tester, _invoice(demoOnly:false,
+        status:lifecycle=='draft'?InvoiceStatus.draft:InvoiceStatus.pending,
+        lifecycleStatus:lifecycle,items:_items),fromDocuments:true);
+      for(final key in removed) { expect(find.byKey(Key(key)),findsNothing); }
+      expect(preview,findsOneWidget);
+      expect(paid,findsNothing);
+      expect(send,lifecycle=='sent'?findsNothing:findsOneWidget);
+      expect(download,lifecycle=='sent'?findsOneWidget:findsNothing);
+    }
+    await tester.pumpWidget(const SizedBox());
+    await _open(tester,_invoice(demoOnly:false,lifecycleStatus:'sent',
+      customerSignedAt:DateTime(2026,12,10),items:_items),fromDocuments:true);
+    expect(paid,findsOneWidget);
+    expect(preview,findsOneWidget);
+    for(final key in removed) { expect(find.byKey(Key(key)),findsNothing); }
+    expect(tester.takeException(),isNull);
   });
 
   test('Payment pending is not proof of email delivery', () {

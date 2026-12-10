@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../../../../core/services/sign_api_client.dart';
 import '../../../../core/widgets/sign2digital_input_field.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
@@ -10,7 +11,6 @@ import 'package:sign2digital/core/localization/localized_ui_text.dart';
 import '../../../../core/widgets/sign2digital_styled_bottom_sheet.dart';
 import 'package:flutter/services.dart';
 import 'package:printing/printing.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/sign2digital_header.dart';
@@ -34,7 +34,6 @@ import '../../../quotes/presentation/widgets/sign2digital_quote_summary_card.dar
 import '../../../quotes/presentation/widgets/sign2digital_financial_document_sections.dart';
 import '../../../quotes/presentation/screens/document_signed_success_screen.dart';
 import '../widgets/mark_invoice_paid_dialog.dart';
-import '../../../profile/presentation/screens/qr_billing_screen.dart';
 
 typedef InvoicePdfAction = Future<void> Function(
     InvoiceRecord invoice, Uint8List pdfBytes);
@@ -64,18 +63,43 @@ class InvoiceDetailsScreen extends StatefulWidget {
   State<InvoiceDetailsScreen> createState() => _InvoiceDetailsScreenState();
 }
 
-class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
+class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> with WidgetsBindingObserver {
   late InvoiceRecord _record;
   int _tab = 0;
   bool _busy = false;
+  bool _refreshing = false;
+  Timer? _signatureTimer;
   bool get _quoteStyle => widget.fromDocuments || !_record.demoOnly;
 
   @override
   void initState() {
     super.initState();
     _record = widget.invoice;
+    WidgetsBinding.instance.addObserver(this);
     if (!_record.demoOnly && widget.repository is RemoteInvoiceRepository) {
       WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _refreshSignature(); });
+      _signatureTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+        if (mounted && _record.awaitingCustomerSignature && _record.deliveryConfirmed &&
+            ModalRoute.of(context)?.isCurrent == true &&
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+          unawaited(_refreshSignature());
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _signatureTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted &&
+        ModalRoute.of(context)?.isCurrent == true && !_record.demoOnly) {
+      unawaited(_refreshSignature());
     }
   }
 
@@ -401,49 +425,23 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
 
   Future<void> _refreshSignature() async {
     final repository = widget.repository;
-    if (repository is! RemoteInvoiceRepository || _busy) return;
+    if (_record.demoOnly || repository is! RemoteInvoiceRepository || _busy || _refreshing) return;
     final company = ActiveCompanySession.companyId, id = _record.id;
+    final original = _record;
+    _refreshing = true;
     try {
       final updated = await repository.invoiceDetail(id, includeAttachments: false);
-      if (mounted && company == ActiveCompanySession.companyId && _record.id == id) {
+      if (mounted && !_busy && identical(_record, original) &&
+          company == ActiveCompanySession.companyId && _record.id == id) {
         setState(() => _record = updated.withPhotos(_record.photos));
       }
-    } catch (_) { if (mounted) _notice('Unable to refresh invoice details.'); }
+    } catch (_) {
+      // Automatic refresh is best effort; preserve the last confirmed status.
+    } finally {
+      _refreshing = false;
+    }
   }
 
-  Future<void> _signInPerson() async {
-    final repository = widget.repository;
-    if (_busy || _record.customerSigned || repository is! RemoteInvoiceRepository || !ActiveCompanySession.canWrite('invoices')) return;
-    final company = ActiveCompanySession.companyId;
-    setState(() => _busy = true);
-    try {
-      if (_record.lifecycleStatus == 'draft') {
-        final approved = await repository.approveInvoice(_record.id);
-        if (!mounted || company != ActiveCompanySession.companyId) return;
-        setState(() => _record = approved.withPhotos(_record.photos));
-      }
-      final link = await repository.customerLink(_record.id);
-      if (!mounted || company != ActiveCompanySession.companyId) return;
-      if (!await launchUrl(Uri.parse(link), mode: LaunchMode.inAppBrowserView)) {
-        _notice('Unable to open signing link.');
-      }
-    } catch (_) { if (mounted) _notice('Unable to open signing link.'); }
-    finally { if (mounted) setState(() => _busy = false); }
-    if (mounted) await _refreshSignature();
-  }
-
-  Future<void> _markPaid() async {
-    if (_busy || !_record.canRecordPayment) { return; }
-    final updated = await MarkInvoicePaidDialog.show(
-      context, invoice: _record, repository: widget.repository);
-    if (!mounted || updated == null) { return; }
-    setState(() => _record = updated);
-    _notice('Manual payment recorded; no bank transaction initiated.');
-  }
-
-
-  // Live documents must be approved. Local sample records with non-draft
-  // statuses retain their existing demo controls for UI regression checks.
   bool get _canDeliver => const ['approved', 'sent']
       .contains(_record.lifecycleStatus) ||
       (_record.demoOnly && _record.status != InvoiceStatus.draft);
@@ -711,113 +709,18 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> {
     if (_tab == 2) return !paid && canWrite && _record.canRecordPayment && sent ? markPaid : const SizedBox.shrink();
     if (paid || _record.status == InvoiceStatus.voided) return _documentRow(download,
       _documentPrimary('Preview', 'invoice-details-preview', _preview));
-    if (sent && (_record.demoOnly || _record.customerSigned)) return canWrite && _record.canRecordPayment
+    if (sent) return canWrite && _record.canRecordPayment
       ? _documentRow(preview, markPaid) : _documentRow(download, preview);
     final send = _documentPrimary('Send to Customer', 'invoice-details-send-draft', _sendDraftFromDocuments, enabled: canWrite && !_record.demoOnly);
-    final inPerson = _documentSecondary('In-person signing', 'invoice-details-sign-in-person', _signInPerson, enabled: canWrite && !_record.demoOnly);
-    if (_record.awaitingCustomerSignature) return Column(mainAxisSize: MainAxisSize.min, children: [
-      _documentRow(inPerson, _documentSecondary('Refresh', 'invoice-details-refresh-signature', _refreshSignature)),
-      const SizedBox(height: 10), send,
-    ]);
     if (_isDraft) return Column(mainAxisSize: MainAxisSize.min, children: [
       _documentRow(_documentSecondary('Edit', 'invoice-details-edit', _edit, enabled: canWrite), preview),
       const SizedBox(height: 10), send,
-      if (!_record.demoOnly) ...[const SizedBox(height: 10), inPerson],
     ]);
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      _documentRow(preview, inPerson), const SizedBox(height: 10), send,
-    ]);
-  }
-
-  bool get _canSendBill => !_record.demoOnly && _canDeliver &&
-      _record.status != InvoiceStatus.paid && _record.status != InvoiceStatus.voided &&
-      ActiveCompanySession.canWrite('invoices') &&
-      widget.repository is RemoteInvoiceRepository &&
-      _record.clientEmail.trim().isNotEmpty &&
-      _record.payment?.swissQrBillPayload(currency:_record.currency,
-        amountMinor:_record.amountDueMinor,documentNumber:_record.number)!=null;
-
-  Future<void> _sendBill() async {
-    if(_busy || !_canSendBill) return;
-    final company=ActiveCompanySession.companyId;
-    final invoice=_record;
-    final confirmed=await Sign2DigitalConfirmationDialog.show(context,
-      title:'Send Bill',
-      message:AppStrings.of(context).format('Send only the QR-bill to {email}?',{'email':invoice.clientEmail}),
-      confirmLabel:'Confirm Send',confirmKey:const Key('invoice-send-bill-confirm'),
-      icon:Icons.receipt_long_outlined);
-    if(confirmed!=true || !mounted || _busy || company!=ActiveCompanySession.companyId || invoice.id!=_record.id) return;
-    setState(()=>_busy=true);
-    try{
-      final repo=widget.repository as RemoteInvoiceRepository;
-      await repo.sendBill(invoice.id,recipientEmail:invoice.clientEmail);
-      if(!mounted || company!=ActiveCompanySession.companyId)return;
-      _notice('QR-bill email sent.');
-      try{
-        final latest=await repo.invoiceDetail(invoice.id,includeAttachments:false);
-        if(mounted && company==ActiveCompanySession.companyId && _record.id==invoice.id)
-          setState(()=>_record=latest.withPhotos(_record.photos));
-      }catch(_){ /* Delivery was already confirmed. */ }
-    }catch(error){
-      if(mounted && company==ActiveCompanySession.companyId)
-        _notice(error is SignApiException?error.message:'QR-bill email delivery was not confirmed.');
-    }finally{if(mounted)setState(()=>_busy=false);}
-  }
-
-  bool get _canEnableQr => !_record.demoOnly && _record.payment==null &&
-      ActiveCompanySession.isOwner && ActiveCompanySession.canWrite('invoices') &&
-      widget.repository is RemoteInvoiceRepository &&
-      _record.status!=InvoiceStatus.voided && _record.status!=InvoiceStatus.paid;
-
-  Future<void> _enableQr() async {
-    final company=ActiveCompanySession.companyId;
-    final id=_record.id;
-    final saved=await Sign2DigitalNavigation.push<bool>(context,
-      MaterialPageRoute<bool>(builder:(_)=>const QrBillingScreen(fromInvoice:true)));
-    if(saved!=true || !mounted || company!=ActiveCompanySession.companyId || _record.id!=id)return;
-    if(!_isDraft){
-      _notice('QR billing enabled for new invoices. Approved invoices retain their original payment details.');
-      return;
-    }
-    setState(()=>_busy=true);
-    try{
-      final record=await (widget.repository as RemoteInvoiceRepository).applyQrBilling(_record);
-      if(mounted && company==ActiveCompanySession.companyId && _record.id==id)
-        setState(()=>_record=record.withPhotos(_record.photos));
-    }catch(error){
-      if(mounted)_notice(error is SignApiException?error.message:'Unable to apply QR billing to this invoice.');
-    }finally{if(mounted)setState(()=>_busy=false);}
-  }
-
-  Future<void> _more() async {
-    if(_busy || (!_canSendBill && !_canEnableQr))return;
-    final selected=await showSign2DigitalBottomSheet<String>(
-      context:context,builder:(sheet)=>SafeArea(child:Column(
-        mainAxisSize:MainAxisSize.min,children:[
-          if(_canSendBill)ListTile(key:const Key('invoice-more-send-bill'),
-            leading:const Icon(Icons.receipt_long_outlined,color:AppColors.primary),
-            title:const LocalizedUiText('Send Bill'),
-            onTap:()=>Navigator.of(sheet).pop('send')),
-          if(_canEnableQr)ListTile(key:const Key('invoice-more-enable-qr'),
-            leading:const Icon(Icons.qr_code_outlined,color:AppColors.primary),
-            title:const LocalizedUiText('Enable QR-Billing'),
-            onTap:()=>Navigator.of(sheet).pop('enable')),
-        ])));
-    if(!mounted)return;
-    if(selected=='send')await _sendBill();
-    if(selected=='enable')await _enableQr();
+    return _documentRow(preview, send);
   }
 
   Widget _actions() {
-    if (_quoteStyle) {
-      final existing=_documentActions();
-      if(_tab>=2 || (!_canSendBill && !_canEnableQr))return existing;
-      return Column(mainAxisSize:MainAxisSize.min,
-        crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          existing,const SizedBox(height:10),
-          _documentSecondary('More','invoice-details-more',_more),
-        ]);
-    }
+    if (_quoteStyle) return _documentActions();
     // Only the Items tab exposes document output, and only after approval
     // can the customer-facing issued PDF be downloaded.
     if (_tab == 1) {
