@@ -229,7 +229,7 @@ class Sign2DigitalQuotePdfBuilder {
           pw.Text('Raast payment details',style:style(18,bold:true)),
           pw.SizedBox(height:16),
           pw.Text('Merchant: ${fields['59']}',style:style(12)),
-          pw.Text('Amount to enter: PKR ${(quote.depositMinor / 100).toStringAsFixed(2)}',style:style(12)),
+          pw.Text('Amount to enter: PKR ${(quote.depositMinor! / 100).toStringAsFixed(2)}',style:style(12)),
           pw.Text('Document: ${quote.quoteNumber}',style:style(12)),
           pw.SizedBox(height:12),
           pw.Text('Scan using your banking app, confirm the recipient, and enter the amount manually. This reusable QR does not contain the document amount or reference.',style:style(11)),
