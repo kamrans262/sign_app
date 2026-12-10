@@ -62,7 +62,7 @@ class FinancialDocumentPdf {
     pw.Widget heading(String title)=>pw.Text(title,style:style(sectionSize,bold:true));
     pw.Widget total((String,String,bool) entry)=>pw.Align(alignment:pw.Alignment.centerRight,
       child:pw.Container(color:entry.$3?blue:PdfColors.white,
-        padding:pw.EdgeInsets.symmetric(vertical:compact?2:5,horizontal:9),
+        padding:pw.EdgeInsets.fromLTRB(9,compact?2:5,compact?4:9,compact?2:5),
         child:pw.Row(mainAxisSize:pw.MainAxisSize.min,children:[
           pw.SizedBox(width:125,child:pw.Text(entry.$1,textAlign:pw.TextAlign.right,
             style:style(entry.$3?totalSize:tableBodySize,bold:entry.$3,
@@ -134,6 +134,8 @@ class FinancialDocumentPdf {
           data:data.items,headerDecoration:pw.BoxDecoration(color:blue),
           headerStyle:style(tableHeadingSize,color:PdfColors.white,bold:true),
           cellStyle:style(tableBodySize),cellPadding:pw.EdgeInsets.all(compact?4:9),
+          cellAlignments:{0:pw.Alignment.centerLeft,1:pw.Alignment.center,2:pw.Alignment.centerRight,3:pw.Alignment.centerRight},
+          headerAlignments:{0:pw.Alignment.centerLeft,1:pw.Alignment.center,2:pw.Alignment.centerRight,3:pw.Alignment.centerRight},
           border:pw.TableBorder(horizontalInside:pw.BorderSide(color:rule,width:.6),
             verticalInside:pw.BorderSide(color:rule,width:.6)),
           columnWidths:{0:const pw.FlexColumnWidth(4),1:const pw.FlexColumnWidth(1),

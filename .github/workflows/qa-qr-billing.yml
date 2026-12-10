@@ -32,16 +32,7 @@ jobs:
           cp /tmp/s2d-qr/flutter-invoice.txt /tmp/s2d-qr/invoice/flutter-qr.txt
           pdftoppm -r 300 -png /tmp/s2d-qr/flutter-invoice.pdf /tmp/s2d-qr/invoice/page
           python .github/scripts/verify_swiss_qr.py /tmp/s2d-qr/invoice flutter
-          pdfinfo /tmp/s2d-qr/flutter-invoice.pdf | grep -E '^Pages:[[:space:]]+1
-      - name: Retain synthetic QR verification artifacts
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: flutter-qr-test-samples
-          path: /tmp/s2d-qr/
-          retention-days: 3
-
-      - name: Retain synthetic QR verification artifacts
+          pdfinfo /tmp/s2d-qr/flutter-invoice.pdf | grep -E '^Pages:[[:space:]]+1      - name: Retain synthetic QR verification artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
