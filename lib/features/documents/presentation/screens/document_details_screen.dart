@@ -1488,7 +1488,7 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
               compactLabel: true,
               onPressed: leftAction,
             )),
-            if (rightKey != null && rightLabel != null) ...[
+            if (rightKey != null && rightLabel != null && rightAction != null) ...[
               const SizedBox(width: 10),
               Expanded(child: Sign2DigitalPrimaryButton(
                 key: Key(rightKey), label: rightLabel,
