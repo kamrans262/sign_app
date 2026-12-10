@@ -142,7 +142,8 @@ void main() {
     expect(find.textContaining('Kitchen Installation'), findsWidgets);
     await _reach(tester, 'invoice-preview-photo-grid');
     expect(find.text('General Terms & Conditions'), findsOneWidget);
-    expect(find.text('Payment QR unavailable'), findsOneWidget);
+    // Optional payment details are intentionally absent for local demo invoices.
+    expect(find.text('Payment QR unavailable'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -204,10 +205,10 @@ void main() {
       invoice: repo.record, repository: repo)));
     await tester.pumpAndSettle();
     final action = find.byKey(const Key('invoice-details-preview'));
-    await tester.scrollUntilVisible(action, 160,
-      scrollable: find.descendant(
-        of: find.byKey(const Key('invoice-details-scroll')),
-        matching: find.byType(Scrollable)).first);
+    // Demo details expose Preview on the Items tab, in the sticky footer.
+    await tester.tap(find.byKey(const Key('details-tab-1')));
+    await tester.pumpAndSettle();
+    expect(action, findsOneWidget);
     await tester.ensureVisible(action);
     await tester.tap(action);
     await tester.pumpAndSettle();

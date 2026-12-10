@@ -49,13 +49,15 @@ class _PdfStylesScreenState extends State<PdfStylesScreen> {
     setState(()=>_saving=true);
     try {
       final prefs=await widget.repository.update({'pdf_style':_selected});
-      if(!_active)return;
+      if(!mounted || !_active)return;
       setState(() { _selected=prefs.pdfStyle; _saved=prefs.pdfStyle; });
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content:Text(AppStrings.of(context).tr('PDF style saved.'))));
     } catch (_) {
-      if(_active)ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content:Text(AppStrings.of(context).tr('Unable to save PDF style.'))));
+      if(mounted && _active) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content:Text(AppStrings.of(context).tr('Unable to save PDF style.'))));
+      }
     } finally { if(mounted)setState(()=>_saving=false); }
   }
 
@@ -80,7 +82,7 @@ class _PdfStylesScreenState extends State<PdfStylesScreen> {
             for(final style in _styles)...[
               Sign2DigitalQuoteShadowPanel(child:Padding(padding:const EdgeInsets.all(14),
                 child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-                  InkWell(key:Key('pdf-style-'+style.$1),
+                  InkWell(key:Key('pdf-style-${style.$1}'),
                     onTap:!_canSave||_saving?null:()=>setState(()=>_selected=style.$1),
                     child:Row(children:[
                       SizedBox(width:64,height:88,child:DecoratedBox(
@@ -152,8 +154,10 @@ class _PdfStylePreviewState extends State<_PdfStylePreview> {
       const SizedBox(height:12),
       Expanded(child:FutureBuilder<Uint8List>(future:_bytes,builder:(context,snapshot){
         if(snapshot.connectionState!=ConnectionState.done)return const Center(child:CircularProgressIndicator());
-        if(snapshot.hasError||!snapshot.hasData)return Center(child:TextButton(
-          onPressed:()=>setState(_load),child:const LocalizedUiText('Tap to retry.')));
+        if(snapshot.hasError||!snapshot.hasData) {
+          return Center(child:TextButton(onPressed:()=>setState(_load),
+            child:const LocalizedUiText('Tap to retry.')));
+        }
         final bytes=snapshot.data!;
         return PdfPreview(key:ValueKey(_kind),build:(_)=>bytes,initialPageFormat:PdfPageFormat.a4,
           allowPrinting:false,allowSharing:false,canChangePageFormat:false,canChangeOrientation:false,canDebug:false);
