@@ -92,6 +92,40 @@ void main() {
     expect(find.byKey(const ValueKey('quote-item-camera-camera-test')), findsNothing);
   });
 
+  test('removing work items retains all attached photos including the last item', () {
+    final draft = QuoteReviewDraft(id: 'remove-model', date: DateTime(2026, 12, 13), items: [
+      QuoteReviewWorkItem(id: 'a', title: 'First', description: '', quantity: '1', unitPrice: '120', photos: ['a-photo']),
+      QuoteReviewWorkItem(id: 'b', title: 'Second', description: '', quantity: '2', unitPrice: '50', photos: ['b-photo']),
+    ]);
+    expect(draft.removeWorkItem('a'), isTrue);
+    expect(draft.subtotalMinor, 10000);
+    expect(draft.attachedPhotos, ['b-photo', 'a-photo']);
+    expect(draft.removeWorkItem('b'), isTrue);
+    expect(draft.items, isEmpty);
+    expect(draft.pendingPhotos, ['b-photo', 'a-photo']);
+    expect(draft.removeWorkItem('b'), isFalse);
+    draft.items.add(QuoteReviewWorkItem(id: 'c', title: 'New', description: ''));
+    draft.flushPendingPhotos();
+    expect(draft.items.single.photos, ['b-photo', 'a-photo']);
+  });
+
+  testWidgets('delete action removes AI and manual work items including the last one', (tester) async {
+    final draft = QuoteReviewDraft(id: 'remove-ui', date: DateTime(2026, 12, 13), items: [
+      QuoteReviewWorkItem(id: 'ai-1', title: 'AI replacement', description: '', quantity: '1', unitPrice: '120'),
+      QuoteReviewWorkItem(id: 'manual-2', title: 'Manual service', description: '', quantity: '2', unitPrice: '50'),
+    ]);
+    await tester.pumpWidget(MaterialApp(home: ReviewQuoteScreen(initialDraft: draft)));
+    for (final id in ['ai-1', 'manual-2']) {
+      final action = find.byKey(ValueKey('quote-remove-item-$id'));
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(find.byKey(ValueKey('quote-work-item-$id')), findsNothing);
+    }
+    expect(find.text('No work items yet. Add an item to continue.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test('photos selected before items survive copying and move to existing storage', () {
     final draft = QuoteReviewDraft(id: 'pending-photos', date: DateTime(2026, 12, 13), items: []);
     draft.addAttachedPhotos(['photo-a']);

@@ -530,6 +530,13 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     }
   }
 
+  void _removeItem(String id) {
+    if (_savingToServer || _frozenForSending ||
+        _clientCompany != ActiveCompanySession.companyId) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (_draft.removeWorkItem(id)) _updated();
+  }
+
   void _addItem() {
     _itemsExpanded = true;
     _nextItemNumber++;
@@ -1142,6 +1149,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                     item: _draft.items[i], number: i + 1,
                     currency: _draft.currency, onChanged: _updated,
                     showPhotoAttachments: false,
+                    onRemove: _savingToServer || _frozenForSending ? null : () => _removeItem(_draft.items[i].id),
                   ),
                 ],
               const SizedBox(height: 16),

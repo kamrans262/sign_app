@@ -357,6 +357,16 @@ class QuoteReviewDraft {
     }
   }
 
+  /// Quote images belong to the document, even though the transport stores
+  /// them on work items. Removing the last item keeps photos pending.
+  bool removeWorkItem(String id) {
+    final index = items.indexWhere((item) => item.id == id);
+    if (index < 0) return false;
+    final removed = items.removeAt(index);
+    addAttachedPhotos(removed.photos);
+    return true;
+  }
+
   void flushPendingPhotos() {
     if (items.isEmpty || pendingPhotos.isEmpty) return;
     items.first.photos.addAll(pendingPhotos);

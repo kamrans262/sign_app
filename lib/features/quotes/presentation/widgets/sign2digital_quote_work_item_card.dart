@@ -17,6 +17,7 @@ class Sign2DigitalQuoteWorkItemCard extends StatefulWidget {
     required this.currency, required this.onChanged,
     this.remainingPhotoCount = 12, this.remainingPhotoBytes = 1500000,
     this.showPhotoAttachments = true,
+    this.onRemove,
   });
   final QuoteReviewWorkItem item;
   final int number;
@@ -25,6 +26,7 @@ class Sign2DigitalQuoteWorkItemCard extends StatefulWidget {
   final int remainingPhotoCount;
   final int remainingPhotoBytes;
   final bool showPhotoAttachments;
+  final VoidCallback? onRemove;
 
   @override
   State<Sign2DigitalQuoteWorkItemCard> createState() => _Sign2DigitalQuoteWorkItemCardState();
@@ -169,6 +171,16 @@ class _Sign2DigitalQuoteWorkItemCardState extends State<Sign2DigitalQuoteWorkIte
                   border: InputBorder.none),
             ),
           ])),
+          if (widget.onRemove != null)
+            IconButton(
+              key: ValueKey('quote-remove-item-${item.id}'),
+              tooltip: AppStrings.of(context).tr('Delete'),
+              onPressed: widget.onRemove,
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 40, minHeight: 44),
+              icon: const Icon(Icons.delete_outline_rounded, size: 20, color: AppColors.primary),
+            ),
         ]),
         const SizedBox(height: 15),
         _inputRow([
