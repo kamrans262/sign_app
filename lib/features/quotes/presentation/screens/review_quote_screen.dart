@@ -486,6 +486,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
           dimensions: item.dimensions, unitPrice: item.unitPrice, photos: item.photos,
           otherFields: item.otherFields, unresolvedOtherFields: item.unresolvedOtherFields));
       }
+      if (generated.pendingPhotos.isNotEmpty) _draft.addAttachedPhotos(generated.pendingPhotos);
   }
 
   Future<void> _openWorkItemsPhotoAi() async {
@@ -514,7 +515,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
         ),
       );
       if (!mounted || generated == null || generated.isDemo ||
-          generated.items.isEmpty || _savingToServer || _frozenForSending ||
+          (generated.items.isEmpty && generated.attachedPhotos.isEmpty) || _savingToServer || _frozenForSending ||
           company != ActiveCompanySession.companyId || _draft.currency != currency ||
           generated.currency != currency) return;
       _appendAiItems(generated);

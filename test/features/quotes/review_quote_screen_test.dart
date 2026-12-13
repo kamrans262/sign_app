@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:async';
+import 'package:sign2digital/features/quotes/domain/quote_draft_input.dart';
+import 'package:sign2digital/features/quotes/domain/quote_preparation_service.dart';
 import 'package:sign2digital/features/quotes/presentation/screens/quote_ai_processing_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -22,6 +25,16 @@ import 'package:sign2digital/features/quotes/presentation/widgets/sign2digital_q
 import 'package:sign2digital/features/quotes/presentation/widgets/sign2digital_quote_shadow_panel.dart';
 import 'package:sign2digital/features/jobs/presentation/widgets/sign2digital_photo_source_card.dart';
 import 'package:sign2digital/features/quotes/presentation/screens/create_quote_screen.dart';
+
+class _PhotoPreparation implements QuotePreparationService {
+  final controller = StreamController<QuotePreparationSnapshot>();
+  final inputs = <QuoteDraftInput>[];
+  @override
+  Stream<QuotePreparationSnapshot> prepare(QuoteDraftInput input) {
+    inputs.add(input);
+    return controller.stream;
+  }
+}
 
 class _QuoteClientDirectory extends ClientRepository {
   int loads = 0;
@@ -116,9 +129,12 @@ void main() {
         QuoteReviewWorkItem(id: 'existing', title: 'Existing work', description: '',
           quantity: '1', unitPrice: '50'),
       ]);
+    final service = _PhotoPreparation();
+    addTearDown(service.controller.close);
     ImageSource? pickedSource;
     final bytes = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6j2EAAAAASUVORK5CYII=');
     await tester.pumpWidget(MaterialApp(home: ReviewQuoteScreen(initialDraft: draft,
+      photoAiService: service,
       pickPhotoAiImage: (source) async {
         pickedSource = source;
         return XFile.fromData(bytes, path: '/test/work-photo.png', name: 'work-photo.png', mimeType: 'image/png');
@@ -129,7 +145,8 @@ void main() {
     expect(tester.widget<IconButton>(icon).onPressed, isNotNull);
     await tester.ensureVisible(icon);
     await tester.tap(icon);
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(pickedSource, ImageSource.camera);
     expect(find.text('Choose from Gallery'), findsNothing);
     expect(find.byType(CreateQuoteScreen), findsNothing);
@@ -139,13 +156,17 @@ void main() {
     expect(route.returnDraft, isTrue);
     expect(route.input?.photoCurrency, 'CHF');
     expect(route.sourcePhotoBytes, bytes);
-    Navigator.of(tester.element(find.byType(QuoteAiProcessingScreen))).pop(
-      QuoteReviewDraft(id: 'generated', date: DateTime(2026, 12, 13), currency: 'CHF',
-        items: [QuoteReviewWorkItem(id: 'suggested', title: 'Generated work',
-          description: '', quantity: '1', unitPrice: '120')]));
+    expect(service.inputs.single.photoEstimate, isTrue);
+    service.controller.add(const QuotePreparationSnapshot(
+      stage: QuotePreparationStage.completed, currency: 'CHF',
+      items: [QuotePreparedWorkItem(title: 'Generated work', description: 'Fit replacement',
+        quantity: 1, unitPriceMinor: 12000)]));
     await tester.pumpAndSettle();
     expect(find.text('Existing work'), findsOneWidget);
     expect(find.text('Generated work'), findsOneWidget);
+    expect(find.byType(QuoteAiProcessingScreen), findsNothing);
+    final cards = tester.widgetList<Sign2DigitalQuoteWorkItemCard>(find.byType(Sign2DigitalQuoteWorkItemCard));
+    expect(cards.singleWhere((card) => card.item.title == 'Generated work').item.photos, [base64Encode(bytes)]);
   });
 
   testWidgets('quote client contact import reviews and saves one client before opening quote', (tester) async {

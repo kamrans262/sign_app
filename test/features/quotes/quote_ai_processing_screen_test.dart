@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -30,6 +31,28 @@ final sampleInput = QuoteDraftInput(
 );
 
 void main() {
+  testWidgets('direct photo result opens Create Quote automatically with price and original image', (tester) async {
+    final service = _FakeService();
+    addTearDown(service.dispose);
+    final bytes = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6j2EAAAAASUVORK5CYII=');
+    await tester.pumpWidget(MaterialApp(home: QuoteAiProcessingScreen(
+      directPhoto: true, sourcePhotoBytes: bytes, service: service,
+      input: QuoteDraftInput(method: QuoteInputMethod.handwrittenPhoto,
+        createdAt: DateTime(2026,12,13), photoPath: '/test/photo.png',
+        photoEstimate: true, photoCurrency: 'CHF'),
+    )));
+    service.controller.add(const QuotePreparationSnapshot(
+      stage: QuotePreparationStage.completed, currency: 'CHF',
+      items: [QuotePreparedWorkItem(title: 'Replace tap', description: 'Standard replacement', quantity: 1, unitPriceMinor: 43000)],
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(QuoteAiProcessingScreen), findsNothing);
+    final quote = tester.widget<ReviewQuoteScreen>(find.byType(ReviewQuoteScreen)).initialDraft;
+    expect(quote.items.single.unitPrice, '430.00');
+    expect(quote.attachedPhotos, [base64Encode(bytes)]);
+    expect(find.byKey(const Key('quote-processing-review')), findsNothing);
+  });
+
   test('quote illustration source exists and pubspec registers it', () async {
     final bytes = await File('assets/create_quote.png').readAsBytes();
     expect(bytes.length, greaterThan(1024));

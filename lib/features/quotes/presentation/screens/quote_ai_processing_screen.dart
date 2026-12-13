@@ -69,7 +69,7 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
   bool _showingDemo = false;
   int _generation = 0;
   bool _autoOpening = false;
-  late final Object? _companyAtStart;
+  late final int? _companyAtStart;
   QuoteReviewDraft? _reviewDraft;
   QuoteDraftInput? _currentInput;
   final TextEditingController _clarification = TextEditingController();
@@ -125,7 +125,7 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
           }
           setState(() => _snapshot = snapshot);
           widget.onStageChanged?.call(snapshot.stage);
-          if (widget.directPhoto && snapshot.stage == QuotePreparationStage.completed && snapshot.items.isNotEmpty && !_autoOpening) {
+          if (widget.directPhoto && !_autoOpening && ((snapshot.stage == QuotePreparationStage.completed && snapshot.items.isNotEmpty) || snapshot.stage == QuotePreparationStage.needsClarification)) {
             _autoOpening = true;
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted && generation == _generation && ModalRoute.of(context)?.isCurrent == true && ActiveCompanySession.companyId == _companyAtStart) _openReview();
@@ -225,11 +225,12 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
 
   void _openReview() {
     if (widget.directPhoto && ActiveCompanySession.companyId != _companyAtStart) return;
-    if (!_showingDemo &&
+    final photoOnlyFallback = widget.directPhoto && _snapshot.stage == QuotePreparationStage.needsClarification;
+    if (!_showingDemo && !photoOnlyFallback &&
         _snapshot.stage != QuotePreparationStage.completed) {
       return;
     }
-    if (!_showingDemo && _snapshot.items.isEmpty) {
+    if (!_showingDemo && !photoOnlyFallback && _snapshot.items.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: LocalizedUiText('No work items were extracted. Please try again.'),
       ));
@@ -239,15 +240,31 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
       widget.onReview!(_snapshot);
       return;
     }
-    _reviewDraft ??= _showingDemo
-        ? (widget.demoReviewDraft?.copy() ?? QuoteReviewDraft.figmaDemo())
-        : QuoteReviewDraft.fromExtraction(_snapshot, _currentInput);
+    if (photoOnlyFallback) {
+      final input = _currentInput;
+      _reviewDraft ??= QuoteReviewDraft(
+        id: 'quote-${DateTime.now().microsecondsSinceEpoch}', date: DateTime.now(),
+        clientId: input?.clientId, jobId: input?.jobId, companyId: input?.companyId,
+        sourceNoteId: input?.sourceNoteId, clientName: input?.clientName ?? '',
+        clientEmail: input?.clientEmail ?? '', clientPhone: input?.clientPhone ?? '',
+        billingAddress: input?.clientAddress ?? '',
+        currency: input?.photoCurrency ?? AppSettingsSession.current.value.currencyCode,
+        sourceMethod: 'manual', items: [],
+      );
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(
+        _snapshot.clarificationQuestion ?? 'The photo could not be interpreted reliably. Add work items manually.',
+      )));
+    } else {
+      _reviewDraft ??= _showingDemo
+          ? (widget.demoReviewDraft?.copy() ?? QuoteReviewDraft.figmaDemo())
+          : QuoteReviewDraft.fromExtraction(_snapshot, _currentInput);
+    }
     if (widget.directPhoto && widget.sourcePhotoBytes?.isNotEmpty == true && _reviewDraft!.attachedPhotos.isEmpty) {
       _reviewDraft!.addAttachedPhotos([base64Encode(widget.sourcePhotoBytes!)]);
     }
     // A selected default applies only to new quotes, unless the source
     // explicitly specified its currency. Do not convert existing amounts.
-    if (!_showingDemo && _snapshot.currency == null) {
+    if (!_showingDemo && !photoOnlyFallback && _snapshot.currency == null) {
       _reviewDraft!.currency = AppSettingsSession.current.value.currencyCode;
     }
     if (!mounted) {
@@ -393,7 +410,7 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
                       ),
                     const SizedBox(height: 25),
                   ],
-                  if (_snapshot.stage == QuotePreparationStage.needsClarification) ...[
+                  if (_snapshot.stage == QuotePreparationStage.needsClarification && !widget.directPhoto) ...[
                     _StatusMessage(
                       key: const Key('quote-clarification-question'),
                       text: _snapshot.clarificationQuestion ??
