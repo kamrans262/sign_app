@@ -182,6 +182,7 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
       description: input.description,
       audioPath: input.audioPath,
       photoPath: input.photoPath,
+      photoEstimate: input.photoEstimate,
       clarification: appended,
     );
     _clarification.clear();
@@ -427,6 +428,12 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
                     Sign2DigitalExtractedInformationCard(
                       fields: _snapshot.fields,
                     ),
+                  if (canReview && (_currentInput?.photoEstimate ?? false)) ...[
+                    const SizedBox(height: 16),
+                    const LocalizedUiText('AI prices are indicative, not live supplier prices.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontFamily: 'Inter', fontSize: 14)),
+                  ],
                   if (canReview) ...[
                     const SizedBox(height: 25),
                     FilledButton(

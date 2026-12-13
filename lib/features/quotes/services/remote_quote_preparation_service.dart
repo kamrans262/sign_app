@@ -18,6 +18,9 @@ class RemoteQuotePreparationService implements QuotePreparationService {
 
   @override
   Stream<QuotePreparationSnapshot> prepare(QuoteDraftInput input) async* {
+    if (input.photoEstimate && input.method != QuoteInputMethod.handwrittenPhoto) {
+      throw const SignApiException('Photo estimation requires an image.');
+    }
     final company=ActiveCompanySession.companyId;
     if (company == null || company <= 0) {
       throw const SignApiException('Select a company before generating a quote.');
@@ -58,8 +61,11 @@ class RemoteQuotePreparationService implements QuotePreparationService {
         filename:selected.path.split(Platform.pathSeparator).last,
         bytes:await selected.readAsBytes(),
         companyScoped:true,maxBytes:max,
-        fields: input.clarification?.trim().isNotEmpty ?? false
-            ? {'clarification':input.clarification!.trim()} : null,
+        fields: {
+          if (input.clarification?.trim().isNotEmpty ?? false)
+            'clarification':input.clarification!.trim(),
+          if (input.photoEstimate) 'photo_estimate':'1',
+        },
       );
     }
     if (ActiveCompanySession.companyId != company) {
@@ -71,6 +77,9 @@ class RemoteQuotePreparationService implements QuotePreparationService {
       throw const SignApiException('Invalid AI extraction response.');
     }
     final snapshot=data['snapshot'] as Map<String,dynamic>;
+    if (input.photoEstimate && snapshot['pricing_basis'] != 'indicative_ai_estimate') {
+      throw const SignApiException('Photo estimation requires the updated server.');
+    }
     if (snapshot['stage'] == 'needs_clarification' &&
         snapshot['items'] is List &&
         (snapshot['items'] as List).isEmpty) {
@@ -116,6 +125,9 @@ class RemoteQuotePreparationService implements QuotePreparationService {
       throw const SignApiException('The AI did not identify clear work items.');
     }
     final currency=value(snapshot['currency']);
+    if (input.photoEstimate && currency != 'CHF') {
+      throw const SignApiException('Photo estimation requires CHF prices.');
+    }
     final verifiedCurrency=['CHF','EUR','GBP','USD'].contains(currency)
         ? currency : null;
     final location=value(snapshot['location']);

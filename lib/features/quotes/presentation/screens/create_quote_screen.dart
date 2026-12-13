@@ -59,6 +59,7 @@ class CreateQuoteScreen extends StatefulWidget {
     this.returnToReview = false,
     this.embedded = false,
     this.onDraftReady,
+    this.photoEstimateCurrency,
   });
 
   final String? clientId;
@@ -74,6 +75,7 @@ class CreateQuoteScreen extends StatefulWidget {
   final QuotePreparationService? quotePreparationService;
   final bool returnToReview;
   final bool embedded;
+  final String? photoEstimateCurrency;
   final ValueChanged<QuoteReviewDraft>? onDraftReady;
 
   /// Production entry: choose a client before editing the existing quote.
@@ -160,6 +162,8 @@ class CreateQuoteScreen extends StatefulWidget {
 class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
   QuoteInputMethod _method = QuoteInputMethod.voice;
   final TextEditingController _description = TextEditingController();
+  final TextEditingController _photoContext = TextEditingController();
+  bool _photoEstimate = false;
   String? _savedAudioPath;
   String? _selectedImagePath;
   Uint8List? _selectedImageBytes;
@@ -172,6 +176,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
   @override
   void dispose() {
     _description.dispose();
+    _photoContext.dispose();
     super.dispose();
   }
 
@@ -184,9 +189,9 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
     messenger.showSnackBar(SnackBar(content: Text(AppStrings.of(context).tr(message))));
   }
 
-  void _select(QuoteInputMethod method) {
+  void _select(QuoteInputMethod method, {bool estimate = false}) {
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _method = method);
+    setState(() { _method = method; _photoEstimate = estimate; });
     // Voice card interaction opens the recorder immediately.
     if (method == QuoteInputMethod.voice) {
       _openVoice();
@@ -337,6 +342,10 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
       _message('Enter your quote instructions before generating a draft.');
       return;
     }
+    if (_photoEstimate && (widget.photoEstimateCurrency ?? AppSettingsSession.current.value.currencyCode) != 'CHF') {
+      _message('Select CHF in quote details to use Photo AI.');
+      return;
+    }
     final prepared = QuoteDraftInput(
       method: _method,
       createdAt: DateTime.now(),
@@ -351,6 +360,9 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
           ? _description.text.trim()
           : null,
       audioPath: _method == QuoteInputMethod.voice ? _savedAudioPath : null,
+      photoEstimate: _photoEstimate,
+      clarification: _photoEstimate && _photoContext.text.trim().isNotEmpty
+          ? _photoContext.text.trim() : null,
       photoPath: _method == QuoteInputMethod.handwrittenPhoto
           ? _selectedImagePath
           : null,
@@ -368,6 +380,10 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
       // Real sessions use the server-only OpenAI key; no key dialog in Flutter.
       service = RemoteQuotePreparationService();
     } else {
+      if (_photoEstimate) {
+        _message('Sign in to use Photo AI.');
+        return;
+      }
       final key = await _requestTemporaryApiKey();
       if (!mounted || key == null) {
         return;
@@ -518,9 +534,19 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                           iconAsset: 'assets/icons/camera-outlined.svg',
                           fallbackIcon: Icons.photo_camera_outlined,
                           selected:
-                              _method == QuoteInputMethod.handwrittenPhoto,
+                              _method == QuoteInputMethod.handwrittenPhoto && !_photoEstimate,
                           onTap: () =>
                               _select(QuoteInputMethod.handwrittenPhoto),
+                        ),
+                        const SizedBox(height: 20),
+                        Sign2DigitalQuoteInputMethodCard(
+                          key: const Key('quote-method-photo-estimate'),
+                          label: 'Photo AI',
+                          description: 'Photograph work or a part to estimate Swiss prices',
+                          iconAsset: 'assets/icons/camera-outlined.svg',
+                          fallbackIcon: Icons.photo_camera_outlined,
+                          selected: _photoEstimate,
+                          onTap: () => _select(QuoteInputMethod.handwrittenPhoto, estimate: true),
                         ),
                         const SizedBox(height: 20),
                         if (_method == QuoteInputMethod.handwrittenPhoto) ...[
@@ -567,6 +593,27 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                                 icon: const Icon(Icons.close),
                               ),
                             ],
+                          ),
+                        ],
+                        if (_photoEstimate) ...[
+                          const SizedBox(height: 14),
+                          const LocalizedUiText('AI prices are indicative, not live supplier prices.',
+                            style: TextStyle(fontFamily: 'Inter', fontSize: 14, color: AppColors.dark)),
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.all(15),
+                            decoration: BoxDecoration(
+                              color: AppColors.placeholder.withAlpha(26),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: TextField(
+                              key: const Key('quote-photo-context'),
+                              controller: _photoContext,
+                              minLines: 2, maxLines: 4, maxLength: 4000,
+                              decoration: InputDecoration(border: InputBorder.none,
+                                hintText: AppStrings.of(context).tr('Optional: location, work needed, model or measurements')),
+                              style: const TextStyle(fontFamily: 'Inter', fontSize: 14, color: AppColors.dark),
+                            ),
                           ),
                         ],
                         if (_method == QuoteInputMethod.handwrittenPhoto) const SizedBox(height: 20),
