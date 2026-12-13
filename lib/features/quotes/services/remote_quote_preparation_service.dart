@@ -65,6 +65,8 @@ class RemoteQuotePreparationService implements QuotePreparationService {
           if (input.clarification?.trim().isNotEmpty ?? false)
             'clarification':input.clarification!.trim(),
           if (input.photoEstimate) 'photo_estimate':'1',
+          if (input.photoEstimate && input.photoCurrency != null)
+            'photo_currency':input.photoCurrency!,
         },
       );
     }
@@ -125,8 +127,8 @@ class RemoteQuotePreparationService implements QuotePreparationService {
       throw const SignApiException('The AI did not identify clear work items.');
     }
     final currency=value(snapshot['currency']);
-    if (input.photoEstimate && currency != 'CHF') {
-      throw const SignApiException('Photo estimation requires CHF prices.');
+    if (input.photoEstimate && currency != (input.photoCurrency ?? 'CHF')) {
+      throw const SignApiException('Photo quotation currency does not match.');
     }
     final verifiedCurrency=['CHF','EUR','GBP','USD'].contains(currency)
         ? currency : null;

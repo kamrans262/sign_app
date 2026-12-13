@@ -19,6 +19,7 @@ class QuoteDraftInput {
     this.audioPath,
     this.photoPath,
     this.photoEstimate = false,
+    this.photoCurrency,
   });
 
   final QuoteInputMethod method;
@@ -37,6 +38,7 @@ class QuoteDraftInput {
   final String? clarification;
   final String? audioPath;
   final String? photoPath;
-  /// Explicit opt-in to indicative Swiss CHF pricing (not handwritten extraction).
+  /// Unified photo analysis with optional indicative CHF pricing.
   final bool photoEstimate;
+  final String? photoCurrency;
 }

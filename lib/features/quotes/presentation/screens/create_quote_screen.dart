@@ -163,7 +163,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
   QuoteInputMethod _method = QuoteInputMethod.voice;
   final TextEditingController _description = TextEditingController();
   final TextEditingController _photoContext = TextEditingController();
-  bool _photoEstimate = false;
+  bool get _photoEstimate => _method == QuoteInputMethod.handwrittenPhoto;
   String? _savedAudioPath;
   String? _selectedImagePath;
   Uint8List? _selectedImageBytes;
@@ -189,9 +189,9 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
     messenger.showSnackBar(SnackBar(content: Text(AppStrings.of(context).tr(message))));
   }
 
-  void _select(QuoteInputMethod method, {bool estimate = false}) {
+  void _select(QuoteInputMethod method) {
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() { _method = method; _photoEstimate = estimate; });
+    setState(() => _method = method);
     // Voice card interaction opens the recorder immediately.
     if (method == QuoteInputMethod.voice) {
       _openVoice();
@@ -342,10 +342,6 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
       _message('Enter your quote instructions before generating a draft.');
       return;
     }
-    if (_photoEstimate && (widget.photoEstimateCurrency ?? AppSettingsSession.current.value.currencyCode) != 'CHF') {
-      _message('Select CHF in quote details to use Photo AI.');
-      return;
-    }
     final prepared = QuoteDraftInput(
       method: _method,
       createdAt: DateTime.now(),
@@ -361,6 +357,9 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
           : null,
       audioPath: _method == QuoteInputMethod.voice ? _savedAudioPath : null,
       photoEstimate: _photoEstimate,
+      photoCurrency: _photoEstimate
+          ? (widget.photoEstimateCurrency ?? AppSettingsSession.current.value.currencyCode)
+          : null,
       clarification: _photoEstimate && _photoContext.text.trim().isNotEmpty
           ? _photoContext.text.trim() : null,
       photoPath: _method == QuoteInputMethod.handwrittenPhoto
@@ -528,25 +527,12 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                         if (_method == QuoteInputMethod.text) const SizedBox(height: 20),
                         Sign2DigitalQuoteInputMethodCard(
                           key: const Key('quote-method-photo'),
-                          label: 'Photo of handwritten Notes',
-                          description:
-                              'Take a photo of sketches, measurements or notes',
-                          iconAsset: 'assets/icons/camera-outlined.svg',
-                          fallbackIcon: Icons.photo_camera_outlined,
-                          selected:
-                              _method == QuoteInputMethod.handwrittenPhoto && !_photoEstimate,
-                          onTap: () =>
-                              _select(QuoteInputMethod.handwrittenPhoto),
-                        ),
-                        const SizedBox(height: 20),
-                        Sign2DigitalQuoteInputMethodCard(
-                          key: const Key('quote-method-photo-estimate'),
                           label: 'Photo AI',
-                          description: 'Photograph work or a part to estimate Swiss prices',
+                          description: 'Capture work, parts, notes or sketches to generate a quotation',
                           iconAsset: 'assets/icons/camera-outlined.svg',
                           fallbackIcon: Icons.photo_camera_outlined,
                           selected: _photoEstimate,
-                          onTap: () => _select(QuoteInputMethod.handwrittenPhoto, estimate: true),
+                          onTap: () => _select(QuoteInputMethod.handwrittenPhoto),
                         ),
                         const SizedBox(height: 20),
                         if (_method == QuoteInputMethod.handwrittenPhoto) ...[
@@ -597,7 +583,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                         ],
                         if (_photoEstimate) ...[
                           const SizedBox(height: 14),
-                          const LocalizedUiText('AI prices are indicative, not live supplier prices.',
+                          const LocalizedUiText('Written prices are retained. Suggested CHF prices are indicative.',
                             style: TextStyle(fontFamily: 'Inter', fontSize: 14, color: AppColors.dark)),
                           const SizedBox(height: 10),
                           Container(

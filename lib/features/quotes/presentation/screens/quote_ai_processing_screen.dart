@@ -183,6 +183,7 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
       audioPath: input.audioPath,
       photoPath: input.photoPath,
       photoEstimate: input.photoEstimate,
+      photoCurrency: input.photoCurrency,
       clarification: appended,
     );
     _clarification.clear();
@@ -430,7 +431,7 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
                     ),
                   if (canReview && (_currentInput?.photoEstimate ?? false)) ...[
                     const SizedBox(height: 16),
-                    const LocalizedUiText('AI prices are indicative, not live supplier prices.',
+                    const LocalizedUiText('Written prices are retained. Suggested CHF prices are indicative.',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontFamily: 'Inter', fontSize: 14)),
                   ],

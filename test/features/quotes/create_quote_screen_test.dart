@@ -212,6 +212,10 @@ void main() {
     expect(tester.getBottomLeft(find.byKey(const Key('quote-photo-upload'))).dy,
         lessThanOrEqualTo(tester.getTopLeft(find.byKey(const Key('quote-method-manual'))).dy));
     expect(find.text('Upload Image'), findsOneWidget);
+    expect(find.text('Photo AI'), findsOneWidget);
+    expect(find.text('Photo of handwritten Notes'), findsNothing);
+    expect(find.byKey(const Key('quote-method-photo-estimate')), findsNothing);
+    expect(find.byKey(const Key('quote-photo-context')), findsOneWidget);
     expect(find.text('Enter Prompt here'), findsNothing);
     expect(find.text('Project Details'), findsNothing);
     await tester.ensureVisible(find.byKey(const Key('quote-photo-upload')));
@@ -252,6 +256,8 @@ void main() {
     await tester.pump();
     expect(captured?.method, QuoteInputMethod.handwrittenPhoto);
     expect(captured?.photoPath, path);
+    expect(captured?.photoEstimate, isTrue);
+    expect(captured?.photoCurrency, isNotNull);
   });
 
   testWidgets('Text Generate requires temporary OpenAI key, cancel is safe', (tester) async {
