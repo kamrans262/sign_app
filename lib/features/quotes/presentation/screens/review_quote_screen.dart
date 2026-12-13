@@ -352,8 +352,8 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
               DropdownButtonFormField<String>(
                 initialValue: ['CHF', 'GBP', 'EUR', 'USD', 'PKR'].contains(chosenCurrency)
                     ? chosenCurrency : 'CHF',
-                decoration: const InputDecoration(labelText: 'Currency',
-                  prefixIcon: Icon(Icons.currency_exchange_outlined),
+                decoration: InputDecoration(labelText: AppStrings.of(context).tr('Currency'),
+                  prefixIcon: const Icon(Icons.currency_exchange_outlined),
                 ),
                 items: ['CHF', 'GBP', 'EUR', 'USD', 'PKR'].map((value) =>
                     DropdownMenuItem(value: value, child: Text(value))).toList(),
@@ -955,7 +955,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
           ),
           const SizedBox(height: 20),
           _pricingRow('Subtotal', _draft.subtotalMinor == null
-              ? (_draft.items.isEmpty ? quoteMoney(0, _draft.currency) : '${quoteMoney(_draft.validSubtotalMinor, _draft.currency)} (partial)')
+              ? (_draft.items.isEmpty ? quoteMoney(0, _draft.currency) : AppStrings.of(context).format('{amount} (partial)', {'amount': quoteMoney(_draft.validSubtotalMinor, _draft.currency)}))
               : quoteMoney(_draft.subtotalMinor, _draft.currency)),
           _pricingRow(_draft.vatConfirmed ? AppStrings.of(context).format('VAT ({rate}%)', {'rate': quotePercentText(_draft.vatBasisPoints)}) : 'VAT not specified — confirm rate',
               quoteMoney(_draft.vatMinor, _draft.currency)),
@@ -996,9 +996,9 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                   onChanged: (value) { _draft.terms = value; _updated(); },
                   style: const TextStyle(fontFamily: 'Inter', fontSize: 14,
                     color: AppColors.dark),
-                  decoration: const InputDecoration(
-                    hintText: 'No company terms attached. Enter applicable terms here.',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    hintText: AppStrings.of(context).tr('No company terms attached. Enter applicable terms here.'),
+                    border: const OutlineInputBorder(),
                   ),
                 ),
               ),

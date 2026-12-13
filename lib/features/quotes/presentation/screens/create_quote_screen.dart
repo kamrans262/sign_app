@@ -296,8 +296,10 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
         _selectedImagePath = selected.path;
         _selectedImageBytes = bytes;
       });
-    } catch (error) {
-      _message('Unable to select photo: $error');
+    } on FormatException catch (error) {
+      _message(error.message);
+    } catch (_) {
+      _message('Unable to select photo. Please try again.');
     } finally {
       _pickingImage = false;
     }
@@ -571,7 +573,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                               ),
                               IconButton.filled(
                                 key: const Key('quote-remove-photo'),
-                                tooltip: 'Remove photo',
+                                tooltip: AppStrings.of(context).tr('Remove photo'),
                                 onPressed: () => setState(() {
                                   _selectedImageBytes = null;
                                   _selectedImagePath = null;

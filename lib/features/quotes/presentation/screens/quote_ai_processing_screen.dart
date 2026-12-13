@@ -121,7 +121,7 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
           widget.onStageChanged?.call(QuotePreparationStage.failed);
           setState(() => _snapshot = QuotePreparationSnapshot(
             stage: QuotePreparationStage.failed,
-            message: 'Quote extraction failed. Please try again. $error',
+            message: 'Quote extraction failed. Please try again.',
             fields: _snapshot.fields,
             items: _snapshot.items,
             currency: _snapshot.currency,
@@ -152,7 +152,7 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
       }
       setState(() => _snapshot = QuotePreparationSnapshot(
         stage: QuotePreparationStage.failed,
-        message: 'Could not start quote extraction. $error',
+        message: 'Could not start quote extraction.',
       ));
     }
   }
@@ -289,7 +289,7 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
                           child: Center(child: LocalizedUiText('Quote illustration unavailable'))),
                   )),
                   const SizedBox(height: 25),
-                  Text(_snapshot.stage == QuotePreparationStage.failed
+                  LocalizedUiText(_snapshot.stage == QuotePreparationStage.failed
                         ? 'Could Not Prepare Quote'
                         : _snapshot.stage == QuotePreparationStage.needsClarification
                             ? 'More Details Needed'
@@ -300,6 +300,7 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
                     style: AppTextStyles.heading),
                   const SizedBox(height: 10),
                   Text(
+                    AppStrings.of(context).format(
                     !_showingDemo && _snapshot.stage == QuotePreparationStage.unavailable
                         ? 'Quote extraction is not available yet. You can preview the design with clearly marked sample information.'
                         : !_showingDemo && _snapshot.stage == QuotePreparationStage.failed
@@ -307,8 +308,9 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
                             : _snapshot.stage == QuotePreparationStage.needsClarification
                                 ? 'Your original instructions are saved. Add a little more detail to continue.'
                             : completed
-                                ? 'AI extracted ${_snapshot.items.length} work items. Confirm the details and enter missing prices in Review Quote.'
+                                ? 'AI extracted {count} work items. Confirm the details and enter missing prices in Review Quote.'
                                 : 'Our AI is analysing your input and extracting the key details. This only takes a few seconds',
+                    {'count': _snapshot.items.length}),
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontFamily: 'Inter', fontSize: 14,
                       fontWeight: FontWeight.w500, height: 1.35,
@@ -325,7 +327,7 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
                       )
                     else
                       Semantics(
-                        label: 'Preparing quote, progress is not measurable',
+                        label: AppStrings.of(context).tr('Preparing quote, progress is not measurable'),
                         child: LinearProgressIndicator(
                           minHeight: 6,
                           color: AppColors.primary,
@@ -380,8 +382,8 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
                       maxLength: 4000,
                       keyboardType: TextInputType.multiline,
                       decoration: InputDecoration(
-                        labelText: 'Additional Work Details',
-                        hintText: 'e.g. Replace the bathroom sink and repair the tiles',
+                        labelText: AppStrings.of(context).tr('Additional Work Details'),
+                        hintText: AppStrings.of(context).tr('e.g. Replace the bathroom sink and repair the tiles'),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(10),
                           borderSide: const BorderSide(color: AppColors.primary),
@@ -507,7 +509,7 @@ class _StatusMessage extends StatelessWidget {
         color: AppColors.placeholder.withAlpha(26),
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Text(text, style: const TextStyle(
+      child: Text(AppStrings.of(context).tr(text), style: const TextStyle(
         fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w500,
         height: 1.3, color: AppColors.dark,
       )),

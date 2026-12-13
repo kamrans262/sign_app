@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sign2digital/core/localization/app_strings.dart';
 import 'package:sign2digital/core/widgets/sign2digital_header.dart';
 import 'package:sign2digital/features/clients/data/client_repository.dart';
 import 'package:sign2digital/features/clients/data/demo_client_repository.dart';
@@ -52,6 +53,29 @@ class _QuotePhoneContacts implements PhoneContactSource {
 
 void main() {
   setUp(QuoteReviewSessionStore.clear);
+
+  test('quote photo and AI labels are localized in all supported languages', () {
+    for (final language in ['fr', 'de', 'it']) {
+      final strings = AppStrings(Locale(language));
+      for (final label in ['Upload Image', 'Enter Prompt here', 'Quote Draft Ready',
+        'Additional Work Details', 'VAT not specified — confirm rate', 'Take a photo']) {
+        expect(strings.tr(label), isNot(label), reason: '$language: $label');
+      }
+    }
+  });
+
+  testWidgets('work item exposes direct camera shortcut and existing photo options', (tester) async {
+    final item = QuoteReviewWorkItem(id: 'camera-test', title: 'Tap', description: '',
+      quantity: '1', unitPrice: '50');
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(
+      child: Sign2DigitalQuoteWorkItemCard(item: item, number: 1, currency: 'CHF', onChanged: () {}),
+    ))));
+    final shortcut = find.byKey(const ValueKey('quote-item-camera-shortcut-camera-test'));
+    expect(shortcut, findsOneWidget);
+    expect(tester.widget<IconButton>(shortcut).onPressed, isNotNull);
+    expect(find.byKey(const ValueKey('quote-item-upload-camera-test')), findsOneWidget);
+    expect(find.byKey(const ValueKey('quote-item-camera-camera-test')), findsOneWidget);
+  });
 
   testWidgets('quote client contact import reviews and saves one client before opening quote', (tester) async {
     tester.view.physicalSize = const Size(430, 932);

@@ -28,7 +28,7 @@ class Sign2DigitalQuoteInputMethodCard extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: label,
+      label: AppStrings.of(context).tr(label),
       child: Material(
         color: selected ? const Color(0xFFF0F6F8) : AppColors.white,
         shape: RoundedRectangleBorder(

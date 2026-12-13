@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_colors.dart';
 
 /// A reusable, editable quote input with an explicit missing/invalid state.
@@ -24,7 +25,7 @@ class Sign2DigitalQuoteItemField extends StatelessWidget {
   Widget build(BuildContext context) {
     const warning = Color(0xFFE6A23C);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(label, style: const TextStyle(fontFamily: 'Inter', fontSize: 12,
+      Text(AppStrings.of(context).tr(label), style: const TextStyle(fontFamily: 'Inter', fontSize: 12,
         fontWeight: FontWeight.w500, letterSpacing: -0.3,
         color: AppColors.placeholder)),
       const SizedBox(height: 7),
@@ -59,7 +60,7 @@ class Sign2DigitalQuoteItemField extends StatelessWidget {
             decoration: InputDecoration(
               border: InputBorder.none, enabledBorder: InputBorder.none,
               focusedBorder: InputBorder.none,
-              hintText: hint,
+              hintText: AppStrings.of(context).tr(hint),
               hintStyle: TextStyle(fontFamily: 'Inter', fontSize: 14,
                   fontWeight: FontWeight.w500,
                   color: missing ? warning : AppColors.placeholder),
