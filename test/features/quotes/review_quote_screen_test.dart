@@ -66,16 +66,43 @@ void main() {
     }
   });
 
-  testWidgets('individual work item retains photo attachment controls only', (tester) async {
+  testWidgets('individual work item can hide photo attachment controls', (tester) async {
     final item = QuoteReviewWorkItem(id: 'camera-test', title: 'Tap', description: '',
       quantity: '1', unitPrice: '50');
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(
-      child: Sign2DigitalQuoteWorkItemCard(item: item, number: 1, currency: 'CHF', onChanged: () {}),
+      child: Sign2DigitalQuoteWorkItemCard(item: item, number: 1, currency: 'CHF', onChanged: () {}, showPhotoAttachments: false),
     ))));
     final shortcut = find.byKey(const ValueKey('quote-item-camera-shortcut-camera-test'));
     expect(shortcut, findsNothing);
-    expect(find.byKey(const ValueKey('quote-item-upload-camera-test')), findsOneWidget);
-    expect(find.byKey(const ValueKey('quote-item-camera-camera-test')), findsOneWidget);
+    expect(find.byKey(const ValueKey('quote-item-upload-camera-test')), findsNothing);
+    expect(find.byKey(const ValueKey('quote-item-camera-camera-test')), findsNothing);
+  });
+
+  test('photos selected before items survive copying and move to existing storage', () {
+    final draft = QuoteReviewDraft(id: 'pending-photos', date: DateTime(2026, 12, 13), items: []);
+    draft.addAttachedPhotos(['photo-a']);
+    final copy = draft.copy();
+    expect(copy.attachedPhotos, ['photo-a']);
+    copy.items.add(QuoteReviewWorkItem(id: 'new', title: 'New work', quantity: '1', unitPrice: '50'));
+    copy.flushPendingPhotos();
+    expect(copy.pendingPhotos, isEmpty);
+    expect(copy.items.first.photos, ['photo-a']);
+    expect(draft.pendingPhotos, ['photo-a']);
+  });
+
+  testWidgets('only one attachment pair exists outside multiple work items', (tester) async {
+    final draft = QuoteReviewDraft(id: 'shared-photos', date: DateTime(2026, 12, 13), items: [
+      QuoteReviewWorkItem(id: 'one', title: 'Work one', quantity: '1', unitPrice: '50'),
+      QuoteReviewWorkItem(id: 'two', title: 'Work two', quantity: '1', unitPrice: '80'),
+    ]);
+    await tester.pumpWidget(MaterialApp(home: ReviewQuoteScreen(initialDraft: draft)));
+    expect(find.byType(Sign2DigitalQuoteWorkItemCard), findsNWidgets(2));
+    expect(find.byType(Sign2DigitalPhotoSourceCard), findsNWidgets(2));
+    final shared = find.byKey(const Key('quote-attached-photos'));
+    expect(shared, findsOneWidget);
+    expect(find.descendant(of: shared, matching: find.byType(Sign2DigitalPhotoSourceCard)), findsNWidgets(2));
+    expect(find.descendant(of: find.byType(Sign2DigitalQuoteWorkItemCard),
+      matching: find.byType(Sign2DigitalPhotoSourceCard)), findsNothing);
   });
 
   testWidgets('Work Items camera opens source sheet before Photo AI', (tester) async {

@@ -29,6 +29,7 @@ import '../../../auth/data/mobile_auth_repository.dart';
 import '../widgets/sign2digital_quote_shadow_panel.dart';
 import '../../../clients/presentation/widgets/sign2digital_details_tabs.dart';
 import '../widgets/sign2digital_quote_work_item_card.dart';
+import '../../../jobs/presentation/widgets/sign2digital_photo_source_card.dart';
 import 'quote_preview_screen.dart';
 import 'add_signature_screen.dart';
 import 'document_signed_success_screen.dart';
@@ -73,6 +74,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   bool _editingDetails = false;
   bool _aiSelected = false;
   bool _openingPhotoAi = false;
+  bool _pickingAttachments = false;
   String? _nextQuoteNumber;
   bool _loadingNumber = false;
   bool _pickingDate = false;
@@ -102,6 +104,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
         ? widget.initialDraft.copy()
         : QuoteReviewSessionStore.load(widget.initialDraft.id) ??
             widget.initialDraft.copy();
+    _draft.flushPendingPhotos();
     _nextItemNumber = _draft.items.length;
     _clientCompany = ActiveCompanySession.companyId;
     final repository = _clientRepository;
@@ -175,6 +178,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   }
 
   void _updated() {
+    _draft.flushPendingPhotos();
     setState(() => _draft.approvedLocally = false);
     QuoteReviewSessionStore.save(_draft);
   }
@@ -859,6 +863,131 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     icon: const Icon(Icons.camera_alt_outlined, size: 18, color: AppColors.primary),
   );
 
+  Future<void> _pickQuotationPhotos({required bool camera}) async {
+    if (_pickingAttachments || _savingToServer || _frozenForSending) return;
+    final target = _draft;
+    final company = ActiveCompanySession.companyId;
+    final existing = target.attachedPhotos;
+    final countLeft = 12 - existing.length;
+    var bytesLeft = 1500000 - existing.fold<int>(0, (sum, encoded) => sum + base64Decode(encoded).length);
+    if (countLeft <= 0 || bytesLeft <= 0) {
+      _notice('A quotation supports up to 12 photos and 1.5 MB of images.');
+      return;
+    }
+    setState(() => _pickingAttachments = true);
+    bool valid() => mounted && identical(_draft, target) &&
+        company == ActiveCompanySession.companyId && !_savingToServer && !_frozenForSending;
+    try {
+      final picker = ImagePicker();
+      final List<XFile> files;
+      if (camera) {
+        final photo = await picker.pickImage(source: ImageSource.camera,
+          maxWidth: 900, maxHeight: 900, imageQuality: 55);
+        files = photo == null ? [] : [photo];
+      } else {
+        files = await picker.pickMultiImage(maxWidth: 900, maxHeight: 900, imageQuality: 55);
+      }
+      if (!valid()) return;
+      final added = <String>[];
+      for (final file in files) {
+        final bytes = await file.readAsBytes();
+        if (!valid()) return;
+        final jpeg = bytes.length >= 3 && bytes[0] == 255 && bytes[1] == 216 && bytes[2] == 255;
+        final png = bytes.length >= 8 && bytes[0] == 137 && bytes[1] == 80 && bytes[2] == 78 && bytes[3] == 71;
+        if ((!jpeg && !png) || bytes.length > 256000) {
+          _notice('Use JPEG or PNG photos under 250 KB.');
+          continue;
+        }
+        if (added.length >= countLeft || bytes.length > bytesLeft) {
+          _notice('A quotation supports up to 12 photos and 1.5 MB of images.');
+          break;
+        }
+        added.add(base64Encode(bytes));
+        bytesLeft -= bytes.length;
+      }
+      if (added.isNotEmpty && valid()) {
+        target.addAttachedPhotos(added);
+        _updated();
+      }
+    } catch (_) {
+      if (valid()) _notice(camera ? 'Unable to open the camera. Check camera permission.' : 'Unable to select images. Please try again.');
+    } finally {
+      if (mounted) setState(() => _pickingAttachments = false);
+    }
+  }
+
+  Future<void> _previewQuotationPhoto(List<String> bucket, int index) async {
+    final target = _draft;
+    final company = ActiveCompanySession.companyId;
+    final encoded = bucket[index];
+    final remove = await showDialog<bool>(context: context, builder: (dialogContext) => Sign2DigitalFormDialog(
+      title: const LocalizedUiText('Attached Photos'),
+      content: InteractiveViewer(child: Image.memory(base64Decode(encoded), fit: BoxFit.contain)),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext, true), child: const LocalizedUiText('Delete photo')),
+        TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const LocalizedUiText('Close')),
+      ],
+    ));
+    if (remove == true && mounted && identical(_draft, target) &&
+        company == ActiveCompanySession.companyId && !_savingToServer && !_frozenForSending &&
+        target.photoBuckets.any((photos) => identical(photos, bucket)) &&
+        index < bucket.length && bucket[index] == encoded) {
+      bucket.removeAt(index);
+      _updated();
+    }
+  }
+
+  Widget _quotationPhotoAttachments() {
+    final photos = [
+      for (final bucket in _draft.photoBuckets)
+        for (var index = 0; index < bucket.length; index++) (bucket: bucket, index: index),
+    ];
+    return Sign2DigitalQuoteShadowPanel(
+      key: const Key('quote-attached-photos'),
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const LocalizedUiText('Attached Photos', style: TextStyle(fontFamily: 'Inter',
+          fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.dark)),
+        const SizedBox(height: 15),
+        for (var start = 0; start < photos.length; start += 3) ...[
+          Row(children: [
+            for (var i = 0; i < 3; i++) ...[
+              if (i > 0) const SizedBox(width: 10),
+              Expanded(child: start + i < photos.length
+                ? InkWell(
+                    key: ValueKey('quote-attached-photo-${start + i}'),
+                    onTap: () => _previewQuotationPhoto(photos[start + i].bucket, photos[start + i].index),
+                    child: ClipRRect(borderRadius: BorderRadius.circular(10),
+                      child: Image.memory(base64Decode(photos[start + i].bucket[photos[start + i].index]),
+                        height: 80, fit: BoxFit.contain)))
+                : const SizedBox.shrink()),
+            ],
+          ]),
+          const SizedBox(height: 10),
+        ],
+        IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(child: Sign2DigitalPhotoSourceCard(
+            key: const Key('quote-attachments-upload'),
+            decoration: Sign2DigitalQuoteShadowPanel.decoration,
+            title: 'Upload', description: 'Choose existing photos',
+            iconAsset: 'assets/icons/cloud-upload-outlined.svg',
+            enabled: !_pickingAttachments && !_savingToServer && !_frozenForSending,
+            onTap: () => _pickQuotationPhotos(camera: false),
+          )),
+          const SizedBox(width: 16),
+          Expanded(child: Sign2DigitalPhotoSourceCard(
+            key: const Key('quote-attachments-camera'),
+            decoration: Sign2DigitalQuoteShadowPanel.decoration,
+            title: 'Camera', description: 'Take a photo',
+            iconAsset: 'assets/icons/camera-outlined.svg',
+            enabled: !_pickingAttachments && !_savingToServer && !_frozenForSending,
+            onTap: () => _pickQuotationPhotos(camera: true),
+          )),
+        ])),
+      ]),
+    );
+  }
+
   Widget _addItemAction() => SizedBox(
     width: double.infinity,
     height: 48,
@@ -1005,9 +1134,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                     key: ValueKey(_draft.items[i].id),
                     item: _draft.items[i], number: i + 1,
                     currency: _draft.currency, onChanged: _updated,
-                    remainingPhotoCount: 12 - _draft.items.fold<int>(0, (sum, item) => sum + item.photos.length),
-                    remainingPhotoBytes: 1500000 - _draft.items.expand((item) => item.photos)
-                        .fold<int>(0, (sum, encoded) => sum + base64Decode(encoded).length),
+                    showPhotoAttachments: false,
                   ),
                 ],
               const SizedBox(height: 16),
@@ -1015,6 +1142,8 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
               ])),
             ]),
           ),
+          const SizedBox(height: 20),
+          _quotationPhotoAttachments(),
           const SizedBox(height: 20),
           _pricingRow('Subtotal', _draft.subtotalMinor == null
               ? (_draft.items.isEmpty ? quoteMoney(0, _draft.currency) : AppStrings.of(context).format('{amount} (partial)', {'amount': quoteMoney(_draft.validSubtotalMinor, _draft.currency)}))

@@ -16,6 +16,7 @@ class Sign2DigitalQuoteWorkItemCard extends StatefulWidget {
     super.key, required this.item, required this.number,
     required this.currency, required this.onChanged,
     this.remainingPhotoCount = 12, this.remainingPhotoBytes = 1500000,
+    this.showPhotoAttachments = true,
   });
   final QuoteReviewWorkItem item;
   final int number;
@@ -23,6 +24,7 @@ class Sign2DigitalQuoteWorkItemCard extends StatefulWidget {
   final VoidCallback onChanged;
   final int remainingPhotoCount;
   final int remainingPhotoBytes;
+  final bool showPhotoAttachments;
 
   @override
   State<Sign2DigitalQuoteWorkItemCard> createState() => _Sign2DigitalQuoteWorkItemCardState();
@@ -221,6 +223,7 @@ class _Sign2DigitalQuoteWorkItemCardState extends State<Sign2DigitalQuoteWorkIte
             },
           ),
         ],
+        if (widget.showPhotoAttachments) ...[
         if (item.photos.isNotEmpty) ...[
           const SizedBox(height: 15),
           for (var start = 0; start < item.photos.length; start += 3) ...[
@@ -256,6 +259,7 @@ class _Sign2DigitalQuoteWorkItemCardState extends State<Sign2DigitalQuoteWorkIte
             enabled: !_picking, onTap: () => _pickPhotos(camera: true),
           )),
         ])),
+        ],
       ],
     );
   }

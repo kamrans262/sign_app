@@ -318,6 +318,7 @@ class QuoteReviewDraft {
     this.depositBasisPoints = 0,
     this.depositFixedMinor,
     required this.items,
+    List<String>? pendingPhotos,
     this.terms = '',
     this.billingAddress = '', this.clientEmail = '', this.clientPhone = '',
     this.validUntil, this.payment,
@@ -327,7 +328,7 @@ class QuoteReviewDraft {
     this.serverRevision,
     this.sourceMethod = 'manual',
     this.serverStatus = 'draft',
-  });
+  }) : pendingPhotos = List<String>.of(pendingPhotos ?? const []);
 
   final String id;
   String? clientId;
@@ -343,6 +344,25 @@ class QuoteReviewDraft {
   int depositBasisPoints;
   int? depositFixedMinor;
   final List<QuoteReviewWorkItem> items;
+  // Photos captured before the first work item exists. The existing server
+  // contract stores photos on items, so flush these once an item is available.
+  final List<String> pendingPhotos;
+  List<List<String>> get photoBuckets => [for (final item in items) item.photos, pendingPhotos];
+  List<String> get attachedPhotos => photoBuckets.expand((photos) => photos).toList();
+  void addAttachedPhotos(Iterable<String> photos) {
+    if (items.isEmpty) {
+      pendingPhotos.addAll(photos);
+    } else {
+      items.first.photos.addAll(photos);
+    }
+  }
+
+  void flushPendingPhotos() {
+    if (items.isEmpty || pendingPhotos.isEmpty) return;
+    items.first.photos.addAll(pendingPhotos);
+    pendingPhotos.clear();
+  }
+
   String terms;
   String billingAddress;
   String clientEmail;
@@ -526,7 +546,7 @@ class QuoteReviewDraft {
     quoteNumber: quoteNumber, date: date, currency: currency,
     vatBasisPoints: vatBasisPoints, vatConfirmed: vatConfirmed,
     depositBasisPoints: depositBasisPoints, depositFixedMinor: depositFixedMinor,
-    items: items.map((item) => item.copy()).toList(), terms: terms,
+    items: items.map((item) => item.copy()).toList(), pendingPhotos: pendingPhotos, terms: terms,
     billingAddress: billingAddress, clientEmail: clientEmail,
     clientPhone: clientPhone, validUntil: validUntil, payment: payment?.copy(),
     isDemo: isDemo, approvedLocally: approvedLocally,
