@@ -39,6 +39,10 @@ import '../../domain/quote_signature_draft.dart';
 import '../../domain/quote_tracking_home_session.dart';
 import '../../../../core/services/sign_api_client.dart';
 import 'create_quote_screen.dart';
+import 'quote_ai_processing_screen.dart';
+import '../../domain/quote_draft_input.dart';
+import '../../domain/quote_preparation_service.dart';
+import '../../services/remote_quote_preparation_service.dart';
 import '../../../support/presentation/widgets/support_ai_prompt_hint.dart';
 
 /// UI-only quote review and pricing. No invented AI values or server approval.
@@ -49,6 +53,7 @@ class ReviewQuoteScreen extends StatefulWidget {
     this.clientRepository,
     this.allowAiCreation = false,
     this.pickPhotoAiImage,
+    this.photoAiService,
   });
   final QuoteReviewDraft initialDraft;
   final ValueChanged<QuoteReviewDraft>? onSaved;
@@ -59,6 +64,7 @@ class ReviewQuoteScreen extends StatefulWidget {
   final ClientRepository? clientRepository;
   final bool allowAiCreation;
   final Future<XFile?> Function(ImageSource source)? pickPhotoAiImage;
+  final QuotePreparationService? photoAiService;
 
   @override
   State<ReviewQuoteScreen> createState() => _ReviewQuoteScreenState();
@@ -490,20 +496,20 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     final currency = _draft.currency;
     _openingPhotoAi = true;
     try {
-      final source = await CreateQuoteScreen.choosePhotoSource(context);
-      if (source == null || !mounted || company != ActiveCompanySession.companyId) return;
-      final selected = await CreateQuoteScreen.readSourcePhoto(source, pickImage: widget.pickPhotoAiImage);
+      final selected = await CreateQuoteScreen.readSourcePhoto(ImageSource.camera, pickImage: widget.pickPhotoAiImage);
       if (selected == null || !mounted || company != ActiveCompanySession.companyId ||
           _draft.currency != currency || _savingToServer || _frozenForSending) return;
       final generated = await Sign2DigitalNavigation.push<QuoteReviewDraft>(
         context, MaterialPageRoute<QuoteReviewDraft>(
-          builder: (_) => CreateQuoteScreen(
-            photoOnly: true, returnToReview: true,
-            initialPhoto: selected, pickImage: widget.pickPhotoAiImage,
-            clientId: _draft.clientId, jobId: _draft.jobId, companyId: _draft.companyId,
-            clientName: _draft.clientName, clientEmail: _draft.clientEmail,
-            clientPhone: _draft.clientPhone, clientAddress: _draft.billingAddress,
-            photoEstimateCurrency: currency,
+          builder: (_) => QuoteAiProcessingScreen(
+            input: QuoteDraftInput(method: QuoteInputMethod.handwrittenPhoto,
+              createdAt: DateTime.now(), photoEstimate: true, photoCurrency: currency,
+              photoPath: selected.path, clientId: _draft.clientId, jobId: _draft.jobId,
+              companyId: _draft.companyId, clientName: _draft.clientName,
+              clientEmail: _draft.clientEmail, clientPhone: _draft.clientPhone,
+              clientAddress: _draft.billingAddress),
+            service: widget.photoAiService ?? RemoteQuotePreparationService(),
+            returnDraft: true, directPhoto: true, sourcePhotoBytes: selected.bytes,
           ),
         ),
       );

@@ -200,30 +200,16 @@ void main() {
     },
   );
 
-  testWidgets('Photo method displays reusable full-width upload card', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(home: CreateQuoteScreen(pickImage: (source) async => null)),
-    );
+  testWidgets('Photo AI opens camera directly and cancelling leaves form unchanged', (tester) async {
+    ImageSource? source;
+    await tester.pumpWidget(MaterialApp(home: CreateQuoteScreen(
+      pickImage: (value) async { source = value; return null; },
+    )));
     await tester.tap(find.byKey(const Key('quote-method-photo')));
-    await tester.pump();
-    expect(find.byKey(const Key('quote-photo-upload')), findsOneWidget);
-    expect(tester.getTopLeft(find.byKey(const Key('quote-photo-upload'))).dy,
-        greaterThan(tester.getBottomLeft(find.byKey(const Key('quote-method-photo'))).dy));
-    expect(tester.getBottomLeft(find.byKey(const Key('quote-photo-upload'))).dy,
-        lessThanOrEqualTo(tester.getTopLeft(find.byKey(const Key('quote-method-manual'))).dy));
-    expect(find.text('Upload Image'), findsOneWidget);
-    expect(find.text('Photo AI'), findsOneWidget);
-    expect(find.text('Photo of handwritten Notes'), findsNothing);
-    expect(find.byKey(const Key('quote-method-photo-estimate')), findsNothing);
-    expect(find.byKey(const Key('quote-photo-context')), findsOneWidget);
-    expect(find.text('Enter Prompt here'), findsNothing);
-    expect(find.text('Project Details'), findsNothing);
-    await tester.ensureVisible(find.byKey(const Key('quote-photo-upload')));
-    await tester.tap(find.byKey(const Key('quote-photo-upload')));
     await tester.pumpAndSettle();
-    expect(find.text('Choose from Gallery'), findsOneWidget);
-    await tester.tap(find.text('Choose from Gallery'));
-    await tester.pumpAndSettle();
+    expect(source, ImageSource.camera);
+    expect(find.text('Choose from Gallery'), findsNothing);
+    expect(find.byKey(const Key('quote-photo-context')), findsNothing);
     expect(find.byKey(const Key('quote-remove-photo')), findsNothing);
   });
 
@@ -241,19 +227,7 @@ void main() {
       onInputPrepared: (input) => captured = input,
     )));
     await tester.tap(find.byKey(const Key('quote-method-photo')));
-    await tester.pump();
-    await tester.ensureVisible(find.byKey(const Key('quote-photo-upload')));
-    await tester.tap(find.byKey(const Key('quote-photo-upload')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Choose from Gallery'));
-    // The injected XFile bytes complete without native file-system I/O.
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byKey(const Key('quote-remove-photo')), findsOneWidget);
-    expect(find.text('Change Image'), findsOneWidget);
-    await tester.ensureVisible(find.byKey(const Key('quote-generate-draft')));
-    await tester.tap(find.byKey(const Key('quote-generate-draft')));
-    await tester.pump();
     expect(captured?.method, QuoteInputMethod.handwrittenPhoto);
     expect(captured?.photoPath, path);
     expect(captured?.photoEstimate, isTrue);

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:sign2digital/features/quotes/presentation/screens/quote_ai_processing_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -105,7 +106,7 @@ void main() {
       matching: find.byType(Sign2DigitalPhotoSourceCard)), findsNothing);
   });
 
-  testWidgets('Work Items camera opens source sheet before Photo AI', (tester) async {
+  testWidgets('Work Items camera captures directly then opens analysis', (tester) async {
     tester.view.physicalSize = const Size(430, 932);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -129,22 +130,16 @@ void main() {
     await tester.ensureVisible(icon);
     await tester.tap(icon);
     await tester.pumpAndSettle();
-    expect(find.text('Take a Photo'), findsOneWidget);
-    expect(find.text('Choose from Gallery'), findsOneWidget);
+    expect(pickedSource, ImageSource.camera);
+    expect(find.text('Choose from Gallery'), findsNothing);
     expect(find.byType(CreateQuoteScreen), findsNothing);
-    await tester.tap(find.text('Choose from Gallery'));
-    await tester.pumpAndSettle();
-    expect(pickedSource, ImageSource.gallery);
-    expect(find.byKey(const Key('quote-photo-upload')), findsOneWidget);
-    expect(find.byKey(const Key('quote-remove-photo')), findsOneWidget);
-    expect(find.byKey(const Key('quote-method-voice')), findsNothing);
-    expect(find.byKey(const Key('quote-method-text')), findsNothing);
-    final route = tester.widget<CreateQuoteScreen>(find.byType(CreateQuoteScreen));
-    expect(route.photoOnly, isTrue);
-    expect(route.initialPhoto?.path, '/test/work-photo.png');
-    expect(route.returnToReview, isTrue);
-    expect(route.photoEstimateCurrency, 'CHF');
-    Navigator.of(tester.element(find.byType(CreateQuoteScreen))).pop(
+    final route = tester.widget<QuoteAiProcessingScreen>(find.byType(QuoteAiProcessingScreen));
+    expect(route.directPhoto, isTrue);
+    expect(route.input?.photoPath, '/test/work-photo.png');
+    expect(route.returnDraft, isTrue);
+    expect(route.input?.photoCurrency, 'CHF');
+    expect(route.sourcePhotoBytes, bytes);
+    Navigator.of(tester.element(find.byType(QuoteAiProcessingScreen))).pop(
       QuoteReviewDraft(id: 'generated', date: DateTime(2026, 12, 13), currency: 'CHF',
         items: [QuoteReviewWorkItem(id: 'suggested', title: 'Generated work',
           description: '', quantity: '1', unitPrice: '120')]));

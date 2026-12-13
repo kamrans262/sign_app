@@ -254,6 +254,10 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
 
   void _select(QuoteInputMethod method) {
     FocusManager.instance.primaryFocus?.unfocus();
+    if (method == QuoteInputMethod.handwrittenPhoto) {
+      _choosePhoto();
+      return;
+    }
     setState(() => _method = method);
     // Voice card interaction opens the recorder immediately.
     if (method == QuoteInputMethod.voice) {
@@ -302,14 +306,15 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
     if (_pickingImage || !mounted) return;
     _pickingImage = true;
     try {
-      final source = await CreateQuoteScreen.choosePhotoSource(context);
-      if (source == null || !mounted) return;
-      final selected = await CreateQuoteScreen.readSourcePhoto(source, pickImage: widget.pickImage);
-      if (selected == null || !mounted) return;
+      final company = ActiveCompanySession.companyId;
+      final selected = await CreateQuoteScreen.readSourcePhoto(ImageSource.camera, pickImage: widget.pickImage);
+      if (selected == null || !mounted || company != ActiveCompanySession.companyId) return;
       setState(() {
+        _method = QuoteInputMethod.handwrittenPhoto;
         _selectedImagePath = selected.path;
         _selectedImageBytes = selected.bytes;
       });
+      await _generate();
     } on FormatException catch (error) {
       _message(error.message);
     } catch (_) {
@@ -416,6 +421,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
       MaterialPageRoute<QuoteReviewDraft>(
         builder: (_) => QuoteAiProcessingScreen(
           input: prepared, service: service, returnDraft: widget.returnToReview,
+          directPhoto: prepared.photoEstimate, sourcePhotoBytes: prepared.photoEstimate ? _selectedImageBytes : null,
         ),
       ),
     );
@@ -643,7 +649,9 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
           padding: const EdgeInsets.only(bottom: 12),
           child: _inlineInput == null ? _inputContent() :
             QuoteAiProcessingScreen(input: _inlineInput, service: _inlineService,
-              embedded: true, returnDraft: true, onDraftReady: widget.onDraftReady),
+              embedded: true, returnDraft: true, onDraftReady: widget.onDraftReady,
+               directPhoto: _inlineInput?.photoEstimate ?? false,
+               sourcePhotoBytes: (_inlineInput?.photoEstimate ?? false) ? _selectedImageBytes : null),
         )),
         Padding(
           padding: const EdgeInsets.fromLTRB(0, 12, 0, 24),

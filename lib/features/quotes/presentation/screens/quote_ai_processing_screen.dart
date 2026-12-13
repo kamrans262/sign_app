@@ -1,5 +1,8 @@
 import '../../../../core/navigation/sign2digital_navigation.dart';
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+import '../../../../core/services/active_company_session.dart';
 
 import 'package:flutter/material.dart';
 import 'package:sign2digital/core/localization/localized_ui_text.dart';
@@ -33,6 +36,8 @@ class QuoteAiProcessingScreen extends StatefulWidget {
     this.returnDraft = false,
     this.embedded = false,
     this.onDraftReady,
+    this.directPhoto = false,
+    this.sourcePhotoBytes,
   });
 
   /// The real source gathered on Create Quote.
@@ -50,6 +55,8 @@ class QuoteAiProcessingScreen extends StatefulWidget {
   final ValueChanged<QuoteReviewDraft>? onQuoteApproved;
   final bool returnDraft;
   final bool embedded;
+  final bool directPhoto;
+  final Uint8List? sourcePhotoBytes;
   final ValueChanged<QuoteReviewDraft>? onDraftReady;
 
   @override
@@ -61,6 +68,8 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
   StreamSubscription<QuotePreparationSnapshot>? _subscription;
   bool _showingDemo = false;
   int _generation = 0;
+  bool _autoOpening = false;
+  late final Object? _companyAtStart;
   QuoteReviewDraft? _reviewDraft;
   QuoteDraftInput? _currentInput;
   final TextEditingController _clarification = TextEditingController();
@@ -68,6 +77,8 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
   @override
   void initState() {
     super.initState();
+    // Bind before asynchronous analysis or any company switch.
+    _companyAtStart = ActiveCompanySession.companyId;
     _snapshot = widget.initialSnapshot ??
         ((widget.service != null && widget.input != null)
             ? const QuotePreparationSnapshot(stage: QuotePreparationStage.preparing)
@@ -87,6 +98,7 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
     }
     _subscription?.cancel();
     final generation = ++_generation;
+    _autoOpening = false;
     // The caller marks preparation active before pushing this route.
     // Do not notify the previous route during this widget's initState/build.
     setState(() {
@@ -113,6 +125,12 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
           }
           setState(() => _snapshot = snapshot);
           widget.onStageChanged?.call(snapshot.stage);
+          if (widget.directPhoto && snapshot.stage == QuotePreparationStage.completed && snapshot.items.isNotEmpty && !_autoOpening) {
+            _autoOpening = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && generation == _generation && ModalRoute.of(context)?.isCurrent == true && ActiveCompanySession.companyId == _companyAtStart) _openReview();
+            });
+          }
         },
         onError: (Object error, StackTrace trace) {
           if (!mounted || generation != _generation) {
@@ -206,6 +224,7 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
   }
 
   void _openReview() {
+    if (widget.directPhoto && ActiveCompanySession.companyId != _companyAtStart) return;
     if (!_showingDemo &&
         _snapshot.stage != QuotePreparationStage.completed) {
       return;
@@ -223,6 +242,9 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
     _reviewDraft ??= _showingDemo
         ? (widget.demoReviewDraft?.copy() ?? QuoteReviewDraft.figmaDemo())
         : QuoteReviewDraft.fromExtraction(_snapshot, _currentInput);
+    if (widget.directPhoto && widget.sourcePhotoBytes?.isNotEmpty == true && _reviewDraft!.attachedPhotos.isEmpty) {
+      _reviewDraft!.addAttachedPhotos([base64Encode(widget.sourcePhotoBytes!)]);
+    }
     // A selected default applies only to new quotes, unless the source
     // explicitly specified its currency. Do not convert existing amounts.
     if (!_showingDemo && _snapshot.currency == null) {
@@ -244,6 +266,10 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
       _reviewDraft!.terms = AppStrings.of(context).tr('This quotation is valid until the stated date. Work begins upon acceptance and receipt of the agreed deposit, where applicable. Additional work requires customer approval and may incur extra charges. Estimated schedules may change due to unforeseen circumstances or material availability. Payment follows the agreed terms. Applicable taxes are shown in the quotation.');
     }
     widget.onReviewStarted?.call();
+    if (widget.directPhoto) {
+      Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => ReviewQuoteScreen(initialDraft: _reviewDraft!, onApproved: widget.onQuoteApproved)));
+      return;
+    }
     Sign2DigitalNavigation.push<void>(context,MaterialPageRoute<void>(
       builder: (_) => ReviewQuoteScreen(
         initialDraft: _reviewDraft!, onApproved: widget.onQuoteApproved),
@@ -408,7 +434,7 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
                       child: const LocalizedUiText('Continue Quote'),
                     ),
                   ],
-                  if (completed) ...[
+                  if (completed && !widget.directPhoto) ...[
                     const Padding(
                       padding: EdgeInsets.only(bottom: 14),
                       child: Row(children: [
@@ -424,20 +450,20 @@ class _QuoteAiProcessingScreenState extends State<QuoteAiProcessingScreen> {
                       ]),
                     ),
                   ],
-                  if (_showingDemo ||
+                  if (!widget.directPhoto && (_showingDemo ||
                       _snapshot.fields.isNotEmpty ||
                       completed ||
-                      _snapshot.stage == QuotePreparationStage.partial)
+                      _snapshot.stage == QuotePreparationStage.partial))
                     Sign2DigitalExtractedInformationCard(
                       fields: _snapshot.fields,
                     ),
-                  if (canReview && (_currentInput?.photoEstimate ?? false)) ...[
+                  if (canReview && !widget.directPhoto && (_currentInput?.photoEstimate ?? false)) ...[
                     const SizedBox(height: 16),
                     const LocalizedUiText('Written prices are retained. Suggested CHF prices are indicative.',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontFamily: 'Inter', fontSize: 14)),
                   ],
-                  if (canReview) ...[
+                  if (canReview && !widget.directPhoto) ...[
                     const SizedBox(height: 25),
                     FilledButton(
                       key: const Key('quote-processing-review'),
