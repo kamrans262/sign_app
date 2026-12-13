@@ -52,107 +52,19 @@ class Sign2DigitalExtractedInfoRow extends StatelessWidget {
           final strings = AppStrings.of(context);
           var displayValue = field.value;
           if (field.id == 'ai-items') {
-            final match = RegExp(r'^(\d+) work items?
-            style: const TextStyle(fontFamily: 'Inter', fontSize: 14,
-                fontWeight: FontWeight.w500, height: 1.3,
-                color: AppColors.placeholder));
-          final stateIcon = _isWarning
-              ? Tooltip(
-                  message: AppStrings.of(context).tr('Missing or unclear detail'),
-                  child: Icon(Icons.account_circle_outlined,
-                    key: Key('quote-field-missing'), color: warning, size: 24),
-                )
-              : _isSuggested
-                  ? Tooltip(
-                      message: AppStrings.of(context).tr('AI extracted - not yet approved; confirm in Review Quote'),
-                      child: CircleAvatar(
-                        key: Key('quote-field-ai-extracted'), radius: 12,
-                        backgroundColor: AppColors.primary,
-                        child: Icon(Icons.check, size: 17, color: Colors.white)),
-                    )
-                  : Tooltip(
-                      message: AppStrings.of(context).tr('Verified by the supplying service'),
-                      child: CircleAvatar(radius: 12,
-                        backgroundColor: AppColors.primary,
-                        child: Icon(Icons.check, size: 17,
-                          color: Colors.white)),
-                    );
-          if (narrow) {
-            return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
-                children: [label, const SizedBox(height: 8), value])),
-              const SizedBox(width: 10),
-              stateIcon,
-            ]);
-          }
-          final labelWidth = (available * .37).clamp(104.0, 148.0);
-          return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-            SizedBox(width: labelWidth, child: label),
-            const SizedBox(width: 10),
-            Expanded(child: value),
-            const SizedBox(width: 12),
-            stateIcon,
-          ]);
-        }),
-      ),
-    );
-  }
-}
-).firstMatch(displayValue);
+            final match = RegExp(r'^(\d+) work items?$').firstMatch(displayValue);
             if (match != null) {
-              displayValue = strings.format(match[1] == '1' ? '{count} work item' : '{count} work items',
-                {'count': match[1]});
+              displayValue = strings.format(
+                match[1] == '1' ? '{count} work item' : '{count} work items',
+                {'count': match[1]},
+              );
             }
           } else if (field.id == 'ai-quantity') {
-            final match = RegExp(r'^(\d+) of (\d+) specified
-            style: const TextStyle(fontFamily: 'Inter', fontSize: 14,
-                fontWeight: FontWeight.w500, height: 1.3,
-                color: AppColors.placeholder));
-          final stateIcon = _isWarning
-              ? Tooltip(
-                  message: AppStrings.of(context).tr('Missing or unclear detail'),
-                  child: Icon(Icons.account_circle_outlined,
-                    key: Key('quote-field-missing'), color: warning, size: 24),
-                )
-              : _isSuggested
-                  ? Tooltip(
-                      message: AppStrings.of(context).tr('AI extracted - not yet approved; confirm in Review Quote'),
-                      child: CircleAvatar(
-                        key: Key('quote-field-ai-extracted'), radius: 12,
-                        backgroundColor: AppColors.primary,
-                        child: Icon(Icons.check, size: 17, color: Colors.white)),
-                    )
-                  : Tooltip(
-                      message: AppStrings.of(context).tr('Verified by the supplying service'),
-                      child: CircleAvatar(radius: 12,
-                        backgroundColor: AppColors.primary,
-                        child: Icon(Icons.check, size: 17,
-                          color: Colors.white)),
-                    );
-          if (narrow) {
-            return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
-                children: [label, const SizedBox(height: 8), value])),
-              const SizedBox(width: 10),
-              stateIcon,
-            ]);
-          }
-          final labelWidth = (available * .37).clamp(104.0, 148.0);
-          return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-            SizedBox(width: labelWidth, child: label),
-            const SizedBox(width: 10),
-            Expanded(child: value),
-            const SizedBox(width: 12),
-            stateIcon,
-          ]);
-        }),
-      ),
-    );
-  }
-}
-).firstMatch(displayValue);
-            if (match != null) displayValue = strings.format('{count} of {total} specified',
-              {'count': match[1], 'total': match[2]});
+            final match = RegExp(r'^(\d+) of (\d+) specified$').firstMatch(displayValue);
+            if (match != null) {
+              displayValue = strings.format('{count} of {total} specified',
+                {'count': match[1], 'total': match[2]});
+            }
           } else if (field.id == 'ai-price-warning') {
             displayValue = strings.tr(displayValue);
           }
