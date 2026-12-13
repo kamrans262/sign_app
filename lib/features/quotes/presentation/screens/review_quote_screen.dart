@@ -14,6 +14,7 @@ import '../../../../core/widgets/sign2digital_approved_confirmation.dart';
 import '../../../documents/data/remote_document_repository.dart';
 import '../../../documents/presentation/screens/document_details_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:sign2digital/core/localization/app_display_formats.dart';
 import 'package:sign2digital/core/localization/app_strings.dart';
 import 'package:sign2digital/core/localization/localized_ui_text.dart';
@@ -46,6 +47,7 @@ class ReviewQuoteScreen extends StatefulWidget {
     this.onSaved, this.onApproved, this.preferInitialDraft = false,
     this.clientRepository,
     this.allowAiCreation = false,
+    this.pickPhotoAiImage,
   });
   final QuoteReviewDraft initialDraft;
   final ValueChanged<QuoteReviewDraft>? onSaved;
@@ -55,6 +57,7 @@ class ReviewQuoteScreen extends StatefulWidget {
   final bool preferInitialDraft;
   final ClientRepository? clientRepository;
   final bool allowAiCreation;
+  final Future<XFile?> Function(ImageSource source)? pickPhotoAiImage;
 
   @override
   State<ReviewQuoteScreen> createState() => _ReviewQuoteScreenState();
@@ -483,10 +486,16 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     final currency = _draft.currency;
     _openingPhotoAi = true;
     try {
+      final source = await CreateQuoteScreen.choosePhotoSource(context);
+      if (source == null || !mounted || company != ActiveCompanySession.companyId) return;
+      final selected = await CreateQuoteScreen.readSourcePhoto(source, pickImage: widget.pickPhotoAiImage);
+      if (selected == null || !mounted || company != ActiveCompanySession.companyId ||
+          _draft.currency != currency || _savingToServer || _frozenForSending) return;
       final generated = await Sign2DigitalNavigation.push<QuoteReviewDraft>(
         context, MaterialPageRoute<QuoteReviewDraft>(
           builder: (_) => CreateQuoteScreen(
             photoOnly: true, returnToReview: true,
+            initialPhoto: selected, pickImage: widget.pickPhotoAiImage,
             clientId: _draft.clientId, jobId: _draft.jobId, companyId: _draft.companyId,
             clientName: _draft.clientName, clientEmail: _draft.clientEmail,
             clientPhone: _draft.clientPhone, clientAddress: _draft.billingAddress,
@@ -501,6 +510,10 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       _appendAiItems(generated);
       _itemsExpanded = true;
       _updated();
+    } on FormatException catch (error) {
+      _notice(error.message);
+    } catch (_) {
+      _notice('Unable to select photo. Please try again.');
     } finally {
       _openingPhotoAi = false;
     }

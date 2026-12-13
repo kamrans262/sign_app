@@ -40,6 +40,8 @@ import '../../../profile/data/document_preferences_repository.dart';
 import '../widgets/sign2digital_quote_input_method_card.dart';
 import '../widgets/sign2digital_temporary_ai_key_dialog.dart';
 
+typedef QuoteSourcePhoto = ({String path, Uint8List bytes});
+
 /// New, frontend-only Create Quote entry screen. No fabricated AI draft.
 /// The voice dialog is the SAME dialog that Create Job uses.
 class CreateQuoteScreen extends StatefulWidget {
@@ -61,6 +63,7 @@ class CreateQuoteScreen extends StatefulWidget {
     this.onDraftReady,
     this.photoEstimateCurrency,
     this.photoOnly = false,
+    this.initialPhoto,
   });
 
   final String? clientId;
@@ -79,7 +82,63 @@ class CreateQuoteScreen extends StatefulWidget {
   final String? photoEstimateCurrency;
   /// Reuse the existing Photo AI flow for adding work to an open quotation.
   final bool photoOnly;
+  final QuoteSourcePhoto? initialPhoto;
   final ValueChanged<QuoteReviewDraft>? onDraftReady;
+
+  /// Shared source chooser used by the normal Photo AI card and Work Items.
+  static Future<ImageSource?> choosePhotoSource(BuildContext context) {
+    return showSign2DigitalBottomSheet<ImageSource>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(
+                Icons.photo_camera_outlined,
+                color: AppColors.primary,
+              ),
+              title: const LocalizedUiText('Take a Photo'),
+              onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.photo_library_outlined,
+                color: AppColors.primary,
+              ),
+              title: const LocalizedUiText('Choose from Gallery'),
+              onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Future<QuoteSourcePhoto?> readSourcePhoto(ImageSource source, {
+    Future<XFile?> Function(ImageSource source)? pickImage,
+  }) async {
+      final selected = pickImage == null
+          ? await ImagePicker().pickImage(source: source, imageQuality: 85)
+          : await pickImage!(source);
+      if (selected == null) {
+        return null;
+      }
+      final lowerName = selected.name.toLowerCase();
+      if (!(lowerName.endsWith('.jpg') ||
+          lowerName.endsWith('.jpeg') ||
+          lowerName.endsWith('.png'))) {
+        throw const FormatException('Choose a JPG or PNG image.');
+      }
+      final bytes = await selected.readAsBytes();
+      if (bytes.isEmpty) {
+        throw const FormatException('The selected image is empty.');
+      }
+      if (bytes.length > 15 * 1024 * 1024) {
+        throw const FormatException('Select an image smaller than 15 MB.');
+      }
+    return (path: selected.path, bytes: bytes);
+  }
 
   /// Production entry: choose a client before editing the existing quote.
   static Future<void> openReview(BuildContext context, {
@@ -169,8 +228,8 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
   final TextEditingController _photoContext = TextEditingController();
   bool get _photoEstimate => _method == QuoteInputMethod.handwrittenPhoto;
   String? _savedAudioPath;
-  String? _selectedImagePath;
-  Uint8List? _selectedImageBytes;
+  late String? _selectedImagePath = widget.initialPhoto?.path;
+  late Uint8List? _selectedImageBytes = widget.initialPhoto?.bytes;
   bool _voiceDialogOpen = false;
   bool _pickingImage = false;
   bool _startingGeneration = false;
@@ -240,65 +299,16 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
   }
 
   Future<void> _choosePhoto() async {
-    if (_pickingImage || !mounted) {
-      return;
-    }
-    final source = await showSign2DigitalBottomSheet<ImageSource>(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(
-                Icons.photo_camera_outlined,
-                color: AppColors.primary,
-              ),
-              title: const LocalizedUiText('Take a Photo'),
-              onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(
-                Icons.photo_library_outlined,
-                color: AppColors.primary,
-              ),
-              title: const LocalizedUiText('Choose from Gallery'),
-              onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (source == null || !mounted) {
-      return;
-    }
+    if (_pickingImage || !mounted) return;
     _pickingImage = true;
     try {
-      final selected = widget.pickImage == null
-          ? await ImagePicker().pickImage(source: source, imageQuality: 85)
-          : await widget.pickImage!(source);
-      if (selected == null) {
-        return;
-      }
-      final lowerName = selected.name.toLowerCase();
-      if (!(lowerName.endsWith('.jpg') ||
-          lowerName.endsWith('.jpeg') ||
-          lowerName.endsWith('.png'))) {
-        throw const FormatException('Choose a JPG or PNG image.');
-      }
-      final bytes = await selected.readAsBytes();
-      if (bytes.isEmpty) {
-        throw const FormatException('The selected image is empty.');
-      }
-      if (bytes.length > 15 * 1024 * 1024) {
-        throw const FormatException('Select an image smaller than 15 MB.');
-      }
-      if (!mounted) {
-        return;
-      }
+      final source = await CreateQuoteScreen.choosePhotoSource(context);
+      if (source == null || !mounted) return;
+      final selected = await CreateQuoteScreen.readSourcePhoto(source, pickImage: widget.pickImage);
+      if (selected == null || !mounted) return;
       setState(() {
         _selectedImagePath = selected.path;
-        _selectedImageBytes = bytes;
+        _selectedImageBytes = selected.bytes;
       });
     } on FormatException catch (error) {
       _message(error.message);

@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sign2digital/core/localization/app_strings.dart';
 import 'package:sign2digital/core/widgets/sign2digital_header.dart';
@@ -76,7 +78,7 @@ void main() {
     expect(find.byKey(const ValueKey('quote-item-camera-camera-test')), findsOneWidget);
   });
 
-  testWidgets('Work Items heading opens existing Photo AI only flow', (tester) async {
+  testWidgets('Work Items camera opens source sheet before Photo AI', (tester) async {
     tester.view.physicalSize = const Size(430, 932);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -86,18 +88,33 @@ void main() {
         QuoteReviewWorkItem(id: 'existing', title: 'Existing work', description: '',
           quantity: '1', unitPrice: '50'),
       ]);
-    await tester.pumpWidget(MaterialApp(home: ReviewQuoteScreen(initialDraft: draft)));
+    ImageSource? pickedSource;
+    final bytes = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6j2EAAAAASUVORK5CYII=');
+    await tester.pumpWidget(MaterialApp(home: ReviewQuoteScreen(initialDraft: draft,
+      pickPhotoAiImage: (source) async {
+        pickedSource = source;
+        return XFile.fromData(bytes, path: '/test/work-photo.png', name: 'work-photo.png', mimeType: 'image/png');
+      },
+    )));
     final icon = find.byKey(const Key('quote-work-items-photo-ai'));
     expect(icon, findsOneWidget);
     expect(tester.widget<IconButton>(icon).onPressed, isNotNull);
     await tester.ensureVisible(icon);
     await tester.tap(icon);
     await tester.pumpAndSettle();
+    expect(find.text('Take a Photo'), findsOneWidget);
+    expect(find.text('Choose from Gallery'), findsOneWidget);
+    expect(find.byType(CreateQuoteScreen), findsNothing);
+    await tester.tap(find.text('Choose from Gallery'));
+    await tester.pumpAndSettle();
+    expect(pickedSource, ImageSource.gallery);
     expect(find.byKey(const Key('quote-photo-upload')), findsOneWidget);
+    expect(find.byKey(const Key('quote-remove-photo')), findsOneWidget);
     expect(find.byKey(const Key('quote-method-voice')), findsNothing);
     expect(find.byKey(const Key('quote-method-text')), findsNothing);
     final route = tester.widget<CreateQuoteScreen>(find.byType(CreateQuoteScreen));
     expect(route.photoOnly, isTrue);
+    expect(route.initialPhoto?.path, '/test/work-photo.png');
     expect(route.returnToReview, isTrue);
     expect(route.photoEstimateCurrency, 'CHF');
     Navigator.of(tester.element(find.byType(CreateQuoteScreen))).pop(
