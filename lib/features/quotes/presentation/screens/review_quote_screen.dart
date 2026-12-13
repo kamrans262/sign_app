@@ -69,6 +69,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   bool _savingToServer = false;
   bool _editingDetails = false;
   bool _aiSelected = false;
+  bool _openingPhotoAi = false;
   String? _nextQuoteNumber;
   bool _loadingNumber = false;
   bool _pickingDate = false;
@@ -443,6 +444,22 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   void _applyAiDraft(QuoteReviewDraft generated) {
     if (!mounted || !_aiSelected || _savingToServer ||
         _clientCompany != ActiveCompanySession.companyId) return;
+    _appendAiItems(generated);
+      if (generated.vatConfirmed) {
+        _draft.vatBasisPoints = generated.vatBasisPoints;
+        _draft.vatConfirmed = true;
+      }
+      if (generated.validUntil != null) _draft.validUntil = generated.validUntil;
+      if (generated.terms.trim().isNotEmpty) _draft.terms = generated.terms;
+      _draft.sourceMethod = generated.sourceMethod;
+      _itemsExpanded = true;
+      _updated();
+    setState(() => _aiSelected = false);
+  }
+
+  // Shared item merge; the section shortcut leaves existing financial and
+  // customer details untouched and never replaces populated work items.
+  void _appendAiItems(QuoteReviewDraft generated) {
       _draft.items.removeWhere((item) => item.title.trim().isEmpty &&
         item.description.trim().isEmpty && item.unitPrice.trim().isEmpty &&
         item.photos.isEmpty && item.otherFields.isEmpty &&
@@ -456,16 +473,37 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
           dimensions: item.dimensions, unitPrice: item.unitPrice, photos: item.photos,
           otherFields: item.otherFields, unresolvedOtherFields: item.unresolvedOtherFields));
       }
-      if (generated.vatConfirmed) {
-        _draft.vatBasisPoints = generated.vatBasisPoints;
-        _draft.vatConfirmed = true;
-      }
-      if (generated.validUntil != null) _draft.validUntil = generated.validUntil;
-      if (generated.terms.trim().isNotEmpty) _draft.terms = generated.terms;
-      _draft.sourceMethod = generated.sourceMethod;
+  }
+
+  Future<void> _openWorkItemsPhotoAi() async {
+    if (_openingPhotoAi || _savingToServer || _editingDetails || _frozenForSending || _draft.isDemo) return;
+    if (_clientCompany != ActiveCompanySession.companyId) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final company = ActiveCompanySession.companyId;
+    final currency = _draft.currency;
+    _openingPhotoAi = true;
+    try {
+      final generated = await Sign2DigitalNavigation.push<QuoteReviewDraft>(
+        context, MaterialPageRoute<QuoteReviewDraft>(
+          builder: (_) => CreateQuoteScreen(
+            photoOnly: true, returnToReview: true,
+            clientId: _draft.clientId, jobId: _draft.jobId, companyId: _draft.companyId,
+            clientName: _draft.clientName, clientEmail: _draft.clientEmail,
+            clientPhone: _draft.clientPhone, clientAddress: _draft.billingAddress,
+            photoEstimateCurrency: currency,
+          ),
+        ),
+      );
+      if (!mounted || generated == null || generated.isDemo ||
+          generated.items.isEmpty || _savingToServer || _frozenForSending ||
+          company != ActiveCompanySession.companyId || _draft.currency != currency ||
+          generated.currency != currency) return;
+      _appendAiItems(generated);
       _itemsExpanded = true;
       _updated();
-    setState(() => _aiSelected = false);
+    } finally {
+      _openingPhotoAi = false;
+    }
   }
 
   void _addItem() {
@@ -797,6 +835,17 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.primary),
   );
 
+  Widget _workItemsPhotoAiAction() => IconButton(
+    key: const Key('quote-work-items-photo-ai'),
+    tooltip: AppStrings.of(context).tr('Photo AI'),
+    onPressed: _savingToServer || _frozenForSending || _draft.isDemo
+        ? null : _openWorkItemsPhotoAi,
+    visualDensity: VisualDensity.compact,
+    padding: EdgeInsets.zero,
+    constraints: const BoxConstraints(minWidth: 40, minHeight: 44),
+    icon: const Icon(Icons.camera_alt_outlined, size: 18, color: AppColors.primary),
+  );
+
   Widget _addItemAction() => SizedBox(
     width: double.infinity,
     height: 48,
@@ -920,7 +969,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
           Sign2DigitalQuoteShadowPanel(
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _panelHeader('Work Items', null, expanded: _itemsExpanded,
+              _panelHeader('Work Items', _workItemsPhotoAiAction(), expanded: _itemsExpanded,
                 toggleKey: const Key('quote-items-toggle'),
                 onToggle: () { FocusManager.instance.primaryFocus?.unfocus(); setState(() => _itemsExpanded = !_itemsExpanded); }),
               if (!_itemsExpanded)

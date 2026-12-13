@@ -64,17 +64,49 @@ void main() {
     }
   });
 
-  testWidgets('work item exposes direct camera shortcut and existing photo options', (tester) async {
+  testWidgets('individual work item retains photo attachment controls only', (tester) async {
     final item = QuoteReviewWorkItem(id: 'camera-test', title: 'Tap', description: '',
       quantity: '1', unitPrice: '50');
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(
       child: Sign2DigitalQuoteWorkItemCard(item: item, number: 1, currency: 'CHF', onChanged: () {}),
     ))));
     final shortcut = find.byKey(const ValueKey('quote-item-camera-shortcut-camera-test'));
-    expect(shortcut, findsOneWidget);
-    expect(tester.widget<IconButton>(shortcut).onPressed, isNotNull);
+    expect(shortcut, findsNothing);
     expect(find.byKey(const ValueKey('quote-item-upload-camera-test')), findsOneWidget);
     expect(find.byKey(const ValueKey('quote-item-camera-camera-test')), findsOneWidget);
+  });
+
+  testWidgets('Work Items heading opens existing Photo AI only flow', (tester) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final draft = QuoteReviewDraft(id: 'photo-ai-header', date: DateTime(2026, 12, 13),
+      currency: 'CHF', items: [
+        QuoteReviewWorkItem(id: 'existing', title: 'Existing work', description: '',
+          quantity: '1', unitPrice: '50'),
+      ]);
+    await tester.pumpWidget(MaterialApp(home: ReviewQuoteScreen(initialDraft: draft)));
+    final icon = find.byKey(const Key('quote-work-items-photo-ai'));
+    expect(icon, findsOneWidget);
+    expect(tester.widget<IconButton>(icon).onPressed, isNotNull);
+    await tester.ensureVisible(icon);
+    await tester.tap(icon);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('quote-photo-upload')), findsOneWidget);
+    expect(find.byKey(const Key('quote-method-voice')), findsNothing);
+    expect(find.byKey(const Key('quote-method-text')), findsNothing);
+    final route = tester.widget<CreateQuoteScreen>(find.byType(CreateQuoteScreen));
+    expect(route.photoOnly, isTrue);
+    expect(route.returnToReview, isTrue);
+    expect(route.photoEstimateCurrency, 'CHF');
+    Navigator.of(tester.element(find.byType(CreateQuoteScreen))).pop(
+      QuoteReviewDraft(id: 'generated', date: DateTime(2026, 12, 13), currency: 'CHF',
+        items: [QuoteReviewWorkItem(id: 'suggested', title: 'Generated work',
+          description: '', quantity: '1', unitPrice: '120')]));
+    await tester.pumpAndSettle();
+    expect(find.text('Existing work'), findsOneWidget);
+    expect(find.text('Generated work'), findsOneWidget);
   });
 
   testWidgets('quote client contact import reviews and saves one client before opening quote', (tester) async {

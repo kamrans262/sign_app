@@ -60,6 +60,7 @@ class CreateQuoteScreen extends StatefulWidget {
     this.embedded = false,
     this.onDraftReady,
     this.photoEstimateCurrency,
+    this.photoOnly = false,
   });
 
   final String? clientId;
@@ -76,6 +77,8 @@ class CreateQuoteScreen extends StatefulWidget {
   final bool returnToReview;
   final bool embedded;
   final String? photoEstimateCurrency;
+  /// Reuse the existing Photo AI flow for adding work to an open quotation.
+  final bool photoOnly;
   final ValueChanged<QuoteReviewDraft>? onDraftReady;
 
   /// Production entry: choose a client before editing the existing quote.
@@ -160,7 +163,8 @@ class CreateQuoteScreen extends StatefulWidget {
 }
 
 class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
-  QuoteInputMethod _method = QuoteInputMethod.voice;
+  late QuoteInputMethod _method = widget.photoOnly
+      ? QuoteInputMethod.handwrittenPhoto : QuoteInputMethod.voice;
   final TextEditingController _description = TextEditingController();
   final TextEditingController _photoContext = TextEditingController();
   bool get _photoEstimate => _method == QuoteInputMethod.handwrittenPhoto;
@@ -450,6 +454,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
   Widget _inputContent() => Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (!widget.photoOnly) ...[
                         Sign2DigitalQuoteInputMethodCard(
                           key: const Key('quote-method-voice'),
                           label: 'Voice',
@@ -527,6 +532,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                           ),
                         ],
                         if (_method == QuoteInputMethod.text) const SizedBox(height: 20),
+                        ],
                         Sign2DigitalQuoteInputMethodCard(
                           key: const Key('quote-method-photo'),
                           label: 'Photo AI',
@@ -605,7 +611,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                           ),
                         ],
                         if (_method == QuoteInputMethod.handwrittenPhoto) const SizedBox(height: 20),
-                        if (!widget.returnToReview) Sign2DigitalQuoteInputMethodCard(
+                        if (!widget.returnToReview && !widget.photoOnly) Sign2DigitalQuoteInputMethodCard(
                           key: const Key('quote-method-manual'),
                           label: 'Create Quote Manually',
                           description: 'Enter work items and pricing without AI',
@@ -659,7 +665,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
         child: Column(
           children: [
             Sign2DigitalHeader(
-              translateTitle: true, title: 'Create Quote',
+              translateTitle: true, title: widget.photoOnly ? 'Photo AI' : 'Create Quote',
               onBack: () => Navigator.of(context).maybePop(),
               trailing: const SupportAiPromptHint(module: 'quotes'),
             ),

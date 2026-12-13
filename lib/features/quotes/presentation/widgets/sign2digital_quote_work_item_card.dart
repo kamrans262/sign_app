@@ -167,16 +167,6 @@ class _Sign2DigitalQuoteWorkItemCardState extends State<Sign2DigitalQuoteWorkIte
                   border: InputBorder.none),
             ),
           ])),
-          const SizedBox(width: 4),
-          IconButton(
-            key: ValueKey('quote-item-camera-shortcut-${item.id}'),
-            tooltip: AppStrings.of(context).tr('Take a photo'),
-            onPressed: _picking ? null : () => _pickPhotos(camera: true),
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 40, minHeight: 44),
-            icon: const Icon(Icons.camera_alt_outlined, size: 18, color: AppColors.primary),
-          ),
         ]),
         const SizedBox(height: 15),
         _inputRow([
