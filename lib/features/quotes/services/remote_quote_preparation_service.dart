@@ -79,7 +79,8 @@ class RemoteQuotePreparationService implements QuotePreparationService {
       throw const SignApiException('Invalid AI extraction response.');
     }
     final snapshot=data['snapshot'] as Map<String,dynamic>;
-    if (input.photoEstimate && snapshot['pricing_basis'] != 'indicative_ai_estimate') {
+    if (input.photoEstimate && snapshot['pricing_basis'] !=
+        (input.photoCurrency == null ? 'indicative_ai_estimate' : 'unified_photo_ai')) {
       throw const SignApiException('Photo estimation requires the updated server.');
     }
     if (snapshot['stage'] == 'needs_clarification' &&
