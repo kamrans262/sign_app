@@ -765,15 +765,26 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(AppStrings.of(sheet).tr(index == null ? 'Add Additional Item' : 'Edit invoice item'),
-                    key: const Key('invoice-item-editor-title'),
-                    style: const TextStyle(fontFamily: 'Inter',
-                      fontSize: 18, color: AppColors.dark,
-                      fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 15),
-                  if (index == null && _canImportExpense) ...[
-                    TextButton.icon(
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(child: Text(
+                        AppStrings.of(sheet).tr(index == null ? 'Add Additional Item' : 'Edit invoice item'),
+                        key: const Key('invoice-item-editor-title'),
+                        style: const TextStyle(fontFamily: 'Inter',
+                          fontSize: 18, color: AppColors.dark,
+                          fontWeight: FontWeight.w600),
+                      )),
+                      if (index == null && _canImportExpense) ...[
+                        const SizedBox(width: 8),
+                        Flexible(child:
+                      TextButton.icon(
                       key: const Key('invoice-add-expense'),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                        minimumSize: const Size(0, 44),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
                       onPressed: picking ? null : () async {
                         update(() { picking = true; error = null; });
                         try {
@@ -802,15 +813,20 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                           if (sheet.mounted) update(() => picking = false);
                         }
                       },
-                      icon: const Icon(Icons.receipt_outlined, color: AppColors.primary),
+                      icon: const Icon(Icons.receipt_outlined, color: AppColors.primary, size: 18),
                       label: const LocalizedUiText('Add Expense',
                         style: TextStyle(color: AppColors.primary,
-                          fontFamily: 'Inter', fontWeight: FontWeight.w600)),
-                    ),
-                    if (expenseLoaded)
-                      const LocalizedUiText('Review the expense amount and invoice VAT before adding.',
-                        style: TextStyle(fontFamily: 'Inter', fontSize: 12,
-                          color: AppColors.secondaryText)),
+                          fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w600)),
+                    )
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 15),
+                  if (expenseLoaded) ...[
+                    const LocalizedUiText('Review the expense amount and invoice VAT before adding.',
+                      style: TextStyle(fontFamily: 'Inter', fontSize: 12,
+                        color: AppColors.secondaryText)),
                     const SizedBox(height: 12),
                   ],
                   KeyedSubtree(key: ValueKey(fieldRevision), child: Column(
