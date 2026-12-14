@@ -27,6 +27,8 @@ import '../../../labour/data/demo_labour_repository.dart';
 import '../../../labour/data/remote_labour_repository.dart';
 import '../../../labour/domain/labour_entry.dart';
 import '../../../reminders/presentation/screens/reminders_screen.dart';
+import '../../../reminders/presentation/screens/add_reminder_screen.dart';
+import '../../../reminders/domain/reminder_record.dart';
 import '../../../reminders/presentation/screens/notification_inbox_screen.dart';
 import '../../../documents/presentation/screens/documents_screen.dart';
 import '../../../quotes/domain/quote_tracking_home_session.dart';
@@ -472,6 +474,24 @@ class _ClientsScreenState extends State<ClientsScreen> with WidgetsBindingObserv
     if (mounted) setState(() => _homeRevision++);
   }
 
+  Future<void> _createReminderFromHome() async {
+    final signedIn = MobileAuthRepository.shared.isSignedIn;
+    final company = ActiveCompanySession.companyId;
+    final repository = RemindersScreen.repositoryForSession(signedIn);
+    final reminder = await Sign2DigitalNavigation.open<ReminderRecord>(
+      context, const AddReminderScreen());
+    if (!mounted || reminder == null) return;
+    if (signedIn != MobileAuthRepository.shared.isSignedIn ||
+        company != ActiveCompanySession.companyId) return;
+    try {
+      await repository.saveReminder(reminder);
+      _notifyHome(signedIn ? 'Reminder saved.' : 'Reminder saved locally (demo only).');
+    } catch (_) {
+      _notifyHome('Unable to save reminder. Please try again.');
+    }
+    if (mounted) setState(() => _homeRevision++);
+  }
+
   Future<void> _createTimeFromHome() async {
     if (!ActiveCompanySession.canWrite('labour')) return;
     final remote = MobileAuthRepository.shared.isSignedIn;
@@ -534,7 +554,7 @@ class _ClientsScreenState extends State<ClientsScreen> with WidgetsBindingObserv
       HomeAction.invoices || HomeAction.createInvoice => 'invoices',
       HomeAction.expenses || HomeAction.addExpense => 'expenses',
       HomeAction.addTime => 'labour',
-      HomeAction.reminders => null,
+      HomeAction.reminders || HomeAction.setReminder => null,
     };
     if (required != null && !ActiveCompanySession.can(
       required, const <HomeAction>{HomeAction.createQuote, HomeAction.newJob,
@@ -581,6 +601,8 @@ class _ClientsScreenState extends State<ClientsScreen> with WidgetsBindingObserv
         _openHomeRoute(const GenerateAiDocumentScreen());
       case HomeAction.addExpense:
         _createExpenseFromHome();
+      case HomeAction.setReminder:
+        _createReminderFromHome();
       case HomeAction.addTime:
         _createTimeFromHome();
       case HomeAction.signatureTracking:

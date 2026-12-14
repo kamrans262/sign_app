@@ -36,7 +36,7 @@ import '../../../reminders/domain/reminder_record.dart';
 /// Dashboard actions are handled by the existing authenticated shell.
 enum HomeAction {
   jobs, quotes, invoices, documents, reminders, expenses,
-  createQuote, newJob, addClient, createDocument, createInvoice, addExpense, addTime,
+  createQuote, newJob, addClient, createDocument, createInvoice, addExpense, addTime, setReminder,
   signatureTracking,
 }
 
@@ -391,9 +391,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           if (ActiveCompanySession.canWrite('expenses'))
       _HomeShortcut('Add Expense', Icons.receipt_outlined,
           HomeAction.addExpense, 'add-expense'),
-          if (ActiveCompanySession.canWrite('labour'))
-      _HomeShortcut('Add Time', Icons.schedule_outlined,
-          HomeAction.addTime, 'add-time'),
+          _HomeShortcut('Set Reminder', Icons.notifications_active_outlined,
+          HomeAction.setReminder, 'set-reminder'),
     ];
 
     return Center(

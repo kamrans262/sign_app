@@ -9,6 +9,9 @@ import '../../../quotes/presentation/widgets/sign2digital_quote_shadow_panel.dar
 import '../../../quotes/data/remote_quote_repository.dart';
 import '../../../clients/data/remote_client_repository.dart';
 import '../../../clients/domain/client_profile.dart';
+import '../../../expenses/domain/expense_record.dart';
+import '../../../expenses/data/demo_expense_repository.dart';
+import '../../../expenses/data/remote_expense_repository.dart';
 import 'invoice_preview_screen.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
 import '../../../../core/widgets/sign2digital_subscription_gate.dart';
@@ -55,6 +58,7 @@ class AddInvoiceScreen extends StatefulWidget {
     this.onNavigationSelected,
     this.repository,
     this.depositRepository,
+    this.expenseRepository,
     this.jobs,
     this.initialJob,
     this.initialIban = '',
@@ -74,6 +78,7 @@ class AddInvoiceScreen extends StatefulWidget {
   final ValueChanged<int>? onNavigationSelected;
   final InvoiceRepository? repository;
   final DepositRepository? depositRepository;
+  final ExpenseRepository? expenseRepository;
   final List<JobModel>? jobs;
   final JobModel? initialJob;
   final String initialIban, currency;
@@ -661,6 +666,51 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     }
   }
 
+  // Recorded expenses are CHF; copy billable data, not private receipts.
+  bool get _canImportExpense => widget.currency.toUpperCase() == 'CHF' &&
+      ActiveCompanySession.canRead('expenses');
+
+  Future<ExpenseRecord?> _chooseExpense(BuildContext origin) async {
+    final repository = widget.expenseRepository ??
+        (MobileAuthRepository.shared.isSignedIn
+            ? RemoteExpenseRepository.shared : const DemoExpenseRepository());
+    final company = ActiveCompanySession.companyId;
+    final job = _job;
+    final records = await repository.listExpenses();
+    if (!mounted || !origin.mounted || company != ActiveCompanySession.companyId ||
+        job?.id != _job?.id || !_canImportExpense) return null;
+    final choices = records.where((expense) =>
+      expense.amount.isFinite && expense.amount > 0 &&
+      (job == null || expense.jobId == job.id)
+    ).toList()..sort((a, b) => b.date.compareTo(a.date));
+    return Sign2DigitalSelectionSheet.showCustom<ExpenseRecord>(
+      context: origin, title: 'Select Expense', icon: Icons.receipt_outlined,
+      subtitle: 'Choose an existing expense',
+      builder: (sheet) => choices.isEmpty
+          ? const Padding(padding: EdgeInsets.all(20),
+              child: LocalizedUiText('No matching expenses found.'))
+          : ListView.separated(
+              shrinkWrap: true,
+              itemCount: choices.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (_, i) {
+                final expense = choices[i];
+                return ListTile(
+                  key: Key('invoice-expense-${expense.id}'),
+                  leading: const Icon(Icons.receipt_outlined, color: AppColors.primary),
+                  title: Text(expense.title),
+                  subtitle: Text([
+                    if (expense.job.trim().isNotEmpty) expense.job,
+                    AppDisplayFormats.longDate(sheet, expense.date),
+                  ].join(' • ')),
+                  trailing: Text(_money((expense.amount * 100).round())),
+                  onTap: () => Navigator.of(sheet).pop(expense),
+                );
+              },
+            ),
+    );
+  }
+
   Future<void> _editItem([int? index]) async {
     final previous = index == null ? null : _items[index];
     // Let FormFields own their editing controllers until the sheet route
@@ -672,6 +722,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     final existingDescription = parts.skip(1).join('\n');
     final selectedPhotos = <LocalJobPhotoSelection>[...?_itemPhotos[previous]];
     var picking = false;
+    var expenseLoaded = false;
+    var fieldRevision = 0;
     final company = ActiveCompanySession.companyId;
     var quantity = previous?.quantity.toString() ?? '1';
     var price = previous?.unitPriceMinor == null ? ''
@@ -719,6 +771,51 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                       fontSize: 18, color: AppColors.dark,
                       fontWeight: FontWeight.w600)),
                   const SizedBox(height: 15),
+                  if (index == null && _canImportExpense) ...[
+                    TextButton.icon(
+                      key: const Key('invoice-add-expense'),
+                      onPressed: picking ? null : () async {
+                        update(() { picking = true; error = null; });
+                        try {
+                          final expense = await _chooseExpense(sheet);
+                          if (expense == null || !mounted || !sheet.mounted ||
+                              company != ActiveCompanySession.companyId ||
+                              !_canImportExpense) return;
+                          final description = expense.description.trim().isNotEmpty
+                              ? expense.description.trim() : expense.title.trim();
+                          final amount = (expense.amount * 100).round();
+                          if (_items.any((item) => item.description == description &&
+                              item.quantity == 1 && item.unitPriceMinor == amount)) {
+                            update(() => error = 'This expense is already in the invoice.');
+                            return;
+                          }
+                          update(() {
+                            title = description;
+                            quantity = '1';
+                            price = expense.amount.toStringAsFixed(2);
+                            expenseLoaded = true;
+                            fieldRevision++;
+                          });
+                        } catch (_) {
+                          if (sheet.mounted) update(() => error = 'Unable to load expenses.');
+                        } finally {
+                          if (sheet.mounted) update(() => picking = false);
+                        }
+                      },
+                      icon: const Icon(Icons.receipt_outlined, color: AppColors.primary),
+                      label: const LocalizedUiText('Add Expense',
+                        style: TextStyle(color: AppColors.primary,
+                          fontFamily: 'Inter', fontWeight: FontWeight.w600)),
+                    ),
+                    if (expenseLoaded)
+                      const LocalizedUiText('Review the expense amount and invoice VAT before adding.',
+                        style: TextStyle(fontFamily: 'Inter', fontSize: 12,
+                          color: AppColors.secondaryText)),
+                    const SizedBox(height: 12),
+                  ],
+                  KeyedSubtree(key: ValueKey(fieldRevision), child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                   Sign2DigitalInputField(inputKey: const Key('invoice-item-description'),
                     label: 'Title', hintText: 'Title', iconAsset: '',
                     leadingIcon: Icons.description_outlined, initialValue: title,
@@ -734,6 +831,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                     hintText: 'Leave blank if not priced', iconAsset: '', leadingIcon: Icons.payments_outlined,
                     initialValue: price, keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     onChanged: (value) => price = value),
+                    ],
+                  )),
                   const SizedBox(height: 15),
                   _photoGrid(selectedPhotos, onRemove: picking ? null : (i) => update(() => selectedPhotos.removeAt(i))),
                   if (selectedPhotos.isNotEmpty) const SizedBox(height: 12),

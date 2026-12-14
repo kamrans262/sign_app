@@ -75,7 +75,7 @@ void main() {
       ).first;
       for (final id in [
         'create-quote','new-job','add-client','create-invoice',
-        'add-expense','add-time',
+        'add-expense','set-reminder',
       ]) {
         final action = find.byKey(Key('home-action-$id'));
         await tester.scrollUntilVisible(
