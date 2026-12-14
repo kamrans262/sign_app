@@ -111,9 +111,11 @@ void main() {
     expect(find.text('Search documents'), findsOneWidget);
     expect(find.text('All'), findsOneWidget);
     expect(find.text('Quotes'), findsOneWidget);
-    expect(find.text('Contacts'), findsOneWidget);
-    expect(find.text('Reports'), findsOneWidget);
-    expect(find.text('Addends'), findsOneWidget);
+    expect(find.text('Contacts'), findsNothing);
+    expect(find.text('Reports'), findsNothing);
+    expect(find.text('Addends'), findsNothing);
+    expect(find.text('Invoices'), findsOneWidget);
+    expect(find.byKey(const Key('details-tab-3')), findsNothing);
     expect(find.byType(Sign2DigitalQuoteSummaryCard), findsNWidgets(5));
     expect(find.byKey(const Key('documents-scroll')), findsOneWidget);
     final tabs = tester.widget<Sign2DigitalBottomNavigationBar>(

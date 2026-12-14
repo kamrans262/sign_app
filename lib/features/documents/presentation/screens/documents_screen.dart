@@ -99,9 +99,24 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   String? _error;
   bool _invoiceLoadFailed = false;
 
-  static const _tabs = ['All', 'Quotes', 'Contacts', 'Reports', 'Addends', 'Invoices'];
-  static const _tabCategories = [null, DocumentCategory.quotes, DocumentCategory.contacts,
-    DocumentCategory.reports, DocumentCategory.addends, DocumentCategory.invoices];
+  // Temporarily hide inactive categories from the main Documents tab.
+  // Keep job-scoped entry points and stored documents intact.
+  static const _mainTabs = ['All', 'Quotes', 'Invoices'];
+  static const _mainTabCategories = <DocumentCategory?>[
+    null, DocumentCategory.quotes, DocumentCategory.invoices,
+  ];
+  static const _jobTabs = ['All', 'Quotes', 'Contacts', 'Reports', 'Addends', 'Invoices'];
+  static const _jobTabCategories = <DocumentCategory?>[
+    null, DocumentCategory.quotes, DocumentCategory.contacts,
+    DocumentCategory.reports, DocumentCategory.addends, DocumentCategory.invoices,
+  ];
+  List<String> get _tabs => widget.jobId == null ? _mainTabs : _jobTabs;
+  List<DocumentCategory?> get _tabCategories =>
+      widget.jobId == null ? _mainTabCategories : _jobTabCategories;
+  DocumentCategory? get _initialCategory => widget.quotesOnly
+      ? DocumentCategory.quotes
+      : _tabCategories.contains(widget.initialCategory)
+          ? widget.initialCategory : null;
   int get _tabIndex => _tabCategories.contains(_category) ? _tabCategories.indexOf(_category) : 0;
   InvoiceRepository get _invoiceRepository => widget.invoiceRepository ?? RemoteInvoiceRepository.shared;
 
@@ -111,15 +126,16 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     _repository = widget.repository ??
         (MobileAuthRepository.shared.isSignedIn
             ? RemoteDocumentRepository.shared : const DemoDocumentRepository());
-    _category = widget.quotesOnly ? DocumentCategory.quotes : widget.initialCategory;
+    _category = _initialCategory;
     _load();
   }
 
   @override
   void didUpdateWidget(covariant DocumentsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialCategory != widget.initialCategory) {
-      setState(() => _category = widget.quotesOnly ? DocumentCategory.quotes : widget.initialCategory);
+    if (oldWidget.initialCategory != widget.initialCategory ||
+        oldWidget.jobId != widget.jobId || oldWidget.quotesOnly != widget.quotesOnly) {
+      setState(() => _category = _initialCategory);
     }
     if (oldWidget.refreshRevision != widget.refreshRevision ||
         oldWidget.jobId != widget.jobId || oldWidget.invoiceRepository != widget.invoiceRepository) {
@@ -555,6 +571,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                         ),
                         Sign2DigitalDetailsTabs(
                           labels: _tabs,
+                          expandToWidth: widget.jobId == null,
                           selectedIndex: _tabIndex,
                           onSelected: _selectCategory,
                         ),

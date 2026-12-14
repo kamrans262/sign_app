@@ -45,7 +45,7 @@ void main() {
           lessThanOrEqualTo(tester.getTopLeft(nav).dy + 1));
       expect(tester.getSize(scroll).width, lessThanOrEqualTo(720));
       // The rightmost category must be reachable on narrow phones.
-      await tester.ensureVisible(find.byKey(const Key('details-tab-4')));
+      await tester.ensureVisible(find.byKey(const Key('details-tab-2')));
       await tester.pump();
       // Scroll to the fifth real record and keep it above fixed navigation.
       await tester.scrollUntilVisible(

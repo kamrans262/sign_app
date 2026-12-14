@@ -33,6 +33,14 @@ abstract final class AppTheme {
     ),
   );
 
+  // Use the approved primary brand colour for default app feedback.
+  static const SnackBarThemeData _snackBarTheme = SnackBarThemeData(
+    backgroundColor: AppColors.primary,
+    contentTextStyle: TextStyle(fontFamily: 'Inter', color: AppColors.white),
+    actionTextColor: AppColors.white,
+    closeIconColor: AppColors.white,
+  );
+
   // Shared picker styling used by every date/time popup in the app.
   static const DatePickerThemeData _datePickerTheme = DatePickerThemeData(
     backgroundColor: AppColors.white,
@@ -67,6 +75,7 @@ abstract final class AppTheme {
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         shape: CircleBorder(),
       ),
+      snackBarTheme: _snackBarTheme,
       dialogTheme: _dialogTheme,
       datePickerTheme: _datePickerTheme,
       timePickerTheme: _timePickerTheme,
@@ -112,6 +121,7 @@ abstract final class AppTheme {
     floatingActionButtonTheme: const FloatingActionButtonThemeData(
       shape: CircleBorder(),
     ),
+    snackBarTheme: _snackBarTheme,
     dialogTheme: _dialogTheme,
       datePickerTheme: _datePickerTheme,
       timePickerTheme: _timePickerTheme,
