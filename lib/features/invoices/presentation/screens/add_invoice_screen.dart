@@ -777,11 +777,15 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
                       )),
                       if (index == null && _canImportExpense) ...[
                         const SizedBox(width: 8),
-                        Flexible(child:
-                      TextButton.icon(
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: (MediaQuery.sizeOf(sheet).width - 40) * .46,
+                          ),
+                          child: TextButton.icon(
                       key: const Key('invoice-add-expense'),
                       style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.fromLTRB(4, 8, 0, 8),
                         minimumSize: const Size(0, 44),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
