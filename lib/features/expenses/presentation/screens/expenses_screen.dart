@@ -12,7 +12,6 @@ import '../../../../core/widgets/sign2digital_bottom_navigation_bar.dart';
 import '../../../../core/widgets/sign2digital_dashboard_header.dart';
 import '../../../../core/widgets/sign2digital_entry_list_card.dart';
 import '../../../../core/widgets/sign2digital_list_sort_control.dart';
-import '../../../../core/widgets/sign2digital_search_field.dart';
 import '../../../clients/presentation/widgets/sign2digital_details_tabs.dart';
 import '../../data/demo_expense_repository.dart';
 import '../../data/remote_expense_repository.dart';
@@ -60,7 +59,6 @@ class ExpensesScreen extends StatefulWidget {
 }
 
 class _ExpensesScreenState extends State<ExpensesScreen> {
-  final _search = TextEditingController();
   late final ExpenseRepository _repository;
   List<ExpenseRecord> _all = [];
   bool _loading = true;
@@ -69,7 +67,6 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   ExpenseSort _sort = ExpenseSort.newest;
   bool _breakdownExpanded = false;
   _ExpenseGroup _group = _ExpenseGroup.category;
-  String? _groupFilter;
 
   @override
   void initState() {
@@ -78,12 +75,6 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         !MobileAuthRepository.shared.isSignedIn
         ? const DemoExpenseRepository() : RemoteExpenseRepository.shared);
     _load();
-  }
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
   }
 
   Future<void> _load() async {
@@ -113,9 +104,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
   List<ExpenseRecord> get _visible {
     final list = _jobExpenses.where((item) =>
-        (_tab == 0 || item.status == ExpenseStatus.values[_tab - 1]) &&
-        item.matches(_search.text) &&
-        (_groupFilter == null || _groupKey(item) == _groupFilter)).toList();
+        _tab == 0 || item.status == ExpenseStatus.values[_tab - 1]).toList();
     list.sort((a, b) {
       int result = switch (_sort) {
         ExpenseSort.newest => b.date.compareTo(a.date),
@@ -234,10 +223,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     _ExpenseGroup.date => AppDisplayFormats.longDate(context, item.date),
   };
 
-  Widget _expenseOverview(List<ExpenseRecord> visible) {
+  Widget _expenseOverview() {
     final scoped = _jobExpenses;
     final total = _sumMinor(scoped);
-    final filtered = _tab != 0 || _search.text.trim().isNotEmpty || _groupFilter != null;
     final groups = <String,List<ExpenseRecord>>{};
     for (final item in scoped) {
       groups.putIfAbsent(_groupKey(item), () => []).add(item);
@@ -280,16 +268,6 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   color: AppColors.primary, fontWeight: FontWeight.w700))),
           ])),
         ]),
-        if (filtered) ...[
-          const SizedBox(height: 12),
-          Row(children: [
-            const Expanded(child: LocalizedUiText('Filtered total',
-              style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.secondaryText))),
-            Flexible(child: Text(_money(_sumMinor(visible)),
-              key: const Key('job-expense-filtered-total'), textAlign: TextAlign.right,
-              style: amountStyle)),
-          ]),
-        ],
         const SizedBox(height: 12),
         const Divider(height: 1, color: AppColors.lightBorder),
         InkWell(key: const Key('job-expense-breakdown-toggle'),
@@ -309,7 +287,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             labels: const ['Category','Supplier','Date'], selectedIndex: _group.index,
             filledSelection: true, expandToWidth: true,
             onSelected: (index) => setState(() {
-              _group = _ExpenseGroup.values[index]; _groupFilter = null;
+              _group = _ExpenseGroup.values[index];
             })),
           const SizedBox(height: 12),
           if (entries.isEmpty)
@@ -317,16 +295,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               child: LocalizedUiText('No expenses in this category',
                 style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.secondaryText))),
           for (final entry in entries) ...[
-            Material(color: _groupFilter == entry.key ? DashboardColors.paleBlue : AppColors.white,
-              borderRadius: BorderRadius.circular(8),
-              child: InkWell(key: ValueKey('expense-breakdown-group-${entry.key}'),
-                borderRadius: BorderRadius.circular(8),
-                onTap: () => setState(() {
-                  _groupFilter = _groupFilter == entry.key ? null : entry.key;
-                  // Return to the list immediately after selecting a group.
-                  if (_groupFilter != null) _breakdownExpanded = false;
-                }),
-                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            Padding(key: ValueKey('expense-breakdown-group-${entry.key}'),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Row(children: [
                       Icon(_group == _ExpenseGroup.category
@@ -340,8 +310,6 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                       const SizedBox(width: 8),
                       Flexible(child: Text(_money(_sumMinor(entry.value)),
                         textAlign: TextAlign.right, style: amountStyle)),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.primary),
                     ]),
                     const SizedBox(height: 8),
                     ClipRRect(borderRadius: BorderRadius.circular(4),
@@ -349,20 +317,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                         value: total > 0 ? (_sumMinor(entry.value) / total).clamp(0.0,1.0).toDouble() : 0.0,
                         minHeight: 5, color: AppColors.primary,
                         backgroundColor: DashboardColors.paleBlue)),
-                  ])))),
+                  ])),
           ],
-        ],
-        if (_groupFilter != null) ...[
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(child: Text(groups[_groupFilter]?.isNotEmpty == true
-                ? _groupLabel(groups[_groupFilter]!.first) : '',
-              maxLines: 2, style: const TextStyle(fontFamily: 'Inter', fontSize: 13,
-                color: AppColors.primary, fontWeight: FontWeight.w600))),
-            TextButton(key: const Key('expense-clear-breakdown-filter'),
-              onPressed: () => setState(() => _groupFilter = null),
-              child: const LocalizedUiText('Clear filter')),
-          ]),
         ],
       ]),
     );
@@ -415,17 +371,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   sliver: SliverToBoxAdapter(child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (widget.jobId != null && !_loading && _error == null) ...[
-                        _expenseOverview(visible),
+                      if (!_loading && _error == null) ...[
+                        _expenseOverview(),
                         const SizedBox(height: 20),
                       ],
-                      Sign2DigitalSearchField(
-                        controller: _search,
-                        hintText: 'Search expenses',
-                        onChanged: (_) => setState(() {}),
-                        onTrailingTap: () =>
-                          FocusManager.instance.primaryFocus?.unfocus()),
-                      const SizedBox(height: 20),
                       Stack(children: [
                         const Positioned(
                           left: 0, right: 0, bottom: 0,
@@ -455,10 +404,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                       child: Text('$_error. Tap to retry.'))))
                 else if (visible.isEmpty)
                   SliverFillRemaining(hasScrollBody: false,
-                    child: Center(child: Text(
-                      _search.text.trim().isNotEmpty
-                          ? 'No expenses match your search'
-                          : 'No expenses in this category',
+                    child: Center(child: LocalizedUiText(
+                      'No expenses in this category',
                       key: const Key('expenses-empty'),
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontFamily: 'Inter',

@@ -81,23 +81,30 @@ void main() {
     await tester.pumpAndSettle();
     final shell = find.byKey(const ValueKey('expense-breakdown-group-shell'));
     expect(find.descendant(of: shell, matching: find.text('CHF 11.50')), findsOneWidget);
-    await tester.ensureVisible(shell);
-    await tester.tap(shell);
-    await tester.pumpAndSettle();
-    expect(tester.widget<Text>(find.byKey(const Key('job-expense-filtered-total'))).data,
-      'CHF 11.50');
-    expect(find.byKey(const Key('expense-card-two')), findsNothing);
-    expect(find.byKey(const Key('expense-card-unrelated')), findsNothing);
-    await tester.tap(find.byKey(const Key('expense-clear-breakdown-filter')));
-    await tester.pumpAndSettle();
+    expect(find.descendant(of: shell, matching: find.byType(InkWell)), findsNothing);
     expect(find.byKey(const Key('job-expense-filtered-total')), findsNothing);
-    await tester.tap(find.byKey(const Key('job-expense-breakdown-toggle')));
-    await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: tabs, matching: find.text('Date')));
     await tester.pumpAndSettle();
     expect(find.descendant(of: find.byKey(const ValueKey('expense-breakdown-group-2026-12-13')),
       matching: find.text('CHF 11.50')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('job-expense-breakdown-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('expense-card-two')), findsOneWidget);
+    expect(find.byKey(const Key('expense-card-unrelated')), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('general expenses overview includes linked and unlinked purchases', (tester) async {
+    final repository = _StubRepository([
+      example('linked', ExpenseStatus.approved, 10.25, DateTime(2026)).copyWith(jobId: '7'),
+      example('general', ExpenseStatus.toReview, 20.75, DateTime(2026)),
+    ]);
+    await tester.pumpWidget(MaterialApp(home: ExpensesScreen(repository: repository)));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('job-expense-overall-total'))).data,
+      'CHF 31.00');
+    expect(find.text('Search expenses'), findsNothing);
+    expect(find.byKey(const Key('job-expense-breakdown-toggle')), findsOneWidget);
   });
 
   testWidgets('dashboard More tab keeps original More navigation', (tester) async {
@@ -128,7 +135,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ExpensesScreen), findsOneWidget);
     expect(find.byType(Sign2DigitalDashboardHeader), findsOneWidget);
-    expect(find.text('Search expenses'), findsOneWidget);
+    expect(find.text('Search expenses'), findsNothing);
+    expect(find.byKey(const Key('job-expense-overall-total')), findsOneWidget);
     expect(find.text('All'), findsOneWidget);
     expect(find.text('To Review'), findsWidgets);
     expect(find.text('Approved'), findsWidgets);
@@ -138,7 +146,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('tabs, search and sort combine with numeric amount/date ordering',
+  testWidgets('status tabs and sort retain numeric amount/date ordering',
       (tester) async {
     final repository = _StubRepository([
       example('older', ExpenseStatus.approved, 9, DateTime(2025), title: 'Fuel'),
@@ -155,11 +163,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('expense-card-newer')), findsNothing);
     expect(find.byKey(const Key('expense-card-older')), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('clients-search-input')), 'Fuel');
-    await tester.pump();
-    expect(find.byKey(const Key('expense-card-middle')), findsNothing);
-    tester.testTextInput.hide();
-    FocusManager.instance.primaryFocus?.unfocus();
     await tester.ensureVisible(find.byKey(const Key('expenses-sort')));
     await tester.pump();
     // Tap the real InkWell, not its full-width Align wrapper.
@@ -170,8 +173,6 @@ void main() {
     await tester.tap(find.byKey(const Key('expense-sort-highest')));
     await tester.pumpAndSettle();
     expect(find.text('Amount (highest)'), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('clients-search-input')), '');
-    await tester.pump();
     final middle = find.byKey(const Key('expense-card-middle'));
     final older = find.byKey(const Key('expense-card-older'));
     expect(tester.getTopLeft(middle).dy, lessThan(tester.getTopLeft(older).dy));
