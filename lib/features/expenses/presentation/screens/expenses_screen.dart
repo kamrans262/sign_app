@@ -67,6 +67,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   ExpenseSort _sort = ExpenseSort.newest;
   bool _breakdownExpanded = false;
   _ExpenseGroup _group = _ExpenseGroup.category;
+  String? _selectedGroup;
 
   @override
   void initState() {
@@ -82,7 +83,12 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     try {
       final records = await _repository.listExpenses();
       if (!mounted) return;
-      setState(() { _all = records; _loading = false; });
+      setState(() {
+        _all = records; _loading = false;
+        if (_selectedGroup != null && !_jobExpenses.any((item) => _groupKey(item) == _selectedGroup)) {
+          _selectedGroup = null;
+        }
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -104,7 +110,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
   List<ExpenseRecord> get _visible {
     final list = _jobExpenses.where((item) =>
-        _tab == 0 || item.status == ExpenseStatus.values[_tab - 1]).toList();
+        (_tab == 0 || item.status == ExpenseStatus.values[_tab - 1]) &&
+        (_selectedGroup == null || _groupKey(item) == _selectedGroup)).toList();
     list.sort((a, b) {
       int result = switch (_sort) {
         ExpenseSort.newest => b.date.compareTo(a.date),
@@ -230,6 +237,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     for (final item in scoped) {
       groups.putIfAbsent(_groupKey(item), () => []).add(item);
     }
+    final selected = groups[_selectedGroup];
     final entries = groups.entries.toList()..sort((a,b) {
       if (_group == _ExpenseGroup.date) return b.key.compareTo(a.key);
       final result = _sumMinor(b.value).compareTo(_sumMinor(a.value));
@@ -268,6 +276,21 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   color: AppColors.primary, fontWeight: FontWeight.w700))),
           ])),
         ]),
+        if (selected != null && selected.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_groupLabel(selected.first), maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.primary)),
+              Text(_money(_sumMinor(selected)), key: const Key('expense-selected-total'),
+                style: amountStyle),
+            ])),
+            TextButton(key: const Key('expense-clear-breakdown-filter'),
+              onPressed: () => setState(() { _selectedGroup = null; _tab = 0; }),
+              child: const LocalizedUiText('Clear filter')),
+          ]),
+        ],
         const SizedBox(height: 12),
         const Divider(height: 1, color: AppColors.lightBorder),
         InkWell(key: const Key('job-expense-breakdown-toggle'),
@@ -287,7 +310,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             labels: const ['Category','Supplier','Date'], selectedIndex: _group.index,
             filledSelection: true, expandToWidth: true,
             onSelected: (index) => setState(() {
-              _group = _ExpenseGroup.values[index];
+              if (_group.index != index) {
+                _group = _ExpenseGroup.values[index];
+                _selectedGroup = null;
+                _tab = 0;
+              }
             })),
           const SizedBox(height: 12),
           if (entries.isEmpty)
@@ -295,8 +322,16 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               child: LocalizedUiText('No expenses in this category',
                 style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.secondaryText))),
           for (final entry in entries) ...[
-            Padding(key: ValueKey('expense-breakdown-group-${entry.key}'),
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+            Semantics(selected: _selectedGroup == entry.key, button: true,
+              child: Material(color: _selectedGroup == entry.key ? DashboardColors.paleBlue : AppColors.white,
+                borderRadius: BorderRadius.circular(8),
+                child: InkWell(key: ValueKey('expense-breakdown-group-${entry.key}'),
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => setState(() {
+                    _selectedGroup = _selectedGroup == entry.key ? null : entry.key;
+                    _tab = 0;
+                  }),
+                  child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Row(children: [
                       Icon(_group == _ExpenseGroup.category
@@ -308,8 +343,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                         style: const TextStyle(fontFamily: 'Inter', fontSize: 13,
                           color: AppColors.dark, fontWeight: FontWeight.w500))),
                       const SizedBox(width: 8),
-                      Flexible(child: Text(_money(_sumMinor(entry.value)),
-                        textAlign: TextAlign.right, style: amountStyle)),
+                      Text(_money(_sumMinor(entry.value)),
+                        textAlign: TextAlign.right, style: amountStyle),
+                      const SizedBox(width: 8),
+                      Icon(_selectedGroup == entry.key ? Icons.check_circle_rounded
+                        : Icons.chevron_right_rounded, color: AppColors.primary, size: 18),
                     ]),
                     const SizedBox(height: 8),
                     ClipRRect(borderRadius: BorderRadius.circular(4),
@@ -317,7 +355,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                         value: total > 0 ? (_sumMinor(entry.value) / total).clamp(0.0,1.0).toDouble() : 0.0,
                         minHeight: 5, color: AppColors.primary,
                         backgroundColor: DashboardColors.paleBlue)),
-                  ])),
+                  ]))))),
           ],
         ],
       ]),
