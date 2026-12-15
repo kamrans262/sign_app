@@ -12,23 +12,29 @@ class Sign2DigitalStatisticsCard extends StatelessWidget {
     required this.label,
     required this.fallbackIcon,
     this.iconAsset,
+    this.onTap,
   });
 
   final int count;
   final String label;
   final IconData fallbackIcon;
   final String? iconAsset;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        border: Border.all(color: AppColors.lightBorder),
+    return Material(
+      color: AppColors.white,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: AppColors.lightBorder),
         borderRadius: BorderRadius.circular(10),
       ),
-      padding: const EdgeInsets.all(12),
-      child: LayoutBuilder(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: LayoutBuilder(
         builder: (context, box) {
           final compact = box.maxWidth < 175;
           final diameter = compact ? 39.0 : 50.0;
@@ -90,6 +96,8 @@ class Sign2DigitalStatisticsCard extends StatelessWidget {
             ],
           );
         },
+          ),
+        ),
       ),
     );
   }

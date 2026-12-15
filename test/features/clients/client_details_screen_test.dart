@@ -57,6 +57,33 @@ void main() {
     },
   );
 
+  testWidgets('all four statistics cards select their related client tab',
+      (tester) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = DemoClientRepository();
+    final client = (await repository.listClients()).first;
+    await tester.pumpWidget(MaterialApp(
+      home: ClientDetailsScreen(client: client, repository: repository)));
+    await tester.pumpAndSettle();
+    final labels = ['Villa Renovation', 'Renovation Estimate',
+      'Renovation Agreement.pdf', 'Invoice INV-2026-013'];
+    for (final index in [1, 2, 3, 0]) {
+      final card = find.byKey(Key('client-statistics-$index'));
+      await tester.ensureVisible(card);
+      await tester.pumpAndSettle();
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+      expect(find.text(labels[index]), findsWidgets);
+      for (var other = 0; other < labels.length; other++) {
+        if (other != index) expect(find.text(labels[other]), findsNothing);
+      }
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   test('local demo clients do not inherit unrelated company statistics', () {
     const client = ClientProfile(
       id: 'local-client-3',

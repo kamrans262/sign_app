@@ -70,6 +70,7 @@ class ClientDetailsScreen extends StatefulWidget {
 class _ClientDetailsScreenState extends State<ClientDetailsScreen> {
   late ClientProfile _client;
   int _tabIndex = 0;
+  final _relatedTabsKey = GlobalKey();
   ClientDetailsModel? _liveDetails;
   bool _detailsLoading = false;
   String? _detailsError;
@@ -364,6 +365,7 @@ class _ClientDetailsScreenState extends State<ClientDetailsScreen> {
                         _statistics(details),
                         const SizedBox(height: 25),
                         Sign2DigitalDetailsTabs(
+                          key: _relatedTabsKey,
                           labels: [
                             'Jobs (${details.jobs.length + _createdClientJobs.length})',
                             'Quotes',
@@ -500,6 +502,19 @@ class _ClientDetailsScreenState extends State<ClientDetailsScreen> {
     );
   }
 
+  void _openStatisticsTab(int index) {
+    setState(() => _tabIndex = index);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _tabIndex != index) return;
+      final tabsContext = _relatedTabsKey.currentContext;
+      if (tabsContext != null) {
+        Scrollable.ensureVisible(tabsContext,
+          alignment: 0, duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOutCubic);
+      }
+    });
+  }
+
   Widget _statistics(ClientDetailsModel details) {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -514,6 +529,8 @@ class _ClientDetailsScreenState extends State<ClientDetailsScreen> {
                 count: widget.repository is RemoteClientRepository
                     ? details.jobs.length
                     : _client.jobCount + _createdClientJobs.length,
+                key: const Key('client-statistics-0'),
+                onTap: () => _openStatisticsTab(0),
                 label: 'Total jobs',
                 iconAsset: 'assets/icons/jobs.svg',
                 fallbackIcon: Icons.work_outline,
@@ -523,6 +540,8 @@ class _ClientDetailsScreenState extends State<ClientDetailsScreen> {
               width: width,
               child: Sign2DigitalStatisticsCard(
                 count: details.totalQuotes,
+                key: const Key('client-statistics-1'),
+                onTap: () => _openStatisticsTab(1),
                 label: 'Total quotes',
                 fallbackIcon: Icons.request_quote_outlined,
               ),
@@ -531,6 +550,8 @@ class _ClientDetailsScreenState extends State<ClientDetailsScreen> {
               width: width,
               child: Sign2DigitalStatisticsCard(
                 count: details.totalDocuments,
+                key: const Key('client-statistics-2'),
+                onTap: () => _openStatisticsTab(2),
                 label: 'Documents',
                 iconAsset: 'assets/icons/doc_numbering.svg',
                 fallbackIcon: Icons.description_outlined,
@@ -540,6 +561,8 @@ class _ClientDetailsScreenState extends State<ClientDetailsScreen> {
               width: width,
               child: Sign2DigitalStatisticsCard(
                 count: details.totalInvoices,
+                key: const Key('client-statistics-3'),
+                onTap: () => _openStatisticsTab(3),
                 label: 'Total invoices',
                 fallbackIcon: Icons.receipt_long_outlined,
               ),
