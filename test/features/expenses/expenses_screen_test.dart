@@ -57,6 +57,49 @@ void main() {
     expect(demo[0].matches('no-match'), isFalse);
   });
 
+  testWidgets('job overview totals, supplier and date grouping are scoped to job',
+      (tester) async {
+    final records = [
+      example('one', ExpenseStatus.approved, 10.25, DateTime(2026,12,13))
+          .copyWith(jobId: '7', supplier: 'Shell'),
+      example('two', ExpenseStatus.toReview, 20.75, DateTime(2026,12,14), title: 'Tools')
+          .copyWith(jobId: '7', supplier: 'Jumbo'),
+      example('three', ExpenseStatus.reimbursed, 1.25, DateTime(2026,12,13))
+          .copyWith(jobId: '7', supplier: ' shell '),
+      example('unrelated', ExpenseStatus.approved, 900, DateTime(2026,12,13))
+          .copyWith(jobId: '8', supplier: 'Shell'),
+    ];
+    await tester.pumpWidget(MaterialApp(home: ExpensesScreen(
+      jobId: '7', repository: _StubRepository(records))));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('job-expense-overall-total'))).data,
+      'CHF 32.25');
+    await tester.tap(find.byKey(const Key('job-expense-breakdown-toggle')));
+    await tester.pumpAndSettle();
+    final tabs = find.byKey(const Key('expense-breakdown-tabs'));
+    await tester.tap(find.descendant(of: tabs, matching: find.text('Supplier')));
+    await tester.pumpAndSettle();
+    final shell = find.byKey(const ValueKey('expense-breakdown-group-shell'));
+    expect(find.descendant(of: shell, matching: find.text('CHF 11.50')), findsOneWidget);
+    await tester.ensureVisible(shell);
+    await tester.tap(shell);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('job-expense-filtered-total'))).data,
+      'CHF 11.50');
+    expect(find.byKey(const Key('expense-card-two')), findsNothing);
+    expect(find.byKey(const Key('expense-card-unrelated')), findsNothing);
+    await tester.tap(find.byKey(const Key('expense-clear-breakdown-filter')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('job-expense-filtered-total')), findsNothing);
+    await tester.tap(find.byKey(const Key('job-expense-breakdown-toggle')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: tabs, matching: find.text('Date')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byKey(const ValueKey('expense-breakdown-group-2026-12-13')),
+      matching: find.text('CHF 11.50')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('dashboard More tab keeps original More navigation', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: ClientsScreen()));
     await tester.tap(find.byKey(const Key('dashboard-tab-4')));

@@ -1,4 +1,7 @@
 import 'package:sign2digital/core/localization/app_strings.dart';
+import 'package:sign2digital/core/localization/app_display_formats.dart';
+import '../../../../core/widgets/sign2digital_outlined_container.dart';
+import '../../../../core/theme/dashboard_colors.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:sign2digital/core/localization/localized_ui_text.dart';
@@ -21,6 +24,8 @@ import '../../../jobs/domain/job_model.dart';
 import 'add_expense_screen.dart';
 import 'expense_details_screen.dart';
 import '../widgets/sign2digital_expense_category_icon.dart';
+
+enum _ExpenseGroup { category, supplier, date }
 
 enum ExpenseSort {
   newest('Date (newest)'),
@@ -62,6 +67,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   String? _error;
   int _tab = 0;
   ExpenseSort _sort = ExpenseSort.newest;
+  bool _breakdownExpanded = false;
+  _ExpenseGroup _group = _ExpenseGroup.category;
+  String? _groupFilter;
 
   @override
   void initState() {
@@ -93,11 +101,21 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     }
   }
 
+  // The overview is scoped to the actual job ID, never a matching job title.
+  List<ExpenseRecord> get _jobExpenses => _all.where((item) =>
+      widget.jobId == null || item.jobId == widget.jobId).toList();
+
+  String _groupKey(ExpenseRecord item) => switch (_group) {
+    _ExpenseGroup.category => '${item.category.name}:${item.category == ExpenseCategory.other ? item.customCategory.trim().toLowerCase() : ''}',
+    _ExpenseGroup.supplier => item.supplier.trim().toLowerCase(),
+    _ExpenseGroup.date => '${item.date.year.toString().padLeft(4,'0')}-${item.date.month.toString().padLeft(2,'0')}-${item.date.day.toString().padLeft(2,'0')}',
+  };
+
   List<ExpenseRecord> get _visible {
-    final list = _all.where((item) =>
-        (widget.jobId == null || item.jobId == widget.jobId) &&
+    final list = _jobExpenses.where((item) =>
         (_tab == 0 || item.status == ExpenseStatus.values[_tab - 1]) &&
-        item.matches(_search.text)).toList();
+        item.matches(_search.text) &&
+        (_groupFilter == null || _groupKey(item) == _groupFilter)).toList();
     list.sort((a, b) {
       int result = switch (_sort) {
         ExpenseSort.newest => b.date.compareTo(a.date),
@@ -201,6 +219,155 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     widget.onNavigationSelected!(index);
   }
 
+  int _sumMinor(Iterable<ExpenseRecord> records) =>
+      records.fold(0, (total, record) => total + (record.amount * 100).round());
+
+  String _money(int minor) => AppDisplayFormats.money(context, minor, 'CHF',
+    english: 'CHF ${(minor / 100).toStringAsFixed(2)}');
+
+  String _groupLabel(ExpenseRecord item) => switch (_group) {
+    _ExpenseGroup.category => item.category == ExpenseCategory.other &&
+        item.customCategory.trim().isNotEmpty ? item.customCategory.trim()
+        : AppStrings.of(context).tr(item.category.label),
+    _ExpenseGroup.supplier => item.supplier.trim().isEmpty
+        ? AppStrings.of(context).tr('No supplier specified') : item.supplier.trim(),
+    _ExpenseGroup.date => AppDisplayFormats.longDate(context, item.date),
+  };
+
+  Widget _expenseOverview(List<ExpenseRecord> visible) {
+    final scoped = _jobExpenses;
+    final total = _sumMinor(scoped);
+    final filtered = _tab != 0 || _search.text.trim().isNotEmpty || _groupFilter != null;
+    final groups = <String,List<ExpenseRecord>>{};
+    for (final item in scoped) {
+      groups.putIfAbsent(_groupKey(item), () => []).add(item);
+    }
+    final entries = groups.entries.toList()..sort((a,b) {
+      if (_group == _ExpenseGroup.date) return b.key.compareTo(a.key);
+      final result = _sumMinor(b.value).compareTo(_sumMinor(a.value));
+      return result == 0 ? a.key.compareTo(b.key) : result;
+    });
+    const amountStyle = TextStyle(fontFamily: 'Inter', fontSize: 15,
+      color: AppColors.dark, fontWeight: FontWeight.w600);
+    return Sign2DigitalOutlinedContainer(
+      key: const Key('job-expense-overview'),
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (widget.initialJob != null) ...[
+          Text(widget.initialJob!.title, maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontFamily: 'Inter', fontSize: 14,
+              fontWeight: FontWeight.w600, color: AppColors.dark)),
+          if (widget.initialJob!.clientName.trim().isNotEmpty)
+            Text(widget.initialJob!.clientName, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontFamily: 'Inter', fontSize: 12,
+                color: AppColors.secondaryText)),
+          const SizedBox(height: 14),
+        ],
+        Row(children: [
+          Container(width: 48, height: 48, decoration: const BoxDecoration(
+            color: DashboardColors.paleBlue, shape: BoxShape.circle),
+            child: const Icon(Icons.account_balance_wallet_outlined,
+              color: AppColors.primary, size: 25)),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const LocalizedUiText('Total Expenses', style: TextStyle(fontFamily: 'Inter',
+              fontSize: 13, color: AppColors.secondaryText, fontWeight: FontWeight.w500)),
+            const SizedBox(height: 4),
+            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+              child: Text(_money(total), key: const Key('job-expense-overall-total'),
+                style: const TextStyle(fontFamily: 'Inter', fontSize: 24,
+                  color: AppColors.primary, fontWeight: FontWeight.w700))),
+          ])),
+        ]),
+        if (filtered) ...[
+          const SizedBox(height: 12),
+          Row(children: [
+            const Expanded(child: LocalizedUiText('Filtered total',
+              style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.secondaryText))),
+            Flexible(child: Text(_money(_sumMinor(visible)),
+              key: const Key('job-expense-filtered-total'), textAlign: TextAlign.right,
+              style: amountStyle)),
+          ]),
+        ],
+        const SizedBox(height: 12),
+        const Divider(height: 1, color: AppColors.lightBorder),
+        InkWell(key: const Key('job-expense-breakdown-toggle'),
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => setState(() => _breakdownExpanded = !_breakdownExpanded),
+          child: Padding(padding: const EdgeInsets.only(top: 13, bottom: 2),
+            child: Row(children: [
+              const Expanded(child: LocalizedUiText('Expense Breakdown',
+                style: TextStyle(fontFamily: 'Inter', fontSize: 14,
+                  color: AppColors.dark, fontWeight: FontWeight.w600))),
+              Icon(_breakdownExpanded ? Icons.keyboard_arrow_up_rounded
+                  : Icons.keyboard_arrow_down_rounded, color: AppColors.primary),
+            ]))),
+        if (_breakdownExpanded) ...[
+          const SizedBox(height: 12),
+          Sign2DigitalDetailsTabs(key: const Key('expense-breakdown-tabs'),
+            labels: const ['Category','Supplier','Date'], selectedIndex: _group.index,
+            filledSelection: true, expandToWidth: true,
+            onSelected: (index) => setState(() {
+              _group = _ExpenseGroup.values[index]; _groupFilter = null;
+            })),
+          const SizedBox(height: 12),
+          if (entries.isEmpty)
+            const Padding(padding: EdgeInsets.symmetric(vertical: 12),
+              child: LocalizedUiText('No expenses in this category',
+                style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.secondaryText))),
+          for (final entry in entries) ...[
+            Material(color: _groupFilter == entry.key ? DashboardColors.paleBlue : AppColors.white,
+              borderRadius: BorderRadius.circular(8),
+              child: InkWell(key: ValueKey('expense-breakdown-group-${entry.key}'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => setState(() {
+                  _groupFilter = _groupFilter == entry.key ? null : entry.key;
+                  // Return to the list immediately after selecting a group.
+                  if (_groupFilter != null) _breakdownExpanded = false;
+                }),
+                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Row(children: [
+                      Icon(_group == _ExpenseGroup.category
+                        ? Sign2DigitalExpenseCategoryIcon.iconFor(entry.value.first.category)
+                        : _group == _ExpenseGroup.supplier ? Icons.storefront_outlined
+                        : Icons.calendar_today_outlined, color: AppColors.primary, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(_groupLabel(entry.value.first),
+                        style: const TextStyle(fontFamily: 'Inter', fontSize: 13,
+                          color: AppColors.dark, fontWeight: FontWeight.w500))),
+                      const SizedBox(width: 8),
+                      Flexible(child: Text(_money(_sumMinor(entry.value)),
+                        textAlign: TextAlign.right, style: amountStyle)),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.primary),
+                    ]),
+                    const SizedBox(height: 8),
+                    ClipRRect(borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: total > 0 ? (_sumMinor(entry.value) / total).clamp(0.0,1.0).toDouble() : 0.0,
+                        minHeight: 5, color: AppColors.primary,
+                        backgroundColor: DashboardColors.paleBlue)),
+                  ])))),
+          ],
+        ],
+        if (_groupFilter != null) ...[
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(child: Text(groups[_groupFilter]?.isNotEmpty == true
+                ? _groupLabel(groups[_groupFilter]!.first) : '',
+              maxLines: 2, style: const TextStyle(fontFamily: 'Inter', fontSize: 13,
+                color: AppColors.primary, fontWeight: FontWeight.w600))),
+            TextButton(key: const Key('expense-clear-breakdown-filter'),
+              onPressed: () => setState(() => _groupFilter = null),
+              child: const LocalizedUiText('Clear filter')),
+          ]),
+        ],
+      ]),
+    );
+  }
+
   Widget _sortControl() => Sign2DigitalListSortControl(
     key: const Key('expenses-sort'),
     value: _sort.label,
@@ -248,6 +415,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   sliver: SliverToBoxAdapter(child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (widget.jobId != null && !_loading && _error == null) ...[
+                        _expenseOverview(visible),
+                        const SizedBox(height: 20),
+                      ],
                       Sign2DigitalSearchField(
                         controller: _search,
                         hintText: 'Search expenses',
