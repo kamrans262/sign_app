@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import '../../../../core/services/sign_api_client.dart';
 import '../../../profile/data/document_preferences_repository.dart';
+import '../../../profile/presentation/screens/qr_billing_screen.dart';
 import '../../../profile/presentation/widgets/document_vat_picker.dart';
 import '../../../jobs/data/local_job_photo_source.dart';
 import '../../../jobs/presentation/widgets/sign2digital_photo_source_card.dart';
@@ -88,6 +89,19 @@ class AddInvoiceScreen extends StatefulWidget {
   final QuoteReviewDraft? sourceQuote;
   final Future<void> Function(BuildContext, InvoiceRecord)? onCreated;
   final InvoiceRecord? initialInvoice;
+
+  /// Validate the configuration rather than the invoice amount. QR-IBAN
+  /// references are assigned by the server, so use a sample reference only
+  /// on a temporary copy (never persist it to the invoice).
+  static bool hasConfiguredQrBilling(QuotePaymentDetails? payment) {
+    if (payment == null) return false;
+    final check = payment.copy();
+    final iban = check.iban.replaceAll(RegExp(r'\s+'), '').toUpperCase();
+    final iid = iban.length >= 9 ? int.tryParse(iban.substring(4, 9)) ?? 0 : 0;
+    check.paymentReference = iid >= 30000 && iid <= 31999
+        ? '210000000003139471430009017' : '';
+    return check.swissQrBillPayload(currency: 'CHF', amountMinor: 1) != null;
+  }
   final VoiceRecorderService Function()? voiceRecorderFactory;
   final InvoiceVoiceExtractionService? voiceExtractionService;
   final Future<DateTime?> Function(BuildContext, DateTime)? datePicker;
@@ -135,6 +149,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   String _invoiceTerms = '';
   bool _loadingDefaults = false;
   bool _defaultsFailed = false;
+  bool _qrBillingChecked = false, _openingQrBilling = false;
   String? _error, _voiceJobHint;
 
   bool get _quoteSourceLocked => _sourceQuoteId != null;
@@ -253,6 +268,69 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     } catch (_) { /* Existing verified source snapshots remain usable. */ }
   }
 
+  bool get _showQrBillingNotice => widget.initialInvoice == null &&
+      _persistedInvoice == null && _repository is RemoteInvoiceRepository &&
+      _qrBillingChecked && !_loadingDefaults && !_defaultsFailed &&
+      DocumentPreferencesRepository.shared.available &&
+      !AddInvoiceScreen.hasConfiguredQrBilling(_payment);
+
+  Future<void> _openQrBilling() async {
+    if (_openingQrBilling || _saving || !_showQrBillingNotice ||
+        !ActiveCompanySession.isOwner) return;
+    final company = ActiveCompanySession.companyId;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _openingQrBilling = true);
+    try {
+      final saved = await Sign2DigitalNavigation.open<bool>(context,
+        const QrBillingScreen(fromInvoice: true));
+      if (!mounted || company != ActiveCompanySession.companyId ||
+          saved == null) return;
+      // Refresh payment information only. Do not reload default terms, VAT,
+      // client, job, dates, work items or any other current draft values.
+      final preferences = await DocumentPreferencesRepository.shared.load();
+      if (!mounted || company != ActiveCompanySession.companyId) return;
+      setState(() {
+        _payment = preferences.qrPayment;
+        _iban.text = _payment?.iban ?? '';
+        _qrBillingChecked = true;
+      });
+    } catch (_) {
+      if (mounted && company == ActiveCompanySession.companyId) {
+        _notice('Unable to refresh QR-Billing. Please try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _openingQrBilling = false);
+    }
+  }
+
+  Widget _qrBillingNotice() => Container(
+    key: const Key('invoice-qr-billing-notice'),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    decoration: BoxDecoration(
+      color: AppColors.primary.withValues(alpha: .07),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+      const Icon(Icons.info_outline, size: 20, color: AppColors.primary),
+      const SizedBox(width: 8),
+      Expanded(child: LocalizedUiText('QR-Billing not set up',
+        style: const TextStyle(fontFamily: 'Inter', fontSize: 13,
+          color: AppColors.dark))),
+      if (ActiveCompanySession.isOwner)
+        TextButton(
+          key: const Key('invoice-qr-billing-setup'),
+          onPressed: _openingQrBilling ? null : _openQrBilling,
+          child: LocalizedUiText('Set up',
+            style: const TextStyle(fontFamily: 'Inter',
+              color: AppColors.primary, fontWeight: FontWeight.w600)),
+        )
+      else
+        Flexible(child: LocalizedUiText('Ask your company owner',
+          style: const TextStyle(fontFamily: 'Inter', fontSize: 12,
+            color: AppColors.secondaryText))),
+    ]),
+  );
+
   Future<void> _loadDefaults() async {
     if (_loadingDefaults) return;
     setState(() { _loadingDefaults = true; _defaultsFailed = false; });
@@ -269,6 +347,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       if (widget.initialInvoice == null) setState(() {
         _payment = prefs.qrPayment;
         _iban.text = _payment?.iban ?? '';
+        _qrBillingChecked = true;
       });
     } catch (_) {
       if (mounted) setState(() => _defaultsFailed = true);
@@ -1182,7 +1261,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   }
 
   Future<void> _previewDraft() async {
-    if (_saving || _loadingDefaults) return;
+    if (_saving || _loadingDefaults || _openingQrBilling) return;
     FocusManager.instance.primaryFocus?.unfocus();
     try {
       if (_persistedInvoice != null && _repository is RemoteInvoiceRepository) {
@@ -1215,7 +1294,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   }
 
   Future<void> _save({bool send = false}) async {
-    if (_saving || _loadingDefaults) return;
+    if (_saving || _loadingDefaults || _openingQrBilling) return;
     if (_defaultsFailed) { await _loadDefaults(); if (!mounted) return; }
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() { _saving = true; _error = null; });
@@ -1523,7 +1602,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         const SizedBox(height: 10),
         Sign2DigitalPrimaryButton(key: const Key('invoice-create-send'),
           label: 'Send to Customer', labelWeight: FontWeight.w600,
-          loading: _saving, enabled: !_saving && !_loadingDefaults,
+          loading: _saving, enabled: !_saving && !_loadingDefaults && !_openingQrBilling,
           onPressed: () => _save(send: true)),
       ]),
     )),
@@ -1547,6 +1626,10 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           children: [
             Sign2DigitalAiVoiceButton(onPressed: _voice),
             const SizedBox(height: 20),
+            if (_showQrBillingNotice) ...[
+              _qrBillingNotice(),
+              const SizedBox(height: 20),
+            ],
             if (widget.sourceQuote != null && _quoteSourceLocked) ...[
               Text('${AppStrings.of(context).tr('Quote')} # ${widget.sourceQuote!.quoteNumber}',
                 style: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600, color: AppColors.primary)),

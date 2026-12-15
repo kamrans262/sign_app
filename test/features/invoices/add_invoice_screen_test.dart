@@ -115,6 +115,21 @@ Future<void> _launch(WidgetTester tester, AddInvoiceScreen screen) async {
 void main() {
   // Date symbols are preloaded in lib/main.dart; widget tests skip app startup.
   setUpAll(() async => initializeDateFormatting());
+  test('Invoice QR setup checks required fields without changing the payment reference', () {
+    expect(AddInvoiceScreen.hasConfiguredQrBilling(null), isFalse);
+    expect(AddInvoiceScreen.hasConfiguredQrBilling(QuotePaymentDetails()), isFalse);
+    final payment = QuotePaymentDetails(
+      iban: 'CH4431999123000889012', accountHolder: 'Example SA',
+      street: 'Rue Exemple', buildingNumber: '12', postalCode: '1200',
+      city: 'Geneva', country: 'CH');
+    expect(AddInvoiceScreen.hasConfiguredQrBilling(payment), isTrue);
+    expect(payment.paymentReference, isEmpty);
+    final incomplete = payment.copy()..postalCode = '';
+    expect(AddInvoiceScreen.hasConfiguredQrBilling(incomplete), isFalse);
+    final pakistan = payment.copy()..country = 'PK';
+    expect(AddInvoiceScreen.hasConfiguredQrBilling(pakistan), isFalse);
+  });
+
   test('Line items use minor units, VAT rounds and deposits reduce due', () {
     final items = [
       const InvoiceLineItem(

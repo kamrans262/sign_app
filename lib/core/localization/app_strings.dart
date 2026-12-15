@@ -69,6 +69,10 @@ class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {
 const _translations = <String, Map<String, String>>{
   'fr': {
     'QR-Billing': 'Facturation QR',
+    'QR-Billing not set up': 'Facturation QR non configurée',
+    'Set up': 'Configurer',
+    'Ask your company owner': 'Contactez le propriétaire',
+    'Unable to refresh QR-Billing. Please try again.': 'Impossible d’actualiser la facturation QR. Réessayez.',
     'Swiss IBAN / QR-IBAN': 'IBAN suisse / QR-IBAN',
     'Check the Swiss IBAN, required address fields and supported Latin characters.': 'Vérifiez l’IBAN suisse, les champs d’adresse obligatoires et les caractères latins pris en charge.',
     'Changes apply to new documents only. Existing documents keep their original payment details.': 'Les modifications s’appliquent uniquement aux nouveaux documents. Les documents existants conservent leurs coordonnées de paiement d’origine.',
@@ -1922,6 +1926,10 @@ const _translations = <String, Map<String, String>>{
   },
   'de': {
     'QR-Billing': 'QR-Rechnung',
+    'QR-Billing not set up': 'QR-Rechnung nicht eingerichtet',
+    'Set up': 'Einrichten',
+    'Ask your company owner': 'Firmeninhaber fragen',
+    'Unable to refresh QR-Billing. Please try again.': 'QR-Rechnung konnte nicht aktualisiert werden. Bitte erneut versuchen.',
     'Swiss IBAN / QR-IBAN': 'Schweizer IBAN / QR-IBAN',
     'Check the Swiss IBAN, required address fields and supported Latin characters.': 'Prüfen Sie die Schweizer IBAN, die erforderlichen Adressfelder und unterstützten lateinischen Zeichen.',
     'Changes apply to new documents only. Existing documents keep their original payment details.': 'Änderungen gelten nur für neue Dokumente. Bestehende Dokumente behalten ihre ursprünglichen Zahlungsdaten.',
@@ -3775,6 +3783,10 @@ const _translations = <String, Map<String, String>>{
   },
   'it': {
     'QR-Billing': 'Fatturazione QR',
+    'QR-Billing not set up': 'Fatturazione QR non configurata',
+    'Set up': 'Configura',
+    'Ask your company owner': 'Chiedi al titolare',
+    'Unable to refresh QR-Billing. Please try again.': 'Impossibile aggiornare la fatturazione QR. Riprova.',
     'Swiss IBAN / QR-IBAN': 'IBAN svizzero / QR-IBAN',
     'Check the Swiss IBAN, required address fields and supported Latin characters.': 'Controlla l’IBAN svizzero, i campi obbligatori dell’indirizzo e i caratteri latini supportati.',
     'Changes apply to new documents only. Existing documents keep their original payment details.': 'Le modifiche valgono solo per i nuovi documenti. I documenti esistenti mantengono i dati di pagamento originali.',
