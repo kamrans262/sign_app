@@ -79,7 +79,7 @@ class RemoteExpenseRepository implements ExpenseRepository {
   }) {
     final row = _map(data);
     final id = _integer(row['id']);
-    final job = _integer(row['job_id']);
+    final job = row['job_id'] == null ? null : _integer(row['job_id']);
     final minor = _integer(row['amount_minor']);
     final version = _integer(row['lock_version']);
     final status = switch (row['status']) {
@@ -91,7 +91,7 @@ class RemoteExpenseRepository implements ExpenseRepository {
     final category = ExpenseCategory.values.where(
       (item) => item.name == row['category'],
     ).firstOrNull;
-    if (id <= 0 || job <= 0 ||
+    if (id <= 0 || (job != null && job <= 0) ||
         _integer(row['company_id']) != company ||
         minor <= 0 || version <= 0 || category == null ||
         row['currency'] != 'CHF') {
@@ -107,7 +107,7 @@ class RemoteExpenseRepository implements ExpenseRepository {
               '${row['custom_category'] ?? ''}'.trim().isNotEmpty
           ? '${row['custom_category']}'.trim() : category.label,
       customCategory: '${row['custom_category'] ?? ''}',
-      jobId: '$job',
+      jobId: job?.toString(),
       job: '${row['job'] ?? ''}',
       report: '',
       amount: minor / 100.0,
@@ -227,10 +227,10 @@ class RemoteExpenseRepository implements ExpenseRepository {
 
   static Map<String, dynamic> _fields(ExpenseRecord expense) {
     final jobId = int.tryParse('${expense.jobId}');
-    if (jobId == null || jobId < 1 ||
+    if ((expense.jobId != null && (jobId == null || jobId < 1)) ||
         expense.amount <= 0 || !expense.amount.isFinite ||
         (expense.amount * 100 - (expense.amount * 100).round()).abs() > 0.001) {
-      throw const SignApiException('Select a saved job and a valid CHF amount.');
+      throw const SignApiException('Enter a valid CHF amount and select a saved job if needed.');
     }
     if (expense.category == ExpenseCategory.other &&
         expense.customCategory.trim().isEmpty) {
@@ -344,6 +344,24 @@ class RemoteExpenseRepository implements ExpenseRepository {
     final words = event.replaceAll('_', ' ').trim().split(RegExp(r'\s+'));
     return words.where((word) => word.isNotEmpty).map((word) =>
       '${word[0].toUpperCase()}${word.substring(1)}').join(' ');
+  }
+
+  Future<ExpenseRecord> linkJob(ExpenseRecord expense, String jobId) async {
+    final company = _company();
+    final job = int.tryParse(jobId);
+    if (job == null || job < 1 || expense.jobId != null) {
+      throw const SignApiException('Unable to link job. Please try again.');
+    }
+    final result = _data(await _api.post('/api/v1/expenses/${idOf(expense)}/link-job',
+      companyScoped: true, data: {'job_id':job, 'lock_version':expense.lockVersion}));
+    _assertCompany(company);
+    final updated = _record(result['expense'], company);
+    if (updated.id != expense.id || updated.jobId != jobId) {
+      throw const SignApiException('Unable to link job. Please try again.');
+    }
+    // Preserve the receipt and history view, reload full details on demand.
+    return _record(result['expense'], company, files: expense.photos,
+      history: expense.history, canApprove: expense.canApprove);
   }
 
   Future<ExpenseRecord> approveExpense(ExpenseRecord expense) async {

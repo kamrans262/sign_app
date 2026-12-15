@@ -170,8 +170,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       subtitle: 'Search jobs for this expense',
       context: context,
       isScrollControlled: true,
-      builder: (_) => _ExpenseJobSearchContent(
-        jobs: jobs,
+      builder: (_) => ExpenseJobSearchContent(
+        jobs: jobs.where((job) => job.category != JobCategory.archived).toList(),
         selectedJobId: _job?.id,
       ),
     );
@@ -415,10 +415,6 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     final value = double.tryParse(_amount.text.trim()
         .replaceAll('CHF','').replaceAll(',','.').trim());
     final previous = widget.initialExpense;
-    if (_job == null && (previous == null || previous.job.trim().isEmpty)) {
-      setState(() => _error = 'Choose an existing job to confirm its ID.');
-      return;
-    }
     if (_category == null) { setState(() => _error = 'Choose an expense type.'); return; }
     if (_category == ExpenseCategory.other && _customCategory.text.trim().isEmpty) {
       setState(() => _error = 'Specify the expense type.');
@@ -511,7 +507,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               Sign2DigitalSelectionField(
                 key: const Key('expense-add-job'), label: 'Job',
                 iconAsset: 'assets/icons/description.svg',
-                hintText: _voiceJobSuggestion ?? 'e.g, Site renovation',
+                hintText: _voiceJobSuggestion ?? 'Not linked to a job',
                 value: _job == null
                     ? widget.initialExpense?.job
                     : '${_job!.title} (${_job!.referenceNumber})',
@@ -607,8 +603,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
  
 /// Owns its search controller for the *entire route transition*, including
 /// the bottom sheet's reverse animation after Navigator.pop returns.
-class _ExpenseJobSearchContent extends StatefulWidget {
-  const _ExpenseJobSearchContent({
+class ExpenseJobSearchContent extends StatefulWidget {
+  const ExpenseJobSearchContent({
     required this.jobs,
     required this.selectedJobId,
   });
@@ -617,10 +613,10 @@ class _ExpenseJobSearchContent extends StatefulWidget {
   final String? selectedJobId;
 
   @override
-  State<_ExpenseJobSearchContent> createState() => _ExpenseJobSearchContentState();
+  State<ExpenseJobSearchContent> createState() => ExpenseJobSearchContentState();
 }
 
-class _ExpenseJobSearchContentState extends State<_ExpenseJobSearchContent> {
+class ExpenseJobSearchContentState extends State<ExpenseJobSearchContent> {
   final TextEditingController _search = TextEditingController();
 
   @override

@@ -24,6 +24,8 @@ import '../widgets/sign2digital_expense_category_icon.dart';
 import 'add_expense_screen.dart';
 import 'receipt_screen.dart';
 import '../../../jobs/data/local_job_photo_source.dart';
+import '../../../jobs/data/remote_job_repository.dart';
+import '../../../jobs/domain/job_model.dart';
 
 typedef ExpenseDetailsLoader = Future<ExpenseRecord?> Function(String expenseId);
 typedef ExpenseReimbursementAction = Future<ExpenseRecord> Function(ExpenseRecord expense);
@@ -191,12 +193,48 @@ class _ExpenseDetailsScreenState extends State<ExpenseDetailsScreen> {
     ],
   );
 
+  bool get _canLinkJob => !_record.demoOnly && _record.jobId == null &&
+      _repository is RemoteExpenseRepository &&
+      ActiveCompanySession.canWrite('expenses') && ActiveCompanySession.canRead('jobs');
+
+  Future<void> _linkJob() async {
+    if (_busy || _loading || !_canLinkJob) return;
+    final company = ActiveCompanySession.companyId;
+    final expense = _record;
+    final repository = _repository as RemoteExpenseRepository;
+    setState(() => _busy = true);
+    bool active() => mounted && company == ActiveCompanySession.companyId &&
+        expense.id == _record.id;
+    try {
+      final jobs = (await RemoteJobRepository.shared.listJobs())
+          .where((job) => job.category != JobCategory.archived).toList();
+      if (!active()) return;
+      final job = await Sign2DigitalSelectionSheet.showCustom<JobModel>(
+        context: context, title: 'Select Job / Project',
+        icon: Icons.work_outline_rounded,
+        subtitle: 'Search jobs for this expense', isScrollControlled: true,
+        builder: (_) => ExpenseJobSearchContent(jobs: jobs, selectedJobId: null),
+      );
+      if (!active() || job == null) return;
+      final updated = await repository.linkJob(expense, job.id);
+      if (!active()) return;
+      setState(() => _record = updated);
+      _notice('Job linked successfully.');
+      await _reload();
+    } catch (_) {
+      if (active()) _notice('Unable to link job. Please try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Widget _details() {
     final r = _record;
     final rows = <Sign2DigitalInformationRow>[
       Sign2DigitalInformationRow('Expense Type', r.displayCategory),
       Sign2DigitalInformationRow('Amount', _amountText(r)),
-      Sign2DigitalInformationRow('Job', r.job),
+      Sign2DigitalInformationRow('Job', r.job.trim().isEmpty ? 'Not linked to a job' : r.job,
+        onTap: _canLinkJob && !_busy ? _linkJob : null),
       if (r.clientName?.trim().isNotEmpty == true)
         Sign2DigitalInformationRow('Client:', r.clientName!),
       if (r.approvedBy?.trim().isNotEmpty == true)
