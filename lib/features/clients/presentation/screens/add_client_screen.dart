@@ -20,6 +20,10 @@ import '../../../../core/widgets/sign2digital_form_dialog.dart';
 import '../../../../core/services/sign_api_client.dart';
 import '../../domain/client_draft.dart';
 import '../../domain/client_profile.dart';
+import '../../../../core/services/active_company_session.dart';
+import '../../../../core/widgets/sign2digital_selection_field.dart';
+import '../../../profile/data/document_preferences_repository.dart';
+import '../../../profile/presentation/widgets/document_vat_picker.dart';
 
 /// UI-first client creation form. No network call or backend success claim.
 class AddClientScreen extends StatefulWidget {
@@ -49,6 +53,8 @@ class _AddClientScreenState extends State<AddClientScreen> {
   bool _savingForQuote = false;
   bool _choosingContact = false;
   int _creationMode = 1;
+  int? _vatBasisPoints, _defaultVatBasisPoints;
+  bool _vatLoading = false, _vatFailed = false, _vatPicking = false;
   bool get _quoteEntry => widget.saveForQuote != null && widget.initialClient == null;
   final _fullName = TextEditingController();
   final _company = TextEditingController();
@@ -62,6 +68,8 @@ class _AddClientScreenState extends State<AddClientScreen> {
   void initState() {
     super.initState();
     final existing = widget.initialClient;
+    _vatBasisPoints = existing?.vatBasisPoints;
+    if (DocumentPreferencesRepository.shared.available) _loadVatDefault();
     if (existing == null) {
       return;
     }
@@ -86,6 +94,42 @@ class _AddClientScreenState extends State<AddClientScreen> {
       number = number.substring(existing.dialingCode.length).trim();
     }
     _phone.text = number;
+  }
+
+  Future<void> _loadVatDefault() async {
+    final company = ActiveCompanySession.companyId;
+    setState(() { _vatLoading = true; _vatFailed = false; });
+    try {
+      final preferences = await DocumentPreferencesRepository.shared.load();
+      if (mounted && company == ActiveCompanySession.companyId) {
+        setState(() => _defaultVatBasisPoints = preferences.vatBasisPoints);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _vatFailed = true);
+    } finally {
+      if (mounted) setState(() => _vatLoading = false);
+    }
+  }
+
+  Future<void> _pickVat() async {
+    if (_vatPicking || _savingForQuote || _submitted) return;
+    _vatPicking = true;
+    try {
+      final choice = await DocumentVatPicker.show(context,
+        current: _vatBasisPoints, allowInherited: true,
+        defaultRate: _defaultVatBasisPoints);
+      if (mounted && choice != null) setState(() => _vatBasisPoints = choice.rate);
+    } finally { _vatPicking = false; }
+  }
+
+  String get _vatLabel {
+    final rate = _vatBasisPoints;
+    if (rate != null) return DocumentVatPicker.label(rate);
+    final inherited = AppStrings.of(context).tr('Use default VAT');
+    if (_vatLoading) return '$inherited — ${AppStrings.of(context).tr('Loading...')}';
+    if (_vatFailed) return inherited;
+    final fallback = _defaultVatBasisPoints;
+    return fallback == null ? inherited : '$inherited (${DocumentVatPicker.label(fallback)})';
   }
 
   @override
@@ -116,6 +160,7 @@ class _AddClientScreenState extends State<AddClientScreen> {
       phoneNumber: _phone.text.trim(),
       email: _email.text.trim(),
       notes: _notes.text.trim(),
+      vatBasisPoints: _vatBasisPoints,
     );
     if (_quoteEntry) {
       setState(() => _savingForQuote = true);
@@ -436,6 +481,16 @@ class _AddClientScreenState extends State<AddClientScreen> {
                                     keyboardType: TextInputType.emailAddress,
                                     textInputAction: TextInputAction.next,
                                     validator: _validateEmail,
+                                  ),
+                                  const SizedBox(height: 20),
+                                  Sign2DigitalSelectionField(
+                                    key: const Key('client-vat-rate'),
+                                    label: 'VAT %', iconAsset: '',
+                                    hintText: 'Use default VAT', value: _vatLabel,
+                                    leadingIcon: Icons.percent,
+                                    trailing: const Icon(Icons.keyboard_arrow_down_rounded,
+                                      color: AppColors.secondaryText),
+                                    onTap: _pickVat,
                                   ),
                                   const SizedBox(height: 20),
                                   const LocalizedUiText(

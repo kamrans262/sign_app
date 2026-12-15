@@ -36,11 +36,16 @@ class RemoteClientRepository implements ClientRepository {
     final dial = (raw['dialing_code'] ?? '').toString();
     final number = (raw['phone_number'] ?? '').toString();
     final isBusiness = companyName.trim().isNotEmpty;
+    final vat = raw['vat_basis_points'];
+    if (vat != null && (vat is! int || vat < 0 || vat > 10000)) {
+      throw const SignApiException('Invalid VAT preference');
+    }
     return ClientProfile(
       id: id.toString(),
       companyName: isBusiness ? companyName : fullName,
       companyType: isBusiness ? 'Client' : 'Individual client',
       fullName: fullName,
+      vatBasisPoints: vat as int?,
       address: (raw['address'] ?? '').toString(),
       email: (raw['email'] ?? '').toString(),
       phone: number.isEmpty ? '' : [dial, number]
@@ -62,6 +67,7 @@ class RemoteClientRepository implements ClientRepository {
     'phone_number': draft.phoneNumber,
     'email': draft.email,
     'notes': draft.notes,
+    'vat_basis_points': draft.vatBasisPoints,
   };
 
   int _company() {

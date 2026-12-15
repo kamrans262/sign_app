@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 class ClientDraft {
   const ClientDraft({
     this.requestKey,
+    this.vatBasisPoints,
     required this.fullName,
     required this.companyName,
     required this.address,
@@ -18,6 +19,8 @@ class ClientDraft {
 
   /// Stable for retries of one new client, not used on updates.
   final String? requestKey;
+  /// Null inherits the current company default; 0 explicitly disables VAT.
+  final int? vatBasisPoints;
   final String fullName;
   final String companyName;
   final String address;

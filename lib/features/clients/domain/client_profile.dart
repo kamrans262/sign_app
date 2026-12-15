@@ -10,6 +10,7 @@ class ClientProfile {
     required this.phone,
     required this.jobCount,
     this.logoAsset,
+    this.vatBasisPoints,
     this.fullName = '',
     this.address = '',
     this.notes = '',
@@ -25,6 +26,9 @@ class ClientProfile {
   final String phone;
   final int jobCount;
   final String? logoAsset;
+  final int? vatBasisPoints;
+
+  int? effectiveVat(int? defaultRate) => vatBasisPoints ?? defaultRate;
   final String fullName;
   final String address;
   final String notes;
@@ -41,6 +45,7 @@ class ClientProfile {
     phone: phone,
     jobCount: count,
     logoAsset: logoAsset,
+    vatBasisPoints: vatBasisPoints,
     fullName: fullName,
     address: address,
     notes: notes,
