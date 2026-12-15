@@ -468,14 +468,14 @@ class _CreateCompanyScreenState extends State<CreateCompanyScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                const LocalizedUiText(
-                                  'Create Your Company',
+                                LocalizedUiText(
+                                  widget.initialCompany == null ? 'Create Your Company' : 'Edit Company',
                                   style: AppTextStyles.heading,
                                   textAlign: TextAlign.center,
                                 ),
                                 const SizedBox(height: 10),
-                                const LocalizedUiText(
-                                  'Set up your first company profile',
+                                LocalizedUiText(
+                                  widget.initialCompany == null ? 'Set up your first company profile' : 'Update company details',
                                   style: AppTextStyles.subtitle,
                                   textAlign: TextAlign.center,
                                 ),
@@ -610,12 +610,12 @@ class _CreateCompanyScreenState extends State<CreateCompanyScreen> {
                                 const SizedBox(height: 25),
                                 Sign2DigitalPrimaryButton(
                                   key: const Key('save-company-button'),
-                                  label: 'Save & Continue',
+                                  label: widget.initialCompany == null ? 'Save & Continue' : 'Save Changes',
                                   onPressed: _save,
                                   loading: _saving,
                                 ),
                                 const SizedBox(height: 10),
-                                Center(
+                                if (widget.initialCompany == null) Center(
                                   child: TextButton(
                                     key: const Key('skip-company-optional'),
                                     onPressed: _skip,

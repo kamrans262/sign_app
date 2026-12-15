@@ -50,6 +50,32 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Company row action returns edit instead of selecting the company',
+      (tester) async {
+    String? chosen;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(
+        onPressed: () async {
+          chosen = await Sign2DigitalSelectionSheet.show(context,
+            title: 'Switch company', options: const ['Company A', 'Company B'],
+            selected: 'Company A',
+            actionForOption: (sheet, option) => option == 'Company B'
+                ? IconButton(key: const Key('edit-company-b'),
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => Navigator.of(sheet).pop('edit:B'))
+                : null);
+        },
+        child: const Text('Open company picker'),
+      ),
+    ))));
+    await tester.tap(find.text('Open company picker'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('edit-company-b')));
+    await tester.pumpAndSettle();
+    expect(chosen, 'edit:B');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Close dismisses without changing the selection',
       (tester) async {
     String? chosen = 'English';
