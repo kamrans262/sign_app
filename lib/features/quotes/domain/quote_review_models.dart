@@ -515,7 +515,9 @@ class QuoteReviewDraft {
 
   List<String> get approvalIssues {
     final issues = <String>[];
-    if (!vatConfirmed) issues.add('Confirm VAT before approval.');
+    // VAT is optional. An omitted rate is represented by zero.
+    // Do not issue a nonzero tax charge that is still unconfirmed.
+    if (!vatConfirmed && vatBasisPoints != 0) issues.add('Confirm VAT before approval.');
     if (depositFixedMinor != null && totalMinor != null && depositFixedMinor! > totalMinor!) {
       issues.add('Deposit cannot exceed the quotation total.');
     }

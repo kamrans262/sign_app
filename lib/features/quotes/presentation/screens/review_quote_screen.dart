@@ -1042,7 +1042,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
           _pricingRow('Subtotal', _draft.subtotalMinor == null
               ? (_draft.items.isEmpty ? quoteMoney(0, _draft.currency) : AppStrings.of(context).format('{amount} (partial)', {'amount': quoteMoney(_draft.validSubtotalMinor, _draft.currency)}))
               : quoteMoney(_draft.subtotalMinor, _draft.currency)),
-          _pricingRow(_draft.vatConfirmed ? AppStrings.of(context).format('VAT ({rate}%)', {'rate': quotePercentText(_draft.vatBasisPoints)}) : 'VAT not specified — confirm rate',
+          _pricingRow((_draft.vatConfirmed || _draft.vatBasisPoints == 0) ? AppStrings.of(context).format('VAT ({rate}%)', {'rate': quotePercentText(_draft.vatBasisPoints)}) : 'VAT not specified — confirm rate',
               quoteMoney(_draft.vatMinor, _draft.currency)),
           Container(
             key: const Key('quote-grand-total'),

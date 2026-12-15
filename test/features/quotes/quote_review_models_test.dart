@@ -98,7 +98,11 @@ void main() {
     expect(draft.subtotalMinor, 850000);
     expect(draft.depositMinor, 255000);
     expect(draft.vatConfirmed, isFalse);
-    expect(draft.approvalIssues, contains('Confirm VAT before approval.'));
+    expect(draft.approvalIssues, isNot(contains('Confirm VAT before approval.')));
+    expect(draft.vatMinor, 0);
+    expect(draft.totalMinor, draft.subtotalMinor);
+    final unconfirmedCharge = draft.copy()..vatBasisPoints = 810;
+    expect(unconfirmedCharge.approvalIssues, contains('Confirm VAT before approval.'));
     expect(draft.terms, contains('10 jours ouvrables'));
     expect(draft.validUntil, isNotNull);
   });
