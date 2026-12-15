@@ -22,6 +22,14 @@ void main() {
     );
   });
 
+  test('logo picker supports a 5 MB input limit without changing PDF limit', () {
+    final file = PlatformFile(name: 'logo.webp', size: 5 * 1024 * 1024);
+    expect(LocalFileSelection.validate(file, extensions: ['webp'],
+      limitBytes: 5 * 1024 * 1024), same(file));
+    expect(() => LocalFileSelection.validate(file, extensions: ['webp']),
+      throwsFormatException);
+  });
+
   test('file validation rejects files larger than 2 MB', () {
     final file = PlatformFile(
       name: 'terms.pdf',

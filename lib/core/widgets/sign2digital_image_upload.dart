@@ -1,4 +1,7 @@
 // Sign2Digital — reusable, local-only image upload control.
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:sign2digital/core/localization/app_strings.dart';
@@ -46,11 +49,14 @@ class _Sign2DigitalImageUploadState extends State<Sign2DigitalImageUpload> {
     });
     try {
       final selected = await LocalFileSelection.choose(
-        extensions: const ['png', 'jpg', 'jpeg', 'svg'],
+        extensions: const ['png', 'jpg', 'jpeg', 'webp'],
+        limitBytes: 5 * 1024 * 1024,
       );
       if (!mounted || selected == null) return;
-      setState(() => _file = selected);
-      widget.onChanged?.call(selected);
+      final normalized = await _normalizeLogo(selected);
+      if (!mounted) return;
+      setState(() => _file = normalized);
+      widget.onChanged?.call(normalized);
     } on FormatException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {
@@ -58,6 +64,50 @@ class _Sign2DigitalImageUploadState extends State<Sign2DigitalImageUpload> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  // Keep the existing private API's 2 MB storage limit. Decode new raster
+  // logos on-device and preserve aspect ratio and transparency as a PNG.
+  Future<PlatformFile> _normalizeLogo(PlatformFile file) async {
+    final bytes = file.bytes;
+    if (bytes == null || bytes.isEmpty) {
+      throw const FormatException('Unable to select this image.');
+    }
+    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    try {
+      final descriptor = await ui.ImageDescriptor.encoded(buffer);
+      try {
+        if (descriptor.width <= 0 || descriptor.height <= 0 ||
+            descriptor.width * descriptor.height > 40000000) {
+          throw const FormatException('Unable to select this image.');
+        }
+        Future<Uint8List> encode(int maxDimension) async {
+          final landscape = descriptor.width >= descriptor.height;
+          final width = landscape && descriptor.width > maxDimension
+              ? maxDimension : null;
+          final height = !landscape && descriptor.height > maxDimension
+              ? maxDimension : null;
+          final codec = await descriptor.instantiateCodec(
+            targetWidth: width, targetHeight: height);
+          try {
+            final frame = await codec.getNextFrame();
+            try {
+              final data = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+              if (data == null) throw const FormatException('Unable to select this image.');
+              return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+            } finally { frame.image.dispose(); }
+          } finally { codec.dispose(); }
+        }
+        var png = await encode(1200);
+        if (png.length > LocalFileSelection.maxBytes) png = await encode(680);
+        if (png.length > LocalFileSelection.maxBytes) {
+          throw const FormatException('Unable to select this image.');
+        }
+        final dot = file.name.lastIndexOf('.');
+        final stem = dot > 0 ? file.name.substring(0, dot) : file.name;
+        return PlatformFile(name: '$stem.png', size: png.length, bytes: png);
+      } finally { descriptor.dispose(); }
+    } finally { buffer.dispose(); }
   }
 
   void _remove() {
@@ -101,7 +151,7 @@ class _Sign2DigitalImageUploadState extends State<Sign2DigitalImageUpload> {
       children: [
         Semantics(
           button: true,
-          label: AppStrings.of(context).tr('Upload your logo. PNG, JPG or SVG, maximum 2 megabytes'),
+          label: AppStrings.of(context).tr('Upload your logo. PNG, JPG or WebP, maximum 5 megabytes'),
           child: InkWell(
             key: const Key('company-logo-upload'),
             onTap: _pick,
@@ -133,7 +183,7 @@ class _Sign2DigitalImageUploadState extends State<Sign2DigitalImageUpload> {
                       const SizedBox(height: 8),
                       Text(
                         AppStrings.of(context).tr(_file == null
-                            ? 'PNG, JPG or SVG (max 2MB)'
+                            ? 'PNG, JPG or WebP (max 5MB)'
                             : 'Tap to replace logo'),
                         textAlign: TextAlign.center,
                         style: AppTextStyles.footer,
