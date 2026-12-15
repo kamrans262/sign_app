@@ -45,8 +45,8 @@ class _MissingCompanyLogoUploadState extends State<MissingCompanyLogoUpload> {
     if (!_allowed) return;
     try {
       final profile = await _repository.byId('$_company');
-      if (!mounted || !_allowed || profile?.id != '$_company') return;
-      setState(() => _missing = const ['owner', 'admin'].contains(profile!.role) &&
+      if (!mounted || !_allowed || profile == null || profile.id != '$_company') return;
+      setState(() => _missing = const ['owner', 'admin'].contains(profile.role) &&
           (profile.logoFileName?.trim().isEmpty ?? true));
     } catch (_) {
       // Do not assume a logo is missing when the company could not be loaded.
