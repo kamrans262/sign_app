@@ -289,6 +289,23 @@ class RemoteCompanyRepository implements CompanyRepository {
         .map(PendingCompanyInvitation.fromJson).toList(growable: false);
   }
 
+  /// Use the existing membership-authorized private company file endpoint.
+  /// The company being edited need not be the active company.
+  Future<Uint8List> downloadLogo(CompanyProfile company) async {
+    final id = int.tryParse(company.id);
+    final extension = (company.logoFileName ?? '').split('.').last.toLowerCase();
+    final mime = switch (extension) {
+      'png' => 'image/png',
+      'jpg' || 'jpeg' => 'image/jpeg',
+      _ => null,
+    };
+    if (id == null || id <= 0 || mime == null) {
+      throw const SignApiException('Company logo unavailable');
+    }
+    return _api.getPrivateAttachment('/api/v1/companies/$id/files/logo',
+      mimeType: mime, companyScoped: false, maxBytes: 2 * 1024 * 1024);
+  }
+
   Future<void> uploadFile(String companyId, String kind, PlatformFile file) async {
     final bytes = file.bytes;
     if (bytes == null || bytes.isEmpty) {

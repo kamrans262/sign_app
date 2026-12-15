@@ -12,10 +12,13 @@ import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 
 class Sign2DigitalImageUpload extends StatefulWidget {
-  const Sign2DigitalImageUpload({super.key, this.onChanged, this.initialFile});
+  const Sign2DigitalImageUpload({super.key, this.onChanged, this.initialFile,
+    this.savedLogoBytes, this.hasSavedLogo = false, this.loadingSavedLogo = false});
 
   final ValueChanged<PlatformFile?>? onChanged;
   final PlatformFile? initialFile;
+  final Uint8List? savedLogoBytes;
+  final bool hasSavedLogo, loadingSavedLogo;
 
   @override
   State<Sign2DigitalImageUpload> createState() =>
@@ -119,15 +122,18 @@ class _Sign2DigitalImageUploadState extends State<Sign2DigitalImageUpload> {
   }
 
   Widget _preview() {
-    final data = _file?.bytes;
-    if (_file == null || data == null) {
+    final data = _file?.bytes ?? widget.savedLogoBytes;
+    if (data == null) {
+      if (widget.hasSavedLogo) {
+        return const Icon(Icons.broken_image_outlined, size: 30, color: AppColors.primary);
+      }
       return SvgPicture.asset(
         'assets/icons/upload-fill.svg',
         height: 24,
         width: 24,
       );
     }
-    if (_file!.extension?.toLowerCase() == 'svg') {
+    if (_file?.extension?.toLowerCase() == 'svg') {
       return SvgPicture.memory(
         data,
         width: 48,
@@ -137,8 +143,9 @@ class _Sign2DigitalImageUploadState extends State<Sign2DigitalImageUpload> {
     }
     return Image.memory(
       data,
-      width: 48,
-      height: 42,
+      key: const Key('company-logo-image'),
+      width: 220,
+      height: 90,
       fit: BoxFit.contain,
       errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
     );
@@ -146,6 +153,8 @@ class _Sign2DigitalImageUploadState extends State<Sign2DigitalImageUpload> {
 
   @override
   Widget build(BuildContext context) {
+    final hasLogo = _file != null || widget.hasSavedLogo;
+    final loading = _loading || (_file == null && widget.loadingSavedLogo);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -165,7 +174,7 @@ class _Sign2DigitalImageUploadState extends State<Sign2DigitalImageUpload> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      _loading
+                      loading
                           ? const SizedBox(
                               height: 24,
                               width: 24,
@@ -174,20 +183,23 @@ class _Sign2DigitalImageUploadState extends State<Sign2DigitalImageUpload> {
                           : _preview(),
                       const SizedBox(height: 10),
                       Text(
-                        _file == null ? AppStrings.of(context).tr('Upload your logo') : _file!.name,
+                        AppStrings.of(context).tr(loading ? 'Loading...' :
+                          !hasLogo ? 'Upload your logo' :
+                          _file?.bytes == null && widget.savedLogoBytes == null
+                            ? 'Company logo unavailable' : 'Tap to replace logo'),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
                         style: AppTextStyles.outlinedButton,
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        AppStrings.of(context).tr(_file == null
-                            ? 'PNG, JPG or WebP (max 5MB)'
-                            : 'Tap to replace logo'),
-                        textAlign: TextAlign.center,
-                        style: AppTextStyles.footer,
-                      ),
+                      if (!hasLogo) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          AppStrings.of(context).tr('PNG, JPG or WebP (max 5MB)'),
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.footer,
+                        ),
+                      ],
                     ],
                   ),
                 ),

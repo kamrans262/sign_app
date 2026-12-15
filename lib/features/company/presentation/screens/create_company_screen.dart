@@ -1,5 +1,6 @@
 // Sign2Digital — Create Your Company UI (frontend only).
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -106,6 +107,9 @@ class _CreateCompanyScreenState extends State<CreateCompanyScreen> {
   PlatformFile? _terms;
   String? _savedCompanyId;
   bool _hasSavedLogo = false;
+  Uint8List? _savedLogoBytes;
+  bool _loadingSavedLogo = false;
+  int _logoLoadVersion = 0;
   bool _hasSavedTerms = false;
   bool _voiceOpen = false;
   bool _countryTouched = false;
@@ -132,6 +136,28 @@ class _CreateCompanyScreenState extends State<CreateCompanyScreen> {
           _country = c;
           break;
         }
+      }
+    }
+    if (_hasSavedLogo) _loadSavedLogo();
+  }
+
+  Future<void> _loadSavedLogo() async {
+    final initial = widget.initialCompany;
+    final repository = widget.companyRepository ??
+        (MobileAuthRepository.shared.isSignedIn ? RemoteCompanyRepository.shared : null);
+    if (initial == null || repository is! RemoteCompanyRepository) return;
+    final version = ++_logoLoadVersion;
+    setState(() => _loadingSavedLogo = true);
+    try {
+      final bytes = await repository.downloadLogo(initial);
+      if (mounted && version == _logoLoadVersion && _hasSavedLogo) {
+        setState(() => _savedLogoBytes = bytes);
+      }
+    } catch (_) {
+      // Keep the saved file intact if downloading fails. The user can replace it.
+    } finally {
+      if (mounted && version == _logoLoadVersion) {
+        setState(() => _loadingSavedLogo = false);
       }
     }
   }
@@ -244,7 +270,12 @@ class _CreateCompanyScreenState extends State<CreateCompanyScreen> {
       await RemoteCompanyRepository.shared.deleteFile(id, kind);
       if (!mounted) return;
       setState(() {
-        if (kind == 'logo') _hasSavedLogo = false;
+        if (kind == 'logo') {
+          ++_logoLoadVersion;
+          _hasSavedLogo = false;
+          _savedLogoBytes = null;
+          _loadingSavedLogo = false;
+        }
         if (kind == 'terms') _hasSavedTerms = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -496,12 +527,13 @@ class _CreateCompanyScreenState extends State<CreateCompanyScreen> {
                                 ),
                                 const SizedBox(height: 16),
                                 Sign2DigitalImageUpload(
-                                  onChanged: (file) => _logo = file,
+                                  savedLogoBytes: _savedLogoBytes,
+                                  hasSavedLogo: _hasSavedLogo,
+                                  loadingSavedLogo: _loadingSavedLogo,
+                                  onChanged: (file) => setState(() => _logo = file),
                                 ),
-                                if (_hasSavedLogo) ...[
+                                if (_hasSavedLogo && _logo == null) ...[
                                   const SizedBox(height: 8),
-                                  Text('Saved logo: ${widget.initialCompany?.logoFileName ?? 'Company logo'}',
-                                    style: AppTextStyles.small),
                                   Align(alignment: Alignment.centerRight,
                                     child: TextButton(
                                       onPressed: _saving ? null : () => _removeExistingFile('logo'),

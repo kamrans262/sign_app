@@ -65,6 +65,27 @@ void main() {
     expect(ActiveCompanySession.companyId, 17);
   });
 
+  test('saved logo uses private endpoint without switching active company', () async {
+    ActiveCompanySession.set(3);
+    final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aA1sAAAAASUVORK5CYII=');
+    final api = SignApiClient(baseUrl: base,
+      tokenProvider: () async => 'token',
+      httpClient: MockClient((request) async {
+        expect(request.headers['Authorization'], 'Bearer token');
+        if (request.url.path == '/api/v1/companies/9') {
+          return http.Response(jsonEncode({'data': {'company': {
+            ...serverCompany(9), 'logo_file_name': 'logo.PNG',
+          }}}), 200);
+        }
+        expect(request.url.path, '/api/v1/companies/9/files/logo');
+        return http.Response.bytes(png, 200, headers: {'content-type': 'image/png'});
+      }));
+    final repository = RemoteCompanyRepository(api: api);
+    final profile = (await repository.byId('9'))!;
+    expect(await repository.downloadLogo(profile), orderedEquals(png));
+    expect(ActiveCompanySession.companyId, 3);
+  });
+
   test('list loads companies and preserves server selected company ID', () async {
     final api = SignApiClient(baseUrl: base,
       tokenProvider: () async => 'token',

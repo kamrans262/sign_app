@@ -1,5 +1,6 @@
 // Sign2Digital — Create Company UI regression tests.
 
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -41,6 +42,20 @@ void main() {
     );
     await tester.pump();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('saved logo card displays the actual image without marking it changed',
+      (tester) async {
+    var changed = false;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body:
+      Sign2DigitalImageUpload(hasSavedLogo: true,
+        savedLogoBytes: base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aA1sAAAAASUVORK5CYII='),
+        onChanged: (_) => changed = true))));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('company-logo-image')), findsOneWidget);
+    expect(find.text('Tap to replace logo'), findsOneWidget);
+    expect(find.text('Upload your logo'), findsNothing);
+    expect(changed, isFalse);
   });
 
   testWidgets('company form remains scrollable on compact phone', (
