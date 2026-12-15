@@ -137,6 +137,7 @@ class Sign2DigitalSelectionSheet {
     IconData? Function(String)? iconForOption,
     Key Function(String)? keyForOption,
     FontWeight? optionFontWeight,
+    bool showSelectedCheckmark = true,
     Widget? Function(BuildContext sheet, String option)? actionForOption,
   }) => showCustom<String>(
     context: context,
@@ -196,7 +197,7 @@ class Sign2DigitalSelectionSheet {
                     optionAction,
                     const SizedBox(width: 8),
                   ],
-                  if (isSelected)
+                  if (isSelected && showSelectedCheckmark)
                     const Icon(Icons.check_circle_rounded,
                       size: 22, color: AppColors.primary),
                 ]),

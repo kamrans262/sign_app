@@ -58,6 +58,7 @@ void main() {
         onPressed: () async {
           chosen = await Sign2DigitalSelectionSheet.show(context,
             title: 'Switch company', options: const ['Company A', 'Company B'],
+            showSelectedCheckmark: false,
             selected: 'Company A',
             actionForOption: (sheet, option) => option == 'Company B'
                 ? IconButton(key: const Key('edit-company-b'),
@@ -70,6 +71,10 @@ void main() {
     ))));
     await tester.tap(find.text('Open company picker'));
     await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_circle_rounded), findsNothing);
+    final selectedCompany = find.ancestor(of: find.text('Company A'),
+      matching: find.byType(Material)).first;
+    expect(tester.widget<Material>(selectedCompany).color, isNot(AppColors.white));
     await tester.tap(find.byKey(const Key('edit-company-b')));
     await tester.pumpAndSettle();
     expect(chosen, 'edit:B');

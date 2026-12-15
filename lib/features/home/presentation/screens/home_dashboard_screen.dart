@@ -290,6 +290,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     final selected = await Sign2DigitalSelectionSheet.show(
       context,
       title: 'Switch company',
+      showSelectedCheckmark: false,
       options: [...names, if (canCreate) createOption],
       selected: selectedIndex < 0 ? null : names[selectedIndex],
       icon: Icons.business_outlined,
