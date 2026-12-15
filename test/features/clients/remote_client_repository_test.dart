@@ -21,6 +21,7 @@ Map<String, dynamic> client(int id, int companyId) => {
   'email': 'marc@example.ch',
   'notes': 'Call before visiting.',
   'job_count': 0,
+  'vat_basis_points': 260,
 };
 
 const draft = ClientDraft(
@@ -32,6 +33,7 @@ const draft = ClientDraft(
   phoneNumber: '211234567',
   email: 'marc@example.ch',
   notes: 'Call before visiting.',
+  vatBasisPoints: 260,
 );
 
 SignApiClient mockApi(
@@ -68,6 +70,9 @@ void main() {
     expect(records.single.address, 'Lausanne');
     expect(records.single.nationalPhoneNumber, '211234567');
     expect(records.single.notes, 'Call before visiting.');
+    expect(records.single.vatBasisPoints, 260);
+    expect(records.single.effectiveVat(810), 260);
+    expect(records.single.withJobCount(2).vatBasisPoints, 260);
   });
 
   test('client creation sends existing fields but never client-chosen tenant id',
@@ -80,11 +85,13 @@ void main() {
       expect(json['phone_number'], '211234567');
       expect(json['country_iso_code'], 'CH');
       expect(json['notes'], 'Call before visiting.');
+      expect(json['vat_basis_points'], 260);
       expect(json.containsKey('company_id'), isFalse);
       return http.Response(jsonEncode({'data': {'client': client(20, 5)}}), 201);
     });
     final saved = await RemoteClientRepository(api: api).createClient(draft);
     expect(saved.id, '20');
+    expect(saved.vatBasisPoints, 260);
   });
 
   test('server cannot put a foreign tenant client in list or save response',
@@ -103,6 +110,23 @@ void main() {
     await expectLater(RemoteClientRepository(api: saveApi).createClient(draft),
         throwsA(isA<SignApiException>()));
     expect(ActiveCompanySession.companyId, 5);
+  });
+
+  test('VAT inheritance distinguishes zero from missing preference', () async {
+    final api = mockApi((request) async => http.Response(jsonEncode({
+      'data': {
+        'clients': [
+          {...client(10, 5), 'vat_basis_points': null},
+          {...client(11, 5), 'vat_basis_points': 0},
+        ],
+        'pagination': {'page': 1, 'last_page': 1, 'total': 2},
+      },
+    }), 200));
+    final clients = await RemoteClientRepository(api: api).listClients();
+    expect(clients.first.vatBasisPoints, isNull);
+    expect(clients.first.effectiveVat(810), 810);
+    expect(clients.first.effectiveVat(380), 380);
+    expect(clients.last.effectiveVat(810), 0);
   });
 
   test('company switch during pending list invalidates old response', () async {

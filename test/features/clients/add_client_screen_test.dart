@@ -91,6 +91,13 @@ void main() {
       final company = find.byType(TextFormField).at(1);
       await tester.ensureVisible(company);
       await tester.enterText(company, 'Dupont SA');
+      final vat = find.byKey(const Key('client-vat-rate'));
+      await tester.ensureVisible(vat);
+      await tester.tap(vat);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('No VAT — 0%'));
+      await tester.tap(find.text('No VAT — 0%'));
+      await tester.pumpAndSettle();
       final notes = find.byKey(Key('client-notes-input'));
       await tester.ensureVisible(notes);
       await tester.enterText(
@@ -104,6 +111,7 @@ void main() {
       expect(saved?.fullName, 'Marc Dupont');
       expect(saved?.companyName, 'Dupont SA');
       expect(saved?.dialingCode, '+41');
+      expect(saved?.vatBasisPoints, 0);
       expect(saved?.notes.contains('morning'), isTrue);
       expect(tester.takeException(), isNull);
     },
