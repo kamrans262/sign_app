@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:sign2digital/core/theme/app_colors.dart';
+import 'package:sign2digital/core/localization/app_display_formats.dart';
+import 'package:sign2digital/core/widgets/sign2digital_selection_field.dart';
 import 'package:sign2digital/features/jobs/data/mock_jobs.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sign2digital/features/expenses/domain/expense_record.dart';
@@ -51,6 +53,9 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: AddExpenseScreen()));
     expect(find.text('Expenses'), findsOneWidget);
     expect(find.text('Create with AI Voice'), findsOneWidget);
+    final dateField = find.byKey(const Key('expense-add-date'));
+    expect(tester.widget<Sign2DigitalSelectionField>(dateField).value,
+      AppDisplayFormats.longDate(tester.element(dateField), DateUtils.dateOnly(DateTime.now())));
     for (final field in ['Job','Expense Type','Date','Amount',
       'Description','Tags']) {
       expect(find.textContaining(field), findsWidgets);

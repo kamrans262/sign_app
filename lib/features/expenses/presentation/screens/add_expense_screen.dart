@@ -61,6 +61,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   JobModel? _job;
   ExpenseCategory? _category;
   DateTime? _date;
+  late final DateTime _initialDate;
+  bool _dateExplicitlySelected = false;
   final _photos = <LocalJobPhotoSelection>[];
   final _tags = <String>[];
   bool _busy = false;
@@ -73,6 +75,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   void initState() {
     super.initState();
     final existing = widget.initialExpense;
+    _initialDate = existing?.date ?? DateUtils.dateOnly(DateTime.now());
+    _date = _initialDate;
+    _dateExplicitlySelected = existing != null;
     _job = widget.initialJob;
     if (existing != null) {
       for (final job in MockJobsData.jobs) {
@@ -117,7 +122,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     }
     return _job != widget.initialJob ||
         _category != null || _customCategory.text.isNotEmpty ||
-        _date != null || _amount.text.isNotEmpty ||
+        _date != _initialDate || _amount.text.isNotEmpty ||
         _description.text.isNotEmpty || _supplier.text.isNotEmpty ||
         _photos.isNotEmpty || _tags.isNotEmpty ||
         _tagInput.text.isNotEmpty;
@@ -204,7 +209,11 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       context, () => showDatePicker(context: context,
       initialDate: _date ?? DateTime.now(),
       firstDate: DateTime(2000), lastDate: DateTime(2100)));
-    if (result != null && mounted) setState(() { _date = result; _error = null; });
+    if (result != null && mounted) setState(() {
+      _date = result;
+      _dateExplicitlySelected = true;
+      _error = null;
+    });
   }
 
   String _dateText(DateTime date) =>
@@ -356,7 +365,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       if (_supplier.text.trim().isEmpty && suggested.supplier != null) {
         _supplier.text = suggested.supplier!;
       }
-      _date ??= suggested.date;
+      if (!_dateExplicitlySelected && suggested.date != null) {
+        _date = DateUtils.dateOnly(suggested.date!);
+        _dateExplicitlySelected = true;
+      }
       if (_amount.text.trim().isEmpty && suggested.amount != null) {
         _amount.text = suggested.amount!.toStringAsFixed(2);
       }
@@ -531,7 +543,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               Sign2DigitalSelectionField(
                 key: const Key('expense-add-date'), label: 'Date',
                 iconAsset: 'assets/icons/calendar-outlined.svg',
-                hintText: 'August 25, 2026', value: _date == null ? null : _dateText(_date!),
+                hintText: _dateText(_initialDate), value: _date == null ? null : _dateText(_date!),
                 onTap: _chooseDate),
               const SizedBox(height: 20),
               Sign2DigitalInputField(
