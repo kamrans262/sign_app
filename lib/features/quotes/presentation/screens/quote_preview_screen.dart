@@ -21,6 +21,7 @@ import '../../services/quote_pdf_service.dart';
 import '../../data/remote_quote_repository.dart';
 import '../../../../core/services/sign_api_client.dart';
 import 'send_quote_screen.dart';
+import 'simplified_quote_sending_flow.dart';
 import 'review_quote_screen.dart';
 import 'signature_request_screen.dart';
 import '../../../auth/data/mobile_auth_repository.dart';
@@ -275,7 +276,7 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
     setState(() => _busy = true);
     try {
       var current = _quote.copy();
-      var tracking = _matchingTracking;
+      final tracking = _matchingTracking;
       final live = MobileAuthRepository.shared.isSignedIn && !current.isDemo;
       if (live) {
         if (!ActiveCompanySession.canWrite('quotes')) {
@@ -294,7 +295,8 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
         }
         if (!mounted || ActiveCompanySession.companyId != company) return;
         if (current.serverStatus == 'draft' &&
-            (current.terms.trim().isEmpty || current.approvalIssues.any(
+            (!SimplifiedQuoteSendingFlow.hasValidEmail(current) ||
+              current.terms.trim().isEmpty || current.approvalIssues.any(
               (issue) => issue != 'Quote Number is required.'))) {
           // Keep the existing editable review screen for genuinely missing data.
           await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
@@ -309,23 +311,26 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
           }
           return;
         }
-        final wasDraft = current.serverStatus.toLowerCase() == 'draft';
-        current = await repository.approveForSending(current);
+        current = await SimplifiedQuoteSendingFlow.approve(current);
         if (!mounted || ActiveCompanySession.companyId != company) return;
         QuoteReviewSessionStore.save(current);
         DocumentActivitySession.approved(current);
         setState(() => _quote = current);
-        // Re-read verified signature status; do not resend a signed quote.
-        tracking = wasDraft ? null :
-            (await RemoteSignatureRequestRepository.shared.latest(current))?.tracking;
-        if (!mounted || ActiveCompanySession.companyId != company) return;
-        if (tracking?.signed == true || tracking?.completed == true ||
-            tracking?.requestIsActive == true) {
-          await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
-            builder: (_) => SignatureRequestScreen(quote: current.copy()),
-          ));
-          return;
+        // An already delivered request remains a tracking action, not a
+        // second signature or delivery attempt.
+        if (current.serverStatus.toLowerCase() == 'sent') {
+          final request = await RemoteSignatureRequestRepository.shared.latest(current);
+          if (!mounted || ActiveCompanySession.companyId != company) return;
+          if (request?.emailConfirmed == true || request?.tracking.signed == true ||
+              request?.tracking.completed == true) {
+            await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
+              builder: (_) => SignatureRequestScreen(quote: current.copy()),
+            ));
+            return;
+          }
         }
+        await SimplifiedQuoteSendingFlow.sendApproved(context, current, company);
+        return;
       } else {
         if (current.approvalIssues.isNotEmpty || current.terms.trim().isEmpty) {
           _message('Complete and validate the quote in Review Quote before sharing.');

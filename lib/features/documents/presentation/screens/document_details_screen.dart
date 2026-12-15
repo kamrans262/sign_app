@@ -29,6 +29,7 @@ import '../../../quotes/domain/quote_document_tracking.dart';
 import '../../../quotes/services/quote_pdf_service.dart';
 import '../../../quotes/presentation/widgets/sign2digital_financial_document_sections.dart';
 import '../../../quotes/presentation/screens/send_quote_screen.dart';
+import '../../../quotes/presentation/screens/simplified_quote_sending_flow.dart';
 import '../../../quotes/presentation/screens/quote_preview_screen.dart';
 import '../../../quotes/data/remote_quote_repository.dart';
 import '../../../quotes/data/remote_signature_request_repository.dart';
@@ -1356,7 +1357,8 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
         if (!mounted || ActiveCompanySession.companyId != company) return;
         final current = quote;
         if (current.serverStatus == 'draft' &&
-            (current.terms.trim().isEmpty || current.approvalIssues.any(
+            (!SimplifiedQuoteSendingFlow.hasValidEmail(current) ||
+              current.terms.trim().isEmpty || current.approvalIssues.any(
               (issue) => issue != 'Quote Number is required.'))) {
           await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
             builder: (_) => ReviewQuoteScreen(initialDraft: current.copy(),
@@ -1365,26 +1367,11 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
           if (mounted && widget.loadDocument != null) await _load();
           return;
         }
-        final wasDraft = current.serverStatus.toLowerCase() == 'draft';
-        quote = await RemoteQuoteRepository.shared.approveForSending(current);
+        final approved = await SimplifiedQuoteSendingFlow.approve(current);
         if (!mounted || ActiveCompanySession.companyId != company) return;
-        QuoteReviewSessionStore.save(quote);
-        DocumentActivitySession.approved(quote);
-        final approved = quote;
-        final request = wasDraft ? null :
-            await RemoteSignatureRequestRepository.shared.latest(approved);
-        if (!mounted || ActiveCompanySession.companyId != company) return;
-        final tracking = request?.tracking;
-        if (tracking?.signed == true || tracking?.completed == true ||
-            tracking?.requestIsActive == true) {
-          await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
-            builder: (_) => SignatureRequestScreen(quote: approved.copy()),
-          ));
-        } else {
-          await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
-            builder: (_) => SendQuoteScreen(quote: approved.copy(), tracking: tracking),
-          ));
-        }
+        QuoteReviewSessionStore.save(approved);
+        DocumentActivitySession.approved(approved);
+        await SimplifiedQuoteSendingFlow.sendApproved(context, approved, company);
       } else {
         final local = quote.copy();
         if (local.approvalIssues.isNotEmpty || local.terms.trim().isEmpty) {
