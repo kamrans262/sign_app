@@ -53,6 +53,30 @@ void main() {
     client.dispose();
   });
 
+  test('general expense can be loaded and linked without changing its amount', () async {
+    final client=api((req) async {
+      if(req.method=='GET') {
+        expect(req.url.path,'/api/v1/expenses');
+        return http.Response(jsonEncode({'data':{
+          'records':[ {...expense(),'job_id':null,'job':'','client_name':''} ],
+          'page':1,'last_page':1,
+        }}),200);
+      }
+      expect(req.method,'POST');
+      expect(req.url.path,'/api/v1/expenses/21/link-job');
+      expect(jsonDecode(req.body), {'job_id':34,'lock_version':1});
+      return http.Response(jsonEncode({'data':{'expense':expense(version:2)}}),200);
+    });
+    final repo=RemoteExpenseRepository(api:client);
+    final general=(await repo.listExpenses()).single;
+    expect(general.jobId,isNull);
+    final linked=await repo.linkJob(general,'34');
+    expect(linked.jobId,'34');
+    expect(linked.amount,general.amount);
+    expect(linked.lockVersion,2);
+    client.dispose();
+  });
+
   test('cross company response is rejected on the client',() async {
     final client=api((req) async=>http.Response(jsonEncode({'data':{
       'records':[expense(company:8)],'page':1,'last_page':1,
