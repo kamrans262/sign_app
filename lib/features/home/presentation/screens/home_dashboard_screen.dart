@@ -284,6 +284,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     const createOption = '__sign2digital_create_company__';
     final canCreate = MobileAuthRepository.shared.isSignedIn &&
         widget.companyRepository == null && _company?.role == 'owner';
+    const editPrefix = '__sign2digital_edit_company__:';
+    final canEdit = MobileAuthRepository.shared.isSignedIn &&
+        widget.companyRepository == null;
     final selected = await Sign2DigitalSelectionSheet.show(
       context,
       title: 'Switch company',
@@ -294,8 +297,46 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
           option == createOption ? AppStrings.of(context).tr('Create Company') : option,
       iconForOption: (option) => option == createOption
           ? Icons.add_business_outlined : Icons.business_outlined,
+      actionForOption: (sheet, option) {
+        final index = names.indexOf(option);
+        if (!canEdit || index < 0 ||
+            !['owner', 'admin'].contains(companies[index].role)) return null;
+        final company = companies[index];
+        return IconButton(
+          key: ValueKey('switch-company-edit-${company.id}'),
+          tooltip: AppStrings.of(sheet).tr('Edit Company'),
+          icon: const Icon(Icons.edit_outlined, size: 20, color: AppColors.primary),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          onPressed: () => Navigator.of(sheet).pop('$editPrefix${company.id}'),
+        );
+      },
     );
     if (selected == null || !mounted) return;
+    if (selected.startsWith(editPrefix)) {
+      final id = selected.substring(editPrefix.length);
+      if (!canEdit || !companies.any((company) => company.id == id &&
+          ['owner', 'admin'].contains(company.role))) return;
+      try {
+        final profile = await RemoteCompanyRepository.shared.byId(id);
+        if (!mounted || profile == null ||
+            !['owner', 'admin'].contains(profile.role)) return;
+        final edited = await Sign2DigitalNavigation.push<bool>(
+          context,
+          MaterialPageRoute<bool>(builder: (_) => CreateCompanyScreen(
+            initialCompany: profile,
+          )),
+        );
+        if (edited == true && mounted) await _reload();
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          AppStrings.of(context).tr(error is SignApiException
+            ? error.message : 'Unable to load company information.'),
+        )));
+      }
+      return;
+    }
     if (selected == createOption) {
       final created = await Sign2DigitalNavigation.push<bool>(
         context,

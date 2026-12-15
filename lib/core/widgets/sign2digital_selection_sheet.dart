@@ -137,6 +137,7 @@ class Sign2DigitalSelectionSheet {
     IconData? Function(String)? iconForOption,
     Key Function(String)? keyForOption,
     FontWeight? optionFontWeight,
+    Widget? Function(BuildContext sheet, String option)? actionForOption,
   }) => showCustom<String>(
     context: context,
     title: title,
@@ -155,6 +156,7 @@ class Sign2DigitalSelectionSheet {
         final option = options[index];
         final isSelected = option == selected;
         final optionIcon = iconForOption?.call(option);
+        final optionAction = actionForOption?.call(sheet, option);
         final originalLabel = labelForOption?.call(option) ?? option;
         final optionLabel = translateOptions
             ? AppStrings.of(sheet).tr(originalLabel) : originalLabel;
@@ -189,6 +191,11 @@ class Sign2DigitalSelectionSheet {
                       color: AppColors.dark,
                     ),
                   )),
+                  if (optionAction != null) ...[
+                    const SizedBox(width: 8),
+                    optionAction,
+                    const SizedBox(width: 8),
+                  ],
                   if (isSelected)
                     const Icon(Icons.check_circle_rounded,
                       size: 22, color: AppColors.primary),
