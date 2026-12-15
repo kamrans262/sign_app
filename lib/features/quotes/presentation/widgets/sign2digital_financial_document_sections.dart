@@ -8,6 +8,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/quote_review_models.dart';
 import 'sign2digital_document_items_table.dart';
+import 'financial_document_company_logo.dart';
 
 /// Quote Preview document sections reused without a second invoice design.
 class Sign2DigitalFinancialDocumentSections {
@@ -131,12 +132,10 @@ class Sign2DigitalFinancialDocumentSections {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Flexible(child: Image.asset(
-                'assets/header_logo.png', width: 132, height: 43,
+              Flexible(child: FinancialDocumentCompanyLogo(
                 key: const Key('quote-preview-logo'),
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => LocalizedUiText('Company logo unavailable',
-                  style: _text(10, color: AppColors.placeholder)),
+                documentCompanyId: document.companyId,
+                demoOnly: document.isDemo,
               )),
               const SizedBox(width: 8),
               Flexible(child: Column(
