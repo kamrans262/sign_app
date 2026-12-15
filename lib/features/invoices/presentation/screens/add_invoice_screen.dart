@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import '../../../../core/services/sign_api_client.dart';
 import '../../../profile/data/document_preferences_repository.dart';
+import '../../../profile/presentation/widgets/document_vat_picker.dart';
 import '../../../jobs/data/local_job_photo_source.dart';
 import '../../../jobs/presentation/widgets/sign2digital_photo_source_card.dart';
 import '../../../jobs/presentation/widgets/sign2digital_photo_preview.dart';
@@ -128,6 +129,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   List<int> _sourceAddendaIds=[];
   int? _sourceVatBasisPoints;
   int? _defaultVatBasisPoints;
+  int? _manualVatBasisPoints;
+  bool _pickingVat = false;
   static const _sampleTerms = DocumentPreferences.invoiceTerms;
   String _invoiceTerms = '';
   bool _loadingDefaults = false;
@@ -138,8 +141,9 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   bool get _standaloneQuoteInvoice => _quoteSourceLocked && _job == null;
   String? get _clientId => _selectedClient?.id ?? _job?.clientId ?? (_quoteSourceLocked ? widget.sourceQuote?.clientId : null) ?? widget.initialInvoice?.clientId;
   List<JobModel> get _jobs => widget.jobs ?? LabourDemoJobs.all;
-  int get _vatBasisPoints => _sourceVatBasisPoints ??
-      widget.initialInvoice?.vatBasisPoints ?? _defaultVatBasisPoints ?? widget.vatBasisPoints;
+  int get _vatBasisPoints => _sourceVatBasisPoints ?? _manualVatBasisPoints ??
+      widget.initialInvoice?.vatBasisPoints ?? _selectedClient?.vatBasisPoints ??
+      _defaultVatBasisPoints ?? widget.vatBasisPoints;
   int? get _subtotalMinor => _items.isEmpty ||
       _items.any((item) => !item.valid || item.totalMinor == null)
       ? null : _items.fold<int>(0, (sum, item) => sum + item.totalMinor!);
@@ -516,6 +520,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         if (changing && !_quoteSourceLocked && _job == null) {
           _itemPhotos.clear();
         }
+        if (changing) _manualVatBasisPoints = null;
         _selectedClient = client;
         _client.text = client.companyName.isEmpty ? client.fullName : client.companyName;
         _error = null;
@@ -580,7 +585,10 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
             _items.clear(); _itemPhotos.clear(); _inheritedPhotos.clear(); _notes.clear(); _sourceQuoteId = null;
             _sourceAddendaIds = []; _sourceVatBasisPoints = null;
           }
-          if (_selectedClient?.id != job.clientId) _selectedClient = null;
+          if (_selectedClient?.id != job.clientId) {
+            _selectedClient = null;
+            _manualVatBasisPoints = null;
+          }
           _job = job;
           _client.text = job.clientName;
           if (!_quoteSourceLocked && _notes.text.trim().isEmpty) _notes.text = job.description;
@@ -1195,6 +1203,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           if (!mounted || company != ActiveCompanySession.companyId || jobId != _job?.id) return;
         }
       }
+      if (client != null && _selectedClient == null) setState(() => _selectedClient = client);
       final draft = _draft(client: client);
       if (draft == null) return;
       setState(() => _error = null);
@@ -1215,6 +1224,16 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     var stage = 'Save Draft';
     bool active() => mounted && company == ActiveCompanySession.companyId;
     try {
+      if (_repository is RemoteInvoiceRepository && widget.initialInvoice == null &&
+          !_quoteSourceLocked && _selectedClient == null && _clientId != null &&
+          ActiveCompanySession.canRead('clients')) {
+        await _loadClientDetails();
+        if (!active()) return;
+        if (_selectedClient == null) {
+          _notice('Unable to load clients. Please try again.');
+          return;
+        }
+      }
       final draft = _draft();
       if (draft == null) return;
       final remote = _repository;
@@ -1419,6 +1438,18 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     ],
   );
 
+  Future<void> _pickInvoiceVat() async {
+    if (_pickingVat || _saving || _persistedInvoice != null ||
+        _quoteSourceLocked || _sourceVatBasisPoints != null) return;
+    _pickingVat = true;
+    try {
+      final choice = await DocumentVatPicker.show(context, current: _vatBasisPoints);
+      if (mounted && choice?.rate != null) {
+        setState(() => _manualVatBasisPoints = choice!.rate);
+      }
+    } finally { _pickingVat = false; }
+  }
+
   Widget _summary() => Align(
     alignment: Alignment.centerRight,
     child: FractionallySizedBox(
@@ -1430,9 +1461,22 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           Sign2DigitalDocumentAmountRow(
             label: 'Subtotal', value: _money(_subtotalMinor)),
           const SizedBox(height: 15),
-          Sign2DigitalDocumentAmountRow(
-            label: '${AppStrings.of(context).tr('VAT')} (${quotePercentText(_vatBasisPoints)}%)',
-            value: _money(_vatMinor)),
+          if (_quoteSourceLocked || _sourceVatBasisPoints != null)
+            Sign2DigitalDocumentAmountRow(
+              label: '${AppStrings.of(context).tr('VAT')} (${quotePercentText(_vatBasisPoints)}%)',
+              value: _money(_vatMinor))
+          else
+            InkWell(
+              key: const Key('invoice-edit-vat'),
+              onTap: _pickInvoiceVat,
+              child: Row(children: [
+                const Icon(Icons.edit_outlined, size: 16, color: AppColors.primary),
+                const SizedBox(width: 5),
+                Expanded(child: Sign2DigitalDocumentAmountRow(
+                  label: '${AppStrings.of(context).tr('VAT')} (${quotePercentText(_vatBasisPoints)}%)',
+                  value: _money(_vatMinor))),
+              ]),
+            ),
           const SizedBox(height: 15),
           Sign2DigitalDocumentAmountRow(
             label: 'Total', value: _money(_totalMinor), highlight: true),

@@ -235,6 +235,12 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       }
     }
     var vat = _draft.vatConfirmed ? quotePercentText(_draft.vatBasisPoints) : '';
+    int? defaultVat;
+    if (_remoteMode) {
+      try { defaultVat = (await DocumentPreferencesRepository.shared.load()).vatBasisPoints; }
+      catch (_) { /* Unavailable defaults must not be invented. */ }
+      if (!mounted || company != ActiveCompanySession.companyId) return;
+    }
     var chosenCurrency = _draft.currency;
     var chosenDate = _draft.date;
     DateTime? validUntil = _draft.validUntil;
@@ -305,6 +311,10 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                           if (selected == null || !context.mounted || !mounted ||
                               ActiveCompanySession.companyId != company) return;
                           updateDialog(() {
+                            if (selected.id != selectedClientId) {
+                              final rate = selected.effectiveVat(defaultVat);
+                              vat = rate == null ? '' : quotePercentText(rate);
+                            }
                             selectedClientId = selected.id;
                             client = selected.companyName;
                             address = selected.address;
@@ -375,6 +385,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Sign2DigitalInputField(
+                  key: ValueKey('quote-vat-$clientFieldsRevision'),
                   label: 'VAT %',
                   hintText: 'Enter vat %',
                   iconAsset: '', leadingIcon: Icons.percent_outlined,
@@ -453,7 +464,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     if (!mounted || !_aiSelected || _savingToServer ||
         _clientCompany != ActiveCompanySession.companyId) return;
     _appendAiItems(generated);
-      if (generated.vatConfirmed) {
+      if (generated.vatConfirmed && !_draft.vatConfirmed) {
         _draft.vatBasisPoints = generated.vatBasisPoints;
         _draft.vatConfirmed = true;
       }

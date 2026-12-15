@@ -191,8 +191,22 @@ class CreateQuoteScreen extends StatefulWidget {
           }
           if (!valid() || selected == null) return;
         }
+        if (selected == null && clientId != null && clientId!.isNotEmpty &&
+            ActiveCompanySession.canRead('clients')) {
+          if (repo is RemoteClientRepository) {
+            final id = int.tryParse(clientId!);
+            if (id != null) selected = await repo.getClient(id);
+          } else {
+            final clients = await repo.listClients();
+            for (final candidate in clients) {
+              if (candidate.id == clientId) { selected = candidate; break; }
+            }
+          }
+          if (!valid()) return;
+        }
         final preferences = await DocumentPreferencesRepository.shared.load();
         if (!valid()) return;
+        final vat = selected?.vatBasisPoints ?? preferences.vatBasisPoints;
         final now = DateTime.now();
         final draft = QuoteReviewDraft(
           id: 'quote-${now.microsecondsSinceEpoch}', date: now,
@@ -203,8 +217,8 @@ class CreateQuoteScreen extends StatefulWidget {
           clientPhone: selected?.phone ?? clientPhone ?? '',
           billingAddress: selected?.address ?? clientAddress ?? '',
           currency: AppSettingsSession.current.value.currencyCode,
-          vatBasisPoints: preferences.vatBasisPoints ?? 0,
-          vatConfirmed: preferences.vatBasisPoints != null, validUntil: now.add(const Duration(days: 30)),
+          vatBasisPoints: vat ?? 0,
+          vatConfirmed: vat != null, validUntil: now.add(const Duration(days: 30)),
           terms: preferences.texts['quote_terms'] ?? AppStrings.of(context).tr('This quotation is valid until the stated date. Work begins upon acceptance and receipt of the agreed deposit, where applicable. Additional work requires customer approval and may incur extra charges. Estimated schedules may change due to unforeseen circumstances or material availability. Payment follows the agreed terms. Applicable taxes are shown in the quotation.'),
           items: [],
         );
