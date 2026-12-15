@@ -37,6 +37,7 @@ import '../../../deposits/data/demo_deposit_repository.dart';
 import '../../../deposits/data/remote_deposit_repository.dart';
 import '../../../auth/data/mobile_auth_repository.dart';
 import '../../../../core/services/active_company_session.dart';
+import '../../../company/presentation/widgets/missing_company_logo_upload.dart';
 import '../../../deposits/domain/deposit_record.dart';
 import '../../../jobs/domain/job_model.dart';
 import '../../../jobs/presentation/widgets/ai_voice_flow_dialog.dart';
@@ -148,6 +149,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   static const _sampleTerms = DocumentPreferences.invoiceTerms;
   String _invoiceTerms = '';
   bool _loadingDefaults = false;
+  bool _uploadingCompanyLogo = false;
   bool _defaultsFailed = false;
   bool _qrBillingChecked = false, _openingQrBilling = false;
   String? _error, _voiceJobHint;
@@ -1261,7 +1263,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   }
 
   Future<void> _previewDraft() async {
-    if (_saving || _loadingDefaults || _openingQrBilling) return;
+    if (_saving || _loadingDefaults || _openingQrBilling || _uploadingCompanyLogo) return;
     FocusManager.instance.primaryFocus?.unfocus();
     try {
       if (_persistedInvoice != null && _repository is RemoteInvoiceRepository) {
@@ -1294,7 +1296,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   }
 
   Future<void> _save({bool send = false}) async {
-    if (_saving || _loadingDefaults || _openingQrBilling) return;
+    if (_saving || _loadingDefaults || _openingQrBilling || _uploadingCompanyLogo) return;
     if (_defaultsFailed) { await _loadDefaults(); if (!mounted) return; }
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() { _saving = true; _error = null; });
@@ -1573,7 +1575,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
 
   Widget _draftAction(String label, Key key, VoidCallback action) => SizedBox(
     height: 48,
-    child: OutlinedButton(key: key, onPressed: _saving ? null : action,
+    child: OutlinedButton(key: key, onPressed: _saving || _uploadingCompanyLogo ? null : action,
       style: OutlinedButton.styleFrom(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         side: const BorderSide(color: AppColors.primary),
@@ -1602,7 +1604,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         const SizedBox(height: 10),
         Sign2DigitalPrimaryButton(key: const Key('invoice-create-send'),
           label: 'Send to Customer', labelWeight: FontWeight.w600,
-          loading: _saving, enabled: !_saving && !_loadingDefaults && !_openingQrBilling,
+          loading: _saving, enabled: !_saving && !_loadingDefaults && !_openingQrBilling && !_uploadingCompanyLogo,
           onPressed: () => _save(send: true)),
       ]),
     )),
@@ -1614,7 +1616,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     child: Scaffold(
     backgroundColor: AppColors.white,
     body: SafeArea(child: Column(children: [
-      Sign2DigitalHeader(translateTitle: true, title: widget.initialInvoice == null ? 'Create Invoice' : 'Edit Invoice', onBack: () { if (!_saving) _cancel(); },
+      Sign2DigitalHeader(translateTitle: true, title: widget.initialInvoice == null ? 'Create Invoice' : 'Edit Invoice', onBack: () { if (!_saving && !_uploadingCompanyLogo) _cancel(); },
         trailing: widget.initialInvoice == null ?
             const SupportAiPromptHint(module: 'invoices') : null),
       Expanded(child: Center(child: ConstrainedBox(
@@ -1624,6 +1626,10 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
           children: [
+            if (widget.initialInvoice == null && _persistedInvoice == null && _repository is RemoteInvoiceRepository)
+              MissingCompanyLogoUpload(onUploadingChanged: (busy) {
+                if (mounted) setState(() => _uploadingCompanyLogo = busy);
+              }),
             Sign2DigitalAiVoiceButton(onPressed: _voice),
             const SizedBox(height: 20),
             if (_showQrBillingNotice) ...[

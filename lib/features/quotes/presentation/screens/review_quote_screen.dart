@@ -1,6 +1,7 @@
 import 'dart:convert';
 import '../../../profile/data/document_preferences_repository.dart';
 import '../../../../core/services/active_company_session.dart';
+import '../../../company/presentation/widgets/missing_company_logo_upload.dart';
 import '../../../../core/widgets/sign2digital_selection_field.dart';
 import '../../../../core/widgets/sign2digital_selection_sheet.dart';
 import '../../../clients/data/client_repository.dart';
@@ -72,6 +73,8 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   bool _itemsExpanded = true;
   int _nextItemNumber = 0;
   bool _savingToServer = false;
+  bool _uploadingCompanyLogo = false;
+  void _logoBusy(bool busy) { if (mounted) setState(() => _uploadingCompanyLogo = busy); }
   bool _editingDetails = false;
   bool _aiSelected = false;
   bool _openingPhotoAi = false;
@@ -455,7 +458,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   }
 
   void _selectCreationMode(int index) {
-    if (_savingToServer || _aiSelected == (index == 1)) return;
+    if (_savingToServer || _uploadingCompanyLogo || _aiSelected == (index == 1)) return;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _aiSelected = index == 1);
   }
@@ -609,7 +612,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   }
 
   Future<void> _viewDraft() async {
-    if (_savingToServer || _editingDetails) return;
+    if (_savingToServer || _uploadingCompanyLogo || _editingDetails) return;
     FocusManager.instance.primaryFocus?.unfocus();
     final snapshot = _draft.copy()..approvedLocally = false;
     if (_remoteMode && DocumentPreferencesRepository.shared.available) {
@@ -642,7 +645,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   }
 
   Future<void> _saveDraft() async {
-    if (_savingToServer) return;
+    if (_savingToServer || _uploadingCompanyLogo) return;
     if (_remoteMode) {
       setState(() => _savingToServer = true);
       try {
@@ -670,7 +673,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   }
 
   Future<void> _approve() async {
-    if (_savingToServer || _editingDetails || _pickingDate) return;
+    if (_savingToServer || _uploadingCompanyLogo || _editingDetails || _pickingDate) return;
     if (_remoteMode && !SimplifiedQuoteSendingFlow.hasValidEmail(_draft)) {
       _notice('Enter a valid customer email before sending.');
       return;
@@ -960,6 +963,9 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 900),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (_remoteMode && !_frozenForSending && !_aiSelected && _draft.serverId == null)
+            MissingCompanyLogoUpload(documentCompanyId: _draft.companyId,
+              onUploadingChanged: _logoBusy),
           if (_frozenForSending) ...[
             const LocalizedUiText('Quotation approved. Tap Send to Customer to continue signing or retry email.',
               style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.secondaryText)),
@@ -1103,7 +1109,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
         const SizedBox(height: 10),
         Sign2DigitalPrimaryButton(
           key: const Key('quote-approve'), label: 'Send to Customer',
-          labelWeight: FontWeight.w600, loading: _savingToServer, enabled: !_savingToServer, onPressed: _approve),
+          labelWeight: FontWeight.w600, loading: _savingToServer, enabled: !_savingToServer && !_uploadingCompanyLogo, onPressed: _approve),
       ]),
     )),
   );
@@ -1112,7 +1118,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     height: 48,
     child: OutlinedButton(
       key: key,
-      onPressed: _savingToServer || (_frozenForSending && label == 'Save Draft') ? null : action,
+      onPressed: _savingToServer || _uploadingCompanyLogo || (_frozenForSending && label == 'Save Draft') ? null : action,
       style: OutlinedButton.styleFrom(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         side: const BorderSide(color: AppColors.primary),
@@ -1131,7 +1137,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       Sign2DigitalHeader(translateTitle: true, title: 'Create Quote',
         trailing: widget.allowAiCreation && _aiSelected
           ? const SupportAiPromptHint(module: 'quotes') : null,
-        onBack: () { if (!_savingToServer) Navigator.of(context).maybePop(); }),
+        onBack: () { if (!_savingToServer && !_uploadingCompanyLogo) Navigator.of(context).maybePop(); }),
       if (widget.allowAiCreation && !_frozenForSending)
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
@@ -1157,6 +1163,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
               constraints: const BoxConstraints(maxWidth: 900),
               child: CreateQuoteScreen(key: const Key('quote-inline-ai'), embedded: true,
                 returnToReview: true, onDraftReady: _applyAiDraft,
+                onLogoUploadingChanged: _logoBusy,
                 clientId: _draft.clientId, jobId: _draft.jobId, companyId: _draft.companyId,
                 clientName: _draft.clientName, clientEmail: _draft.clientEmail,
                 clientPhone: _draft.clientPhone, clientAddress: _draft.billingAddress,

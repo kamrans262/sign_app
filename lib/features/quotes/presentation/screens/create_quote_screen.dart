@@ -2,6 +2,7 @@ import '../../../support/presentation/widgets/support_ai_prompt_hint.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
 import 'dart:typed_data';
 import '../../../../core/services/active_company_session.dart';
+import '../../../company/presentation/widgets/missing_company_logo_upload.dart';
 import '../../../../core/widgets/sign2digital_selection_sheet.dart';
 import '../../../clients/data/client_repository.dart';
 import '../../../clients/data/device_phone_contact_source.dart';
@@ -61,6 +62,7 @@ class CreateQuoteScreen extends StatefulWidget {
     this.returnToReview = false,
     this.embedded = false,
     this.onDraftReady,
+    this.onLogoUploadingChanged,
     this.photoEstimateCurrency,
     this.photoOnly = false,
     this.initialPhoto,
@@ -84,6 +86,7 @@ class CreateQuoteScreen extends StatefulWidget {
   final bool photoOnly;
   final QuoteSourcePhoto? initialPhoto;
   final ValueChanged<QuoteReviewDraft>? onDraftReady;
+  final ValueChanged<bool>? onLogoUploadingChanged;
 
   /// Shared source chooser used by the normal Photo AI card and Work Items.
   static Future<ImageSource?> choosePhotoSource(BuildContext context) {
@@ -247,6 +250,11 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
   bool _voiceDialogOpen = false;
   bool _pickingImage = false;
   bool _startingGeneration = false;
+  bool _uploadingCompanyLogo = false;
+  void _logoBusy(bool busy) {
+    if (mounted) setState(() => _uploadingCompanyLogo = busy);
+    widget.onLogoUploadingChanged?.call(busy);
+  }
   QuoteDraftInput? _inlineInput;
   QuotePreparationService? _inlineService;
 
@@ -343,6 +351,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
       Sign2DigitalTemporaryAiKeyDialog.request(context);
 
   void _createManual() {
+    if (_uploadingCompanyLogo) return;
     FocusManager.instance.primaryFocus?.unfocus();
     final now = DateTime.now();
     final draft = QuoteReviewDraft(
@@ -362,7 +371,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
   }
 
   Future<void> _generate() async {
-    if (_startingGeneration || _inlineInput != null) return;
+    if (_startingGeneration || _inlineInput != null || _uploadingCompanyLogo) return;
     FocusManager.instance.primaryFocus?.unfocus();
     if (_method == QuoteInputMethod.voice && _savedAudioPath == null) {
       await _openVoice();
@@ -449,6 +458,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
                   Sign2DigitalPrimaryButton(
                     key: const Key('quote-generate-draft'),
                     label: '',
+                    enabled: !_uploadingCompanyLogo,
                     onPressed: _generate,
                   ),
                   IgnorePointer(
@@ -484,6 +494,9 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
   Widget _inputContent() => Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (!widget.photoOnly)
+                          MissingCompanyLogoUpload(documentCompanyId: widget.companyId,
+                            onUploadingChanged: _logoBusy),
                         if (!widget.photoOnly) ...[
                         Sign2DigitalQuoteInputMethodCard(
                           key: const Key('quote-method-voice'),
@@ -698,7 +711,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
           children: [
             Sign2DigitalHeader(
               translateTitle: true, title: widget.photoOnly ? 'Photo AI' : 'Create Quote',
-              onBack: () => Navigator.of(context).maybePop(),
+              onBack: () { if (!_uploadingCompanyLogo) Navigator.of(context).maybePop(); },
               trailing: const SupportAiPromptHint(module: 'quotes'),
             ),
             Expanded(
