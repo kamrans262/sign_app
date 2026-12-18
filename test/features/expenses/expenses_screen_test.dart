@@ -256,12 +256,7 @@ void main() {
     await tester.tap(find.byKey(const Key('expense-save-draft')));
     await tester.pump();
     expect(find.byKey(const Key('expense-add-error')), findsOneWidget);
-    await tester.ensureVisible(find.byKey(const Key('expense-add-job')));
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('expense-add-job')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('expense-job-demo-active-1')));
-    await tester.pumpAndSettle();
+    expect(find.text('Terrace Renovation (JOB-A-001)'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('expense-add-category')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('expense-add-category')));
@@ -298,22 +293,23 @@ void main() {
       await tester.tap(find.byKey(const Key('expenses-create')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Job (optional)'), findsOneWidget);
+      expect(find.text('Job'), findsOneWidget);
+      expect(find.text('Terrace Renovation (JOB-A-001)'), findsOneWidget);
       expect(find.byKey(const Key('expense-photos-optional')), findsOneWidget);
       final jobField = find.byKey(const Key('expense-add-job'));
+      await tester.ensureVisible(jobField);
+      await tester.tap(jobField);
+      await tester.pumpAndSettle();
       if (clearSelectedJob) {
-        await tester.ensureVisible(jobField);
-        await tester.tap(jobField);
-        await tester.pumpAndSettle();
-        final job = find.byKey(const Key('expense-job-demo-active-1'));
+        final job = find.byKey(const Key('expense-job-demo-active-2'));
         await tester.ensureVisible(job);
         await tester.tap(job);
         await tester.pumpAndSettle();
         await tester.tap(jobField);
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('expense-job-none')));
-        await tester.pumpAndSettle();
       }
+      await tester.tap(find.byKey(const Key('expense-job-none')));
+      await tester.pumpAndSettle();
       expect(find.text('Not linked to a job'), findsOneWidget);
 
       final category = find.byKey(const Key('expense-add-category'));

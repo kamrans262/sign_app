@@ -41,8 +41,9 @@ class AddExpenseScreen extends StatefulWidget {
   const AddExpenseScreen({super.key, this.initialJob, this.photoSource,
     this.voiceRecorderFactory, this.voiceExtractionService,
     this.requestTemporaryApiKey, this.selectedNavigationIndex = 4,
-    this.onNavigationSelected, this.initialExpense});
+    this.onNavigationSelected, this.initialExpense, this.latestJobLoader});
   final JobModel? initialJob;
+  final Future<JobModel?> Function()? latestJobLoader;
   final ExpenseRecord? initialExpense;
   final JobPhotoSource? photoSource;
   final VoiceRecorderService Function()? voiceRecorderFactory;
@@ -61,6 +62,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   final _customCategory = TextEditingController();
   final _tagInput = TextEditingController();
   JobModel? _job;
+  JobModel? _baselineJob;
+  bool _defaultJobLoading = false;
+  bool _jobChoiceMade = false;
   ExpenseCategory? _category;
   DateTime? _date;
   late final DateTime _initialDate;
@@ -81,6 +85,20 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     _date = _initialDate;
     _dateExplicitlySelected = existing != null;
     _job = widget.initialJob;
+    _baselineJob = _job;
+    if (existing == null && _job == null) {
+      if (widget.latestJobLoader == null &&
+          ActiveCompanySession.companyId == null &&
+          !MobileAuthRepository.shared.isSignedIn) {
+        // Demo jobs are already displayed in their default list order.
+        _job = MockJobsData.jobs.where((job) =>
+            job.category != JobCategory.archived).firstOrNull;
+        _baselineJob = _job;
+      } else {
+        _defaultJobLoading = true;
+        _loadDefaultJob();
+      }
+    }
     if (existing != null) {
       for (final job in MockJobsData.jobs) {
         if (job.id == existing.jobId) { _job = job; break; }
@@ -100,6 +118,24 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     _customCategory.addListener(_refresh);
     _tagInput.addListener(_refresh);
   }
+  Future<void> _loadDefaultJob() async {
+    JobModel? latest;
+    try {
+      latest = await (widget.latestJobLoader?.call() ??
+          RemoteJobRepository.shared.latestAssignableJob());
+    } catch (_) {
+      // Loading a default is best-effort; a general expense remains valid.
+    }
+    if (!mounted) return;
+    setState(() {
+      _defaultJobLoading = false;
+      if (!_jobChoiceMade && latest?.category != JobCategory.archived) {
+        _job = latest;
+        _baselineJob = latest;
+      }
+    });
+  }
+
   void _refresh() { if (mounted) setState(() {}); }
   @override
   void dispose() {
@@ -122,7 +158,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           _tags.join('|') != original.tags.join('|') ||
           _tagInput.text.trim().isNotEmpty;
     }
-    return _job != widget.initialJob ||
+    return _job?.id != _baselineJob?.id ||
         _category != null || _customCategory.text.isNotEmpty ||
         _date != _initialDate || _amount.text.isNotEmpty ||
         _description.text.isNotEmpty || _supplier.text.isNotEmpty ||
@@ -180,6 +216,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     );
     if (!mounted || chosen == null) return;
     setState(() {
+      _jobChoiceMade = true;
       if (chosen is JobModel) {
         _job = chosen;
       } else if (chosen == _ExpenseJobChoice.noJob) {
@@ -394,7 +431,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       }
       _voiceJobSuggestion = suggested.jobReference;
     });
-    if (suggested.jobReference != null && _job == null) {
+    if (suggested.jobReference != null &&
+        suggested.jobReference!.trim().toLowerCase() !=
+            _job?.referenceNumber.trim().toLowerCase()) {
       _notice('AI mentioned ${suggested.jobReference}. Select the matching job to confirm.');
     }
   }
@@ -422,7 +461,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   }
 
   Future<void> _save() async {
-    if (_busy) return;
+    if (_busy || (_defaultJobLoading && !_jobChoiceMade)) return;
     if (_tagInput.text.trim().isNotEmpty) _addTag(_tagInput.text);
     final value = double.tryParse(_amount.text.trim()
         .replaceAll('CHF','').replaceAll(',','.').trim());
@@ -518,9 +557,11 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               const SizedBox(height: 20),
               Sign2DigitalSelectionField(
                 key: const Key('expense-add-job'),
-                label: widget.initialExpense == null ? 'Job (optional)' : 'Job',
+                label: 'Job',
                 iconAsset: 'assets/icons/description.svg',
-                hintText: _voiceJobSuggestion ?? 'Not linked to a job',
+                hintText: _voiceJobSuggestion ??
+                    (_defaultJobLoading && !_jobChoiceMade
+                        ? 'Loading...' : 'Not linked to a job'),
                 value: _job == null
                     ? widget.initialExpense?.job
                     : '${_job!.title} (${_job!.referenceNumber})',
@@ -606,6 +647,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                 const SizedBox(width: 10),
                 Expanded(child: Sign2DigitalPrimaryButton(
                   key: const Key('expense-save-draft'), label: 'Save Expense',
+                  enabled: !_defaultJobLoading || _jobChoiceMade,
                   loading: _busy, onPressed: _save)),
               ]),
             ]),

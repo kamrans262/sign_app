@@ -131,6 +131,42 @@ class RemoteJobRepository {
     return List<JobModel>.unmodifiable(result);
   }
 
+  /// The API orders jobs by descending ID (newest first). Read just the
+  /// first eligible record from each category instead of loading every job.
+  Future<JobModel?> latestAssignableJob() async {
+    final company = _company();
+    Future<JobModel?> load(JobCategory category) async {
+      final data = _data(await _api.get('/api/v1/jobs',
+        companyScoped: true,
+        queryParameters: {
+          'category': category.name,
+          'page': '1',
+          'per_page': '1',
+        },
+      ));
+      _ensureCompany(company);
+      final rows = data['jobs'];
+      if (rows is! List || rows.length > 1 ||
+          rows.any((item) => item is! Map<String, dynamic>)) {
+        throw const SignApiException('Invalid latest job response.');
+      }
+      if (rows.isEmpty) return null;
+      final job = _parse(rows.single as Map<String, dynamic>, company);
+      if (job.category != category) {
+        throw const SignApiException('Invalid latest job category.');
+      }
+      return job;
+    }
+    final candidates = await Future.wait([
+      load(JobCategory.active),
+      load(JobCategory.completed),
+    ]);
+    _ensureCompany(company);
+    final jobs = candidates.whereType<JobModel>().toList()
+      ..sort((a, b) => _id(b.id).compareTo(_id(a.id)));
+    return jobs.firstOrNull;
+  }
+
   Future<JobModel> getJob(int id) async {
     if (id <= 0) throw const SignApiException('Invalid job ID.');
     final company = _company();

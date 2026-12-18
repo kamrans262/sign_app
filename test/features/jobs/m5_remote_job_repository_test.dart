@@ -72,6 +72,39 @@ void main() {
     expect(jobs.single.category, JobCategory.active);
   });
 
+  test('latest eligible job is selected across active and completed categories',
+      () async {
+    final requested = <String>[];
+    final repo = RemoteJobRepository(api: api((request) async {
+      expect(request.headers['X-Company-Id'], '5');
+      expect(request.url.queryParameters['per_page'], '1');
+      expect(request.url.queryParameters['page'], '1');
+      final category = request.url.queryParameters['category']!;
+      requested.add(category);
+      final job = category == 'active' ? serverJob(id: 12) : {
+        ...serverJob(id: 15), 'category': 'completed', 'stage': 'completed',
+      };
+      return http.Response(jsonEncode(pagination([job])), 200);
+    }));
+    expect((await repo.latestAssignableJob())?.id, '15');
+    expect(requested, unorderedEquals(['active', 'completed']));
+  });
+
+  test('no eligible jobs returns null without using archived or demo jobs',
+      () async {
+    final repo = RemoteJobRepository(api: api((request) async {
+      expect(request.url.queryParameters['category'], isNot('archived'));
+      return http.Response(jsonEncode(pagination([])), 200);
+    }));
+    expect(await repo.latestAssignableJob(), isNull);
+  });
+
+  test('latest job rejects data belonging to another company', () async {
+    final repo = RemoteJobRepository(api: api((request) async =>
+      http.Response(jsonEncode(pagination([serverJob(company: 9)])), 200)));
+    await expectLater(repo.latestAssignableJob(), throwsA(isA<SignApiException>()));
+  });
+
   test('creates a real client job without allowing body-selected tenant', () async {
     final repo = RemoteJobRepository(api: api((request) async {
       expect(request.method, 'POST');

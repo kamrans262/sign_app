@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:sign2digital/core/theme/app_colors.dart';
 import 'package:sign2digital/core/localization/app_display_formats.dart';
 import 'package:sign2digital/core/widgets/sign2digital_selection_field.dart';
 import 'package:sign2digital/features/jobs/data/mock_jobs.dart';
+import 'package:sign2digital/features/jobs/domain/job_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sign2digital/features/expenses/domain/expense_record.dart';
 import 'package:sign2digital/features/expenses/presentation/screens/add_expense_screen.dart';
@@ -66,6 +68,71 @@ void main() {
     expect(tester.widget<Sign2DigitalBottomNavigationBar>(
       find.byType(Sign2DigitalBottomNavigationBar)).selectedIndex, 4);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Latest job is loaded once without marking the new form dirty',
+      (tester) async {
+    final latest = Completer<JobModel?>();
+    var calls = 0;
+    await tester.pumpWidget(MaterialApp(home: AddExpenseScreen(
+      latestJobLoader: () {
+        calls++;
+        return latest.future;
+      },
+    )));
+    final field = find.byKey(const Key('expense-add-job'));
+    expect(tester.widget<Sign2DigitalSelectionField>(field).value, isNull);
+    latest.complete(MockJobsData.jobs[1]);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Sign2DigitalSelectionField>(field).label, 'Job');
+    expect(tester.widget<Sign2DigitalSelectionField>(field).value,
+      'Terrace Renovation (JOB-A-002)');
+    expect(tester.widget<PopScope>(find.byType(PopScope)).canPop, isTrue);
+    expect(calls, 1);
+  });
+
+  testWidgets('Job supplied by the caller takes priority over the default',
+      (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(MaterialApp(home: AddExpenseScreen(
+      initialJob: MockJobsData.jobs[2],
+      latestJobLoader: () async {
+        calls++;
+        return MockJobsData.jobs.first;
+      },
+    )));
+    final field = find.byKey(const Key('expense-add-job'));
+    expect(tester.widget<Sign2DigitalSelectionField>(field).value,
+      'Terrace Renovation (JOB-A-003)');
+    expect(calls, 0);
+  });
+
+  testWidgets('A late default never overwrites an explicit No job choice',
+      (tester) async {
+    final latest = Completer<JobModel?>();
+    await tester.pumpWidget(MaterialApp(home: AddExpenseScreen(
+      latestJobLoader: () => latest.future,
+    )));
+    final field = find.byKey(const Key('expense-add-job'));
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('expense-job-none')));
+    await tester.pumpAndSettle();
+    latest.complete(MockJobsData.jobs[1]);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Sign2DigitalSelectionField>(field).value, isNull);
+    expect(find.text('Not linked to a job'), findsOneWidget);
+  });
+
+  testWidgets('No eligible jobs leaves the form available as a general expense',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(home: AddExpenseScreen(
+      latestJobLoader: () async => null,
+    )));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const Key('expense-add-job'));
+    expect(tester.widget<Sign2DigitalSelectionField>(field).value, isNull);
+    expect(find.text('Not linked to a job'), findsOneWidget);
   });
 
   testWidgets('Expense job search owns controller until sheet reverse animation ends',
