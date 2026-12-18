@@ -33,6 +33,8 @@ import '../../services/expense_voice_extraction_service.dart';
 import '../../services/remote_expense_voice_extraction_service.dart';
 import '../widgets/sign2digital_expense_upload_tile.dart';
 
+enum _ExpenseJobChoice { noJob }
+
 /// Full Create Expense page; returns a validated local record for the caller
 /// to save via its injected ExpenseRepository.
 class AddExpenseScreen extends StatefulWidget {
@@ -164,7 +166,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         !MobileAuthRepository.shared.isSignedIn
         ? MockJobsData.jobs : await RemoteJobRepository.shared.listJobs();
     if (!mounted) return;
-    final chosen = await Sign2DigitalSelectionSheet.showCustom<JobModel>(
+    final chosen = await Sign2DigitalSelectionSheet.showCustom<Object>(
       title: 'Select Job / Project',
       icon: Icons.work_outline_rounded,
       subtitle: 'Search jobs for this expense',
@@ -173,9 +175,19 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       builder: (_) => ExpenseJobSearchContent(
         jobs: jobs.where((job) => job.category != JobCategory.archived).toList(),
         selectedJobId: _job?.id,
+        allowNoJob: true,
       ),
     );
-    if (chosen != null && mounted) setState(() { _job = chosen; _error = null; });
+    if (!mounted || chosen == null) return;
+    setState(() {
+      if (chosen is JobModel) {
+        _job = chosen;
+      } else if (chosen == _ExpenseJobChoice.noJob) {
+        _job = null;
+        _voiceJobSuggestion = null;
+      }
+      _error = null;
+    });
   }
 
   Future<void> _chooseCategory() async {
@@ -441,8 +453,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       final saved = previous == null
           ? ExpenseRecord(
               id: 'local-expense-${now.microsecondsSinceEpoch}',
-              jobId: _job?.id ?? previous?.jobId,
-              job: _job?.title ?? previous?.job ?? '',
+              jobId: _job?.id,
+              job: _job?.title ?? '',
               category: _category!,
               title: _category == ExpenseCategory.other
                   ? _customCategory.text.trim() : _category!.label,
@@ -505,7 +517,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               Sign2DigitalAiVoiceButton(onPressed: _voice),
               const SizedBox(height: 20),
               Sign2DigitalSelectionField(
-                key: const Key('expense-add-job'), label: 'Job',
+                key: const Key('expense-add-job'),
+                label: widget.initialExpense == null ? 'Job (optional)' : 'Job',
                 iconAsset: 'assets/icons/description.svg',
                 hintText: _voiceJobSuggestion ?? 'Not linked to a job',
                 value: _job == null
@@ -564,6 +577,12 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                 iconAsset: 'assets/icons/description.svg',
                 controller: _supplier),
               const SizedBox(height: 20),
+              Text(
+                "${AppStrings.of(context).tr('Photos')} (${AppStrings.of(context).tr('Optional')})",
+                key: const Key('expense-photos-optional'),
+                style: AppTextStyles.fieldLabel,
+              ),
+              const SizedBox(height: 8),
               _photoGrid(),
               if (_photos.isNotEmpty && ActiveCompanySession.companyId != null) ...[
                 const SizedBox(height: 10),
@@ -607,10 +626,12 @@ class ExpenseJobSearchContent extends StatefulWidget {
   const ExpenseJobSearchContent({
     required this.jobs,
     required this.selectedJobId,
+    this.allowNoJob = false,
   });
 
   final List<JobModel> jobs;
   final String? selectedJobId;
+  final bool allowNoJob;
 
   @override
   State<ExpenseJobSearchContent> createState() => ExpenseJobSearchContentState();
@@ -655,15 +676,30 @@ class ExpenseJobSearchContentState extends State<ExpenseJobSearchContent> {
           ),
           Expanded(child: ListView.builder(
             key: const Key('expense-job-options'),
-            itemCount: matches.isEmpty ? 1 : matches.length,
+            itemCount: (matches.isEmpty ? 1 : matches.length) +
+                (widget.allowNoJob ? 1 : 0),
             itemBuilder: (context, index) {
+              if (widget.allowNoJob && index == 0) {
+                final selected = widget.selectedJobId == null;
+                return ListTile(
+                  key: const Key('expense-job-none'),
+                  selected: selected,
+                  title: const LocalizedUiText('No job',
+                    style: TextStyle(color: AppColors.dark)),
+                  trailing: selected
+                      ? const Icon(Icons.check_circle_rounded,
+                          color: AppColors.primary)
+                      : null,
+                  onTap: () => Navigator.of(context).pop(_ExpenseJobChoice.noJob),
+                );
+              }
               if (matches.isEmpty) {
                 return const ListTile(
                   title: LocalizedUiText('No matching jobs',
                     style: TextStyle(color: AppColors.dark)),
                 );
               }
-              final job = matches[index];
+              final job = matches[index - (widget.allowNoJob ? 1 : 0)];
               final selected = widget.selectedJobId == job.id;
               return ListTile(
                 key: Key('expense-job-${job.id}'),

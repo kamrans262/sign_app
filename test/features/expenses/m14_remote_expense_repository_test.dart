@@ -105,6 +105,30 @@ void main() {
     client.dispose();
   });
 
+  test('saving without a job or receipt creates only a general expense', () async {
+    var requests = 0;
+    final client = api((req) async {
+      requests++;
+      expect(req.method, 'POST');
+      expect(req.url.path, '/api/v1/expenses');
+      final data = jsonDecode(req.body) as Map<String, dynamic>;
+      expect(data.containsKey('job_id'), isTrue);
+      expect(data['job_id'], isNull);
+      expect(data['amount'], '12.34');
+      return http.Response(jsonEncode({'data':{'expense':{
+        ...expense(), 'job_id':null, 'job':'', 'client_name':'',
+      }}}),201);
+    });
+    await RemoteExpenseRepository(api:client).saveDraft(ExpenseRecord(
+      id:'local-expense-1', job:'', report:'',
+      category:ExpenseCategory.material, title:'Material',
+      amount:12.34, date:DateTime(2026,11,5),
+      status:ExpenseStatus.toReview,
+    ));
+    expect(requests, 1);
+    client.dispose();
+  });
+
   test('verified private receipt can be loaded with its SHA256',() async {
     final bytes=Uint8List.fromList([137,80,78,71,13,10,26,10,0,0,0,0]);
     final digest=sha256.convert(bytes).toString();

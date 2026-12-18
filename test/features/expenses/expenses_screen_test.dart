@@ -290,6 +290,59 @@ void main() {
     expect(find.byKey(Key('expense-card-${draft.id}')), findsOneWidget);
   });
 
+  for (final clearSelectedJob in [false, true]) {
+    testWidgets('Create expense without job or photos (clear: $clearSelectedJob)',
+        (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: ExpensesScreen()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('expenses-create')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Job (optional)'), findsOneWidget);
+      expect(find.byKey(const Key('expense-photos-optional')), findsOneWidget);
+      final jobField = find.byKey(const Key('expense-add-job'));
+      if (clearSelectedJob) {
+        await tester.ensureVisible(jobField);
+        await tester.tap(jobField);
+        await tester.pumpAndSettle();
+        final job = find.byKey(const Key('expense-job-demo-active-1'));
+        await tester.ensureVisible(job);
+        await tester.tap(job);
+        await tester.pumpAndSettle();
+        await tester.tap(jobField);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('expense-job-none')));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Not linked to a job'), findsOneWidget);
+
+      final category = find.byKey(const Key('expense-add-category'));
+      await tester.ensureVisible(category);
+      await tester.tap(category);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('expense-type-fuel')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.descendant(
+        of: find.byKey(const Key('expense-add-amount')),
+        matching: find.byType(TextFormField)), '12.50');
+      final save = find.byKey(const Key('expense-save-draft'));
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      final repository = const DemoExpenseRepository();
+      final draft = (await repository.listExpenses()).last;
+      expect(draft.jobId, isNull);
+      expect(draft.job, isEmpty);
+      expect(draft.photos, isEmpty);
+      expect(draft.amount, 12.5);
+      expect(find.byKey(Key('expense-card-${draft.id}')), findsOneWidget);
+      await repository.updateExpense(draft.copyWith(description: 'Updated'));
+      expect((await repository.listExpenses()).last.description, 'Updated');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('empty, failed/retry lists use repository, not fake items',
       (tester) async {
     final stub = _StubRepository([], fail: true);

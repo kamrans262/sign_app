@@ -39,7 +39,8 @@ class DemoExpenseRepository implements ExpenseRepository {
   Future<void> saveDraft(ExpenseRecord expense) async {
     if (!expense.demoOnly || expense.status != ExpenseStatus.toReview ||
         expense.title.trim().isEmpty || !expense.amount.isFinite ||
-        expense.amount <= 0 || expense.job.trim().isEmpty) {
+        expense.amount <= 0 ||
+        (expense.jobId != null && expense.job.trim().isEmpty)) {
       throw ArgumentError('Invalid local expense draft.');
     }
     _localDrafts[expense.id] = expense;
@@ -48,7 +49,8 @@ class DemoExpenseRepository implements ExpenseRepository {
   @override
   Future<void> updateExpense(ExpenseRecord expense) async {
     if (!expense.demoOnly || expense.id.trim().isEmpty ||
-        expense.job.trim().isEmpty || !expense.amount.isFinite ||
+        (expense.jobId != null && expense.job.trim().isEmpty) ||
+        !expense.amount.isFinite ||
         expense.amount <= 0) {
       throw ArgumentError('Invalid expense edit.');
     }
