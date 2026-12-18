@@ -558,13 +558,13 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               Sign2DigitalSelectionField(
                 key: const Key('expense-add-job'),
                 label: 'Job',
+                showLabel: false,
+                valueTextStyle: AppTextStyles.fieldLabel,
                 iconAsset: 'assets/icons/description.svg',
                 hintText: _voiceJobSuggestion ??
                     (_defaultJobLoading && !_jobChoiceMade
                         ? 'Loading...' : 'Not linked to a job'),
-                value: _job == null
-                    ? widget.initialExpense?.job
-                    : '${_job!.title} (${_job!.referenceNumber})',
+                value: _job?.title ?? widget.initialExpense?.job,
                 trailing: const Icon(Icons.keyboard_arrow_down_rounded,
                   color: AppColors.secondaryText),
                 onTap: widget.initialExpense == null ? _chooseJob : () {}),

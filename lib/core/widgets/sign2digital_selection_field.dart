@@ -22,9 +22,12 @@ class Sign2DigitalSelectionField extends StatelessWidget {
     this.leadingIconSize = 20,
     this.trailing,
     this.valueTextStyle,
+    this.showLabel = true,
   });
 
   final String label;
+  /// The label is always retained for screen-reader semantics.
+  final bool showLabel;
   final String iconAsset;
   final String hintText;
   final VoidCallback onTap;
@@ -62,7 +65,8 @@ class Sign2DigitalSelectionField extends StatelessWidget {
                   vertical: AppSpacing.fieldVertical,
                 ),
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: showLabel
+                      ? CrossAxisAlignment.start : CrossAxisAlignment.center,
                   children: [
                     if (leadingIcon != null)
                       Icon(leadingIcon, size: leadingIconSize,
@@ -80,8 +84,10 @@ class Sign2DigitalSelectionField extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(AppStrings.of(context).tr(label), style: AppTextStyles.fieldLabel),
-                          const SizedBox(height: 5),
+                          if (showLabel) ...[
+                            Text(AppStrings.of(context).tr(label), style: AppTextStyles.fieldLabel),
+                            const SizedBox(height: 5),
+                          ],
                           Text(
                             visibleValue,
                             maxLines: 2,

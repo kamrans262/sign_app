@@ -256,7 +256,7 @@ void main() {
     await tester.tap(find.byKey(const Key('expense-save-draft')));
     await tester.pump();
     expect(find.byKey(const Key('expense-add-error')), findsOneWidget);
-    expect(find.text('Terrace Renovation (JOB-A-001)'), findsOneWidget);
+    expect(find.text('Terrace Renovation'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('expense-add-category')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('expense-add-category')));
@@ -293,8 +293,8 @@ void main() {
       await tester.tap(find.byKey(const Key('expenses-create')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Job'), findsOneWidget);
-      expect(find.text('Terrace Renovation (JOB-A-001)'), findsOneWidget);
+      expect(find.text('Job'), findsNothing);
+      expect(find.text('Terrace Renovation'), findsOneWidget);
       expect(find.byKey(const Key('expense-photos-optional')), findsOneWidget);
       final jobField = find.byKey(const Key('expense-add-job'));
       await tester.ensureVisible(jobField);

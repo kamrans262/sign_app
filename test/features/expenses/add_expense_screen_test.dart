@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:sign2digital/core/theme/app_colors.dart';
+import 'package:sign2digital/core/theme/app_text_styles.dart';
 import 'package:sign2digital/core/localization/app_display_formats.dart';
 import 'package:sign2digital/core/widgets/sign2digital_selection_field.dart';
 import 'package:sign2digital/features/jobs/data/mock_jobs.dart';
@@ -28,6 +29,14 @@ class _Photos implements JobPhotoSource {
       ),
   ];
 }
+
+JobModel _namedJob(String id, String title) => JobModel(
+  id: id, title: title, clientId: '1', clientName: 'Customer',
+  description: 'Project work', referenceNumber: 'JOB-$id',
+  imageAsset: 'assets/images/jobs_image.jpg',
+  amountChf: 100, progressPercentage: 0, dueDate: DateTime(2026, 12, 31),
+  stage: JobStage.planning, category: JobCategory.active,
+);
 
 void main() {
   test('Expense voice suggestions parse only recognized fields', () {
@@ -58,10 +67,16 @@ void main() {
     final dateField = find.byKey(const Key('expense-add-date'));
     expect(tester.widget<Sign2DigitalSelectionField>(dateField).value,
       AppDisplayFormats.longDate(tester.element(dateField), DateUtils.dateOnly(DateTime.now())));
-    for (final field in ['Job','Expense Type','Date','Amount',
+    for (final field in ['Terrace Renovation','Expense Type','Date','Amount',
       'Description','Tags']) {
       expect(find.textContaining(field), findsWidgets);
     }
+    final job = find.byKey(const Key('expense-add-job'));
+    expect(find.descendant(of: job, matching: find.text('Job')), findsNothing);
+    expect(find.descendant(of: job, matching: find.textContaining('JOB-A-001')),
+        findsNothing);
+    final name = find.descendant(of: job, matching: find.text('Terrace Renovation'));
+    expect(tester.widget<Text>(name).style, AppTextStyles.fieldLabel);
     expect(find.byKey(const Key('expense-add-photo')), findsOneWidget);
     expect(find.byKey(const Key('expense-cancel')), findsOneWidget);
     expect(find.byKey(const Key('expense-save-draft')), findsOneWidget);
@@ -82,11 +97,12 @@ void main() {
     )));
     final field = find.byKey(const Key('expense-add-job'));
     expect(tester.widget<Sign2DigitalSelectionField>(field).value, isNull);
-    latest.complete(MockJobsData.jobs[1]);
+    latest.complete(_namedJob('2', 'Latest House Construction'));
     await tester.pumpAndSettle();
     expect(tester.widget<Sign2DigitalSelectionField>(field).label, 'Job');
+    expect(tester.widget<Sign2DigitalSelectionField>(field).showLabel, isFalse);
     expect(tester.widget<Sign2DigitalSelectionField>(field).value,
-      'Terrace Renovation (JOB-A-002)');
+      'Latest House Construction');
     expect(tester.widget<PopScope>(find.byType(PopScope)).canPop, isTrue);
     expect(calls, 1);
   });
@@ -95,7 +111,7 @@ void main() {
       (tester) async {
     var calls = 0;
     await tester.pumpWidget(MaterialApp(home: AddExpenseScreen(
-      initialJob: MockJobsData.jobs[2],
+      initialJob: _namedJob('3', 'Selected Project'),
       latestJobLoader: () async {
         calls++;
         return MockJobsData.jobs.first;
@@ -103,7 +119,7 @@ void main() {
     )));
     final field = find.byKey(const Key('expense-add-job'));
     expect(tester.widget<Sign2DigitalSelectionField>(field).value,
-      'Terrace Renovation (JOB-A-003)');
+      'Selected Project');
     expect(calls, 0);
   });
 
