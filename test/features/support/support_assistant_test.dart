@@ -81,6 +81,17 @@ void main() {
   testWidgets('Both chat turns can be copied and old markup renders plainly',
       (tester) async {
     final fake = _FormattedAssistantFake();
+    final copied = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied.add((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding.instance
+        .defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform, null));
     await tester.pumpWidget(MaterialApp(home: Scaffold(
       body: SupportAssistantSheet(repository: fake, screen: 'home'))));
     await tester.enterText(find.byKey(const Key('support-input')), 'How do I change language?');
@@ -91,13 +102,11 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('support-copy-user-0')));
     await tester.tap(find.byKey(const Key('support-copy-user-0')));
     await tester.pump();
-    expect((await Clipboard.getData(Clipboard.kTextPlain))?.text,
-        'How do I change language?');
+    expect(copied.last, 'How do I change language?');
     await tester.ensureVisible(find.byKey(const Key('support-copy-assistant-1')));
     await tester.tap(find.byKey(const Key('support-copy-assistant-1')));
     await tester.pump();
-    expect((await Clipboard.getData(Clipboard.kTextPlain))?.text,
-        'Open Settings.');
+    expect(copied.last, 'Open Settings.');
     expect(tester.takeException(), isNull);
   });
 
