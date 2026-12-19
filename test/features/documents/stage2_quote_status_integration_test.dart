@@ -47,7 +47,7 @@ class _Catalog implements DocumentRepository {
 }
 
 void main() {
-  testWidgets('approved unsigned quote has existing document status action in More',
+  testWidgets('approved unsigned quote has a full-width invoice conversion and status action in More',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: DocumentDetailsScreen(
@@ -56,22 +56,26 @@ void main() {
     ));
     expect(find.byKey(const Key('document-quote-download')), findsOneWidget);
     expect(find.byKey(const Key('document-quote-send')), findsOneWidget);
-    expect(find.byKey(const Key('document-quote-convert-to-invoice')), findsNothing);
+    final convert = find.byKey(const Key('document-quote-convert-to-invoice'));
+    expect(convert, findsOneWidget);
     expect(find.byKey(const Key('document-request-signature')), findsNothing);
-    // Two equal-width actions remain below the existing View/More cards.
+    // Two equal-width actions and a full-width conversion remain below the View/More cards.
     final footer = find.byKey(const Key('document-quote-status-actions'));
     final actionCards = find.byKey(const Key('document-detail-actions'));
     expect(tester.getTopLeft(footer).dy,
         greaterThan(tester.getBottomLeft(actionCards).dy));
     final download = find.byKey(const Key('document-quote-download'));
     final send = find.byKey(const Key('document-quote-send'));
+    expect(tester.getTopLeft(convert).dy, greaterThan(tester.getBottomLeft(send).dy));
+    expect(tester.getSize(convert).width,
+      closeTo(tester.getSize(download).width + 10 + tester.getSize(send).width, 1));
     expect((tester.getSize(download).width -
         tester.getSize(send).width).abs(), lessThanOrEqualTo(1));
     expect(
       tester.getBottomLeft(find.byType(Scaffold)).dy -
           tester.getBottomLeft(footer).dy,
       lessThanOrEqualTo(36),
-      reason: 'Two equal actions must stay at the bottom of the screen.',
+      reason: 'The quote actions must stay at the bottom of the screen.',
     );
     await tester.tap(find.byKey(const Key('document-action-3')));
     await tester.pumpAndSettle();
@@ -95,14 +99,11 @@ void main() {
     ));
     expect(find.byKey(const Key('document-request-signature')), findsNothing);
     expect(find.byKey(const Key('document-quote-view-signed')), findsOneWidget);
-    expect(find.byKey(const Key('document-quote-download-signed')), findsOneWidget);
     final convert = find.byKey(const Key('document-quote-convert-to-invoice'));
     final view = find.byKey(const Key('document-quote-view-signed'));
-    final download = find.byKey(const Key('document-quote-download-signed'));
     expect(convert, findsOneWidget);
-    expect(tester.getTopLeft(convert).dy, greaterThan(tester.getBottomLeft(download).dy));
-    expect(tester.getSize(convert).width,
-      closeTo(tester.getSize(view).width + 10 + tester.getSize(download).width, 1));
+    expect(tester.getTopLeft(convert).dy, greaterThan(tester.getBottomLeft(view).dy));
+    expect(tester.getSize(convert).width, closeTo(tester.getSize(view).width, 1));
     expect(find.byKey(const Key('document-quote-send')), findsNothing);
     expect(find.text('Signed'), findsWidgets);
     await tester.tap(find.byKey(const Key('document-action-3')));
@@ -159,12 +160,13 @@ void main() {
     expect(approve,findsOneWidget);
     expect(find.byKey(const Key('document-quote-send')),findsNothing);
     expect(find.byKey(const Key('document-quote-download')),findsNothing);
+    expect(find.byKey(const Key('document-quote-convert-to-invoice')), findsNothing);
     expect((tester.getSize(edit).width -
         tester.getSize(approve).width).abs(),lessThanOrEqualTo(1));
     expect(tester.takeException(),isNull);
   });
 
-  testWidgets('sent quote shows Download and View Status, without approval',
+  testWidgets('sent quote shows Download, View Status and Convert to Invoice, without approval',
       (tester) async {
     final sent = _original(status:'sent');
     await tester.pumpWidget(MaterialApp(
@@ -172,6 +174,10 @@ void main() {
     ));
     expect(find.byKey(const Key('document-quote-download')),findsOneWidget);
     expect(find.byKey(const Key('document-quote-status')),findsOneWidget);
+    final convert = find.byKey(const Key('document-quote-convert-to-invoice'));
+    expect(convert, findsOneWidget);
+    expect(tester.getTopLeft(convert).dy,
+      greaterThan(tester.getBottomLeft(find.byKey(const Key('document-quote-status'))).dy));
     expect(find.byKey(const Key('document-quote-approve')),findsNothing);
     expect(find.byKey(const Key('document-quote-send')),findsNothing);
     expect(tester.takeException(),isNull);
@@ -190,6 +196,10 @@ void main() {
     final right=find.byKey(const Key('document-quote-send'));
     expect(left,findsOneWidget);
     expect(right,findsOneWidget);
+    final convert = find.byKey(const Key('document-quote-convert-to-invoice'));
+    expect(convert, findsOneWidget);
+    expect(tester.getSize(convert).width,
+      closeTo(tester.getSize(left).width + 10 + tester.getSize(right).width, 1));
     expect((tester.getSize(left).width-tester.getSize(right).width).abs(),
         lessThanOrEqualTo(1));
     expect(tester.takeException(),isNull);
@@ -205,11 +215,11 @@ void main() {
       documentId:'signed-8', document:_signed(),
     )));
     final view=find.byKey(const Key('document-quote-view-signed'));
-    final download=find.byKey(const Key('document-quote-download-signed'));
+    final convert=find.byKey(const Key('document-quote-convert-to-invoice'));
     expect(view, findsOneWidget);
-    expect(download, findsOneWidget);
-    expect(tester.getSize(view).height, tester.getSize(download).height);
-    expect((tester.getSize(view).width-tester.getSize(download).width).abs(),
+    expect(convert, findsOneWidget);
+    expect(tester.getSize(view).height, tester.getSize(convert).height);
+    expect((tester.getSize(view).width-tester.getSize(convert).width).abs(),
         lessThan(1));
     final label=tester.widget<Text>(find.text('View Signed Document'));
     expect(label.maxLines, 1);

@@ -1397,7 +1397,7 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
 
   /// The four existing View / Download / Share / More cards stay intact.
   /// Two equal-width, status-specific buttons appear beneath the quote detail.
-  /// Signed quotes also expose the existing invoice conversion as a full-width action.
+  /// Approved, sent and signed quotes expose the existing invoice conversion as a full-width action.
   Widget _quoteBottomActions(DocumentRecord record) {
     if (record.category != DocumentCategory.quotes) {
       return const SizedBox.shrink();
@@ -1484,7 +1484,8 @@ class _DocumentDetailsScreenState extends State<DocumentDetailsScreen> {
               )),
             ],
           ]),
-          if (status == 'signed' && _canConvertToInvoice(record)) ...[
+          if (['approved', 'sent', 'signed'].contains(status) &&
+               _canConvertToInvoice(record)) ...[
             const SizedBox(height: 10),
             Sign2DigitalPrimaryButton(
               key: const Key('document-quote-convert-to-invoice'),
