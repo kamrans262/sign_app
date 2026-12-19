@@ -76,6 +76,13 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body:
       SupportAssistantSheet(key: const ValueKey('chat-first'),
         screen: 'home', repository: fake))));
+    await tester.pumpAndSettle();
+    final questionsScroll = find.descendant(
+      of: find.byKey(const Key('support-chat')),
+      matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('support-question-0')), 100,
+      scrollable: questionsScroll);
     await tester.tap(find.byKey(const Key('support-question-0')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Open Jobs, select the job'), findsOneWidget);

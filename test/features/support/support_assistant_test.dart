@@ -63,6 +63,12 @@ void main() {
         repository: fake, screen: 'home'))));
     await tester.pump();
     expect(find.text('AI Support'), findsOneWidget);
+    final chat = find.descendant(
+      of: find.byKey(const Key('support-chat')),
+      matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('support-question-0')), 100,
+      scrollable: chat);
     expect(find.byKey(const Key('support-question-0')), findsOneWidget);
     expect(find.byKey(const Key('support-guide-preview')), findsNothing);
     expect(find.text('Getting Started'), findsNothing);
@@ -99,11 +105,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Open Settings.'), findsOneWidget);
     expect(find.text('**Open Settings.**'), findsNothing);
-    await tester.ensureVisible(find.byKey(const Key('support-copy-user-0')));
+    await Scrollable.ensureVisible(
+      tester.element(find.byKey(const Key('support-copy-user-0'))),
+      alignment: 0.5, duration: Duration.zero);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('support-copy-user-0')));
     await tester.pump();
     expect(copied.last, 'How do I change language?');
-    await tester.ensureVisible(find.byKey(const Key('support-copy-assistant-1')));
+    await Scrollable.ensureVisible(
+      tester.element(find.byKey(const Key('support-copy-assistant-1'))),
+      alignment: 0.5, duration: Duration.zero);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('support-copy-assistant-1')));
     await tester.pump();
     expect(copied.last, 'Open Settings.');
