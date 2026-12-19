@@ -75,7 +75,7 @@ class InvoiceRecord {
     this.depositPaidMinor = 0, this.items = const [],
     this.payments = const [], this.history = const [], this.sentAt,
     this.billingAddress = '', this.clientEmail = '',
-    this.clientPhone = '', this.terms = '', this.payment,
+    this.clientPhone = '', this.terms = '', this.specialInstructions = '', this.payment,
     this.photos = const [],
     this.lockVersion = 0, this.invoiceType = 'final',
     this.sourceQuoteId, this.customerSignedAt, this.customerSignaturePng, this.lifecycleStatus = 'draft',
@@ -100,7 +100,7 @@ class InvoiceRecord {
   final List<InvoiceHistoryEvent> history;
   final DateTime? sentAt, createdAt, updatedAt;
   final String? createdBy;
-  final String billingAddress, clientEmail, clientPhone, terms;
+  final String billingAddress, clientEmail, clientPhone, terms, specialInstructions;
   final QuotePaymentDetails? payment;
   final List<LocalJobPhotoSelection> photos;
   final int lockVersion;
@@ -153,7 +153,7 @@ class InvoiceRecord {
         vatBasisPoints: vatBasisPoints, depositPaidMinor: depositPaidMinor,
         items: items, payments: payments, history: history, sentAt: sentAt, createdAt: createdAt, updatedAt: updatedAt, createdBy: createdBy,
         billingAddress: billingAddress, clientEmail: clientEmail,
-        clientPhone: clientPhone, terms: terms, payment: payment,
+        clientPhone: clientPhone, terms: terms, specialInstructions: specialInstructions, payment: payment,
         photos: List<LocalJobPhotoSelection>.unmodifiable(next),
         lockVersion: lockVersion, invoiceType: invoiceType,
         sourceQuoteId: sourceQuoteId, customerSignedAt: customerSignedAt, customerSignaturePng: customerSignaturePng, lifecycleStatus: lifecycleStatus,
@@ -171,7 +171,7 @@ class InvoiceRecord {
         depositPaidMinor: depositPaidMinor, items: items,
         payments: payments, history: history, sentAt: sentAt, createdAt: createdAt, updatedAt: updatedAt, createdBy: createdBy,
         billingAddress: billingAddress, clientEmail: clientEmail,
-        clientPhone: clientPhone, terms: terms, payment: payment,
+        clientPhone: clientPhone, terms: terms, specialInstructions: specialInstructions, payment: payment,
         photos: photos,
         lockVersion: lockVersion, invoiceType: invoiceType,
         sourceQuoteId: sourceQuoteId, customerSignedAt: customerSignedAt, customerSignaturePng: customerSignaturePng, lifecycleStatus: lifecycleStatus,

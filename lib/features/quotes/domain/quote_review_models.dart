@@ -319,7 +319,7 @@ class QuoteReviewDraft {
     this.depositFixedMinor,
     required this.items,
     List<String>? pendingPhotos,
-    this.terms = '',
+    this.terms = '', this.specialInstructions = '',
     this.billingAddress = '', this.clientEmail = '', this.clientPhone = '',
     this.validUntil, this.payment,
     this.isDemo = false,
@@ -373,7 +373,7 @@ class QuoteReviewDraft {
     pendingPhotos.clear();
   }
 
-  String terms;
+  String terms, specialInstructions;
   String billingAddress;
   String clientEmail;
   String clientPhone;
@@ -558,7 +558,7 @@ class QuoteReviewDraft {
     quoteNumber: quoteNumber, date: date, currency: currency,
     vatBasisPoints: vatBasisPoints, vatConfirmed: vatConfirmed,
     depositBasisPoints: depositBasisPoints, depositFixedMinor: depositFixedMinor,
-    items: items.map((item) => item.copy()).toList(), pendingPhotos: pendingPhotos, terms: terms,
+    items: items.map((item) => item.copy()).toList(), pendingPhotos: pendingPhotos, terms: terms, specialInstructions: specialInstructions,
     billingAddress: billingAddress, clientEmail: clientEmail,
     clientPhone: clientPhone, validUntil: validUntil, payment: payment?.copy(),
     isDemo: isDemo, approvedLocally: approvedLocally,

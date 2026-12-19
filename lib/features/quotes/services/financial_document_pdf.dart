@@ -14,10 +14,10 @@ class FinancialPdfData {
     required this.title, required this.number, required this.client,
     required this.dates, required this.items, required this.totals,
     required this.terms, this.photos = const [], this.metadata = const [],
-    this.notes = '', this.notice = '', this.qrPayload, this.raastDetails,
+    this.notes = '', this.specialInstructions = '', this.notice = '', this.qrPayload, this.raastDetails,
     this.signaturePng, this.signatureDate, this.signatureAnchor = false,
   });
-  final String title, number, terms, notes, notice;
+  final String title, number, terms, notes, specialInstructions, notice;
   final List<String> client;
   final List<(String,String)> dates, metadata;
   final List<List<String>> items;
@@ -183,6 +183,10 @@ class FinancialDocumentPdf {
         pw.SizedBox(height:compact?5:20),heading(tr('General Terms & Conditions')),pw.SizedBox(height:4),
         pw.Text(data.terms.trim().isEmpty?tr('No terms and conditions have been provided.'):data.terms,
           style:style(bodySize,color:ink)),
+        if(data.specialInstructions.trim().isNotEmpty)...[
+          pw.SizedBox(height:compact?5:20),heading(tr('Special Instructions')),pw.SizedBox(height:4),
+          pw.Text(data.specialInstructions,style:style(bodySize,color:ink)),
+        ],
       ]));
     return pdf.save();
   }

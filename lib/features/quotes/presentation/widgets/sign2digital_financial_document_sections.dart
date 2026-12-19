@@ -354,6 +354,12 @@ class Sign2DigitalFinancialDocumentSections {
             ? AppStrings.of(context).tr('No terms and conditions have been provided.')
             : document.terms,
         style: _text(14, color: AppColors.placeholder))),
+      if (document.specialInstructions.trim().isNotEmpty) ...[
+        const SizedBox(height: 20),
+        LocalizedUiText('Special Instructions', style: _text(15, weight: FontWeight.w600)),
+        const SizedBox(height: 15),
+        Text(document.specialInstructions, style: _text(14, color: AppColors.placeholder)),
+      ],
     ],
   );
 }

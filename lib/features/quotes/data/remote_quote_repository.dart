@@ -59,6 +59,7 @@ class RemoteQuoteRepository {
     'deposit_basis_points':q.depositBasisPoints,
     'deposit_fixed_minor':q.depositFixedMinor,
     'terms':q.terms,
+    'special_instructions':q.specialInstructions.trim(),
     'source_method':q.sourceMethod,
     if(q.serverId != null && q.serverRevision != null)
       'expected_revision':q.serverRevision,
@@ -98,6 +99,14 @@ class RemoteQuoteRepository {
       throw const SignApiException('Saved quote identity changed.');
     }
     final copy=draft.copy();
+    if (raw.containsKey('special_instructions')) {
+      copy.specialInstructions = (raw['special_instructions'] ?? '').toString();
+      if (copy.specialInstructions != draft.specialInstructions.trim()) {
+        throw const SignApiException('Special instructions were not confirmed.');
+      }
+    } else if (draft.specialInstructions.trim().isNotEmpty) {
+      throw const SignApiException('Special instructions were not confirmed.');
+    }
     if (raw.containsKey('payment_details')) {
       final payment = raw['payment_details'];
       copy.payment = payment is Map ? QuotePaymentDetails(
@@ -330,6 +339,7 @@ class RemoteQuoteRepository {
           depositBasisPoints:_id(item['deposit_basis_points']),
           depositFixedMinor:int.tryParse('${item['deposit_fixed_minor']}'),
           terms:(item['terms'] ?? '').toString(),
+      specialInstructions:(item['special_instructions'] ?? '').toString(),
           sourceMethod:(item['source_method'] ?? 'manual').toString(),
           payment:item['payment_details'] is Map ? QuotePaymentDetails(
             iban: (item['payment_details']['iban'] ?? '').toString(),

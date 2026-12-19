@@ -6,6 +6,7 @@ import 'package:sign2digital/features/quotes/presentation/screens/quote_ai_proce
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sign2digital/features/quotes/presentation/widgets/sign2digital_document_text_panel.dart';
 import 'package:sign2digital/core/localization/app_strings.dart';
 import 'package:sign2digital/core/widgets/sign2digital_header.dart';
 import 'package:sign2digital/features/clients/data/client_repository.dart';
@@ -68,6 +69,25 @@ class _QuotePhoneContacts implements PhoneContactSource {
 }
 
 void main() {
+  testWidgets('special instructions allow manual entry without private notes', (tester) async {
+    var value = '';
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StatefulBuilder(
+      builder: (context, setState) => Sign2DigitalSpecialInstructionsPanel(
+        keyPrefix: 'test-document', value: value,
+        onChanged: (text) => setState(() => value = text),
+      ),
+    ))));
+    await tester.tap(find.byKey(const Key('test-document-instructions-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('test-document-select-client-notes')), findsNothing);
+    await tester.enterText(find.byKey(const Key('test-document-instructions-edit')), 'Call before arrival.');
+    await tester.pumpAndSettle();
+    expect(value, 'Call before arrival.');
+    final quote = QuoteReviewDraft.figmaDemo()..specialInstructions = value;
+    expect(quote.copy().specialInstructions, value);
+    expect(tester.takeException(), isNull);
+  });
+
   setUp(QuoteReviewSessionStore.clear);
 
   test('quote photo and AI labels are localized in all supported languages', () {

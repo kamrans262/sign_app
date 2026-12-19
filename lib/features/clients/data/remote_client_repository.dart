@@ -267,6 +267,61 @@ class RemoteClientRepository implements ClientRepository {
     );
   }
 
+  static int _noteId(String value) {
+    final id = int.tryParse(value.replaceFirst('client-note-entry-', ''));
+    if (!value.startsWith('client-note-entry-') || id == null || id <= 0) {
+      throw const SignApiException('Invalid client note.');
+    }
+    return id;
+  }
+
+  Future<List<ClientRelatedRecord>> listClientNotes(String clientId) async {
+    final id = int.tryParse(clientId);
+    if (id == null || id <= 0) throw const SignApiException('Select a saved client.');
+    final company = _company();
+    final data = _data(await _api.get('/api/v1/clients/$id/notes', companyScoped: true));
+    final rows = data['notes'];
+    if (ActiveCompanySession.companyId != company ||
+        _id(data['company_id']) != company || _id(data['client_id']) != id ||
+        rows is! List || rows.any((row) => row is! Map)) {
+      throw const SignApiException('Invalid client note history.');
+    }
+    return [
+      for (final row in rows)
+        ClientRelatedRecord(id: '${row['id']}', title: 'Client note',
+          description: '${row['description'] ?? ''}', meta: '${row['created_at'] ?? ''}'),
+    ];
+  }
+
+  Future<void> saveClientNote(String clientId, String body, {String? noteId}) async {
+    final id = int.tryParse(clientId);
+    if (id == null || id <= 0 || body.trim().isEmpty || body.length > 4000) {
+      throw const SignApiException('Enter a note.');
+    }
+    final company = _company();
+    final path = '/api/v1/clients/$id/notes';
+    final data = _data(noteId == null
+      ? await _api.post(path, data: {'body':body.trim()}, companyScoped: true)
+      : await _api.request('PATCH', '$path/${_noteId(noteId)}',
+          data: {'body':body.trim()}, companyScoped: true));
+    final saved = data['note'];
+    if (ActiveCompanySession.companyId != company || saved is! Map ||
+        saved['description'] != body.trim() ||
+        (noteId != null && saved['id'] != noteId)) {
+      throw const SignApiException('Client note was not confirmed.');
+    }
+  }
+
+  Future<void> deleteClientNote(String clientId, String noteId) async {
+    final id = int.tryParse(clientId);
+    if (id == null || id <= 0) throw const SignApiException('Select a saved client.');
+    final company = _company();
+    await _api.request('DELETE', '/api/v1/clients/$id/notes/${_noteId(noteId)}', companyScoped: true);
+    if (ActiveCompanySession.companyId != company) {
+      throw const SignApiException('Company changed while deleting client note.');
+    }
+  }
+
   /// Caller must obtain permission, allow selection, and show explicit review
   /// before calling this method. Never silently sync the address book.
   Future<int> importReviewed(List<ClientDraft> drafts) async {

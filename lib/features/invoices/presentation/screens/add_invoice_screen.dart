@@ -8,6 +8,7 @@ import '../../../jobs/data/local_job_photo_source.dart';
 import '../../../jobs/presentation/widgets/sign2digital_photo_source_card.dart';
 import '../../../jobs/presentation/widgets/sign2digital_photo_preview.dart';
 import '../../../quotes/presentation/widgets/sign2digital_quote_shadow_panel.dart';
+import '../../../quotes/presentation/widgets/sign2digital_document_text_panel.dart';
 import '../../../quotes/data/remote_quote_repository.dart';
 import '../../../clients/data/remote_client_repository.dart';
 import '../../../clients/domain/client_profile.dart';
@@ -147,7 +148,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   int? _manualVatBasisPoints;
   bool _pickingVat = false;
   static const _sampleTerms = DocumentPreferences.invoiceTerms;
-  String _invoiceTerms = '';
+  String _invoiceTerms = '', _specialInstructions = '';
   bool _loadingDefaults = false;
   bool _uploadingCompanyLogo = false;
   bool _defaultsFailed = false;
@@ -207,6 +208,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     _photoSource = widget.photoSource ?? DeviceJobPhotoSource();
     _inheritedPhotos.addAll(initial?.photos ?? _sourcePhotos(widget.sourceQuote));
     _invoiceTerms = initial?.terms ?? _sampleTerms;
+    _specialInstructions = initial?.specialInstructions ?? '';
     if (initial == null && DocumentPreferencesRepository.shared.available) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _loadDefaults();
@@ -601,7 +603,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         if (changing && !_quoteSourceLocked && _job == null) {
           _itemPhotos.clear();
         }
-        if (changing) _manualVatBasisPoints = null;
+        if (changing) { _manualVatBasisPoints = null; _specialInstructions = ''; }
         _selectedClient = client;
         _client.text = client.companyName.isEmpty ? client.fullName : client.companyName;
         _error = null;
@@ -662,6 +664,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           if (!confirmed || !mounted || company != ActiveCompanySession.companyId) return;
         }
         setState(() {
+          if (changingClient) _specialInstructions = '';
           if (changingClient || changingSourceJob) {
             _items.clear(); _itemPhotos.clear(); _inheritedPhotos.clear(); _notes.clear(); _sourceQuoteId = null;
             _sourceAddendaIds = []; _sourceVatBasisPoints = null;
@@ -1160,7 +1163,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
 
   bool get _dirty => _job != null || _client.text.trim().isNotEmpty ||
       _iban.text.trim().isNotEmpty || _issueDate != null ||
-      _dueDate != null || _items.isNotEmpty || _notes.text.trim().isNotEmpty;
+      _dueDate != null || _items.isNotEmpty || _notes.text.trim().isNotEmpty || _specialInstructions.trim().isNotEmpty;
 
   Future<bool> _confirmDiscard() async {
     if (_saving) { return false; }
@@ -1241,6 +1244,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
             (_repository is! RemoteInvoiceRepository),
         iban: _iban.text.trim(), payment: _payment?.copy(),
         notes: _notes.text.trim(),
+        specialInstructions: _specialInstructions.trim(),
          terms: DocumentPreferences.render(_invoiceTerms == _sampleTerms ? AppStrings.of(context).tr(_sampleTerms) : _invoiceTerms, {
            'client': _client.text.trim(), 'date': DocumentPreferences.date(due),
            'amount': quoteMoney(total, widget.currency),
@@ -1694,10 +1698,18 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
             // a separate notes editor in the simplified invoice flow.
              if (_loadingDefaults) const Center(child: CircularProgressIndicator())
              else if (_defaultsFailed) TextButton(onPressed: _loadDefaults, child: const LocalizedUiText('Tap to retry.'))
-             else Sign2DigitalInputField(key: const Key('invoice-terms'), label: 'Terms & Conditions',
-               hintText: 'Terms & Conditions', iconAsset: '', leadingIcon: Icons.description_outlined,
-               initialValue: _invoiceTerms, onChanged: (value) => _invoiceTerms = value,
-               minLines: 2, maxLines: null),
+             else Sign2DigitalDocumentTextPanel(
+               title: 'Terms & Conditions', value: _invoiceTerms,
+               toggleKey: const Key('invoice-terms-toggle'), inputKey: const Key('invoice-terms'),
+               hint: 'No company terms attached. Enter applicable terms here.',
+               onChanged: (value) => _invoiceTerms = value,
+             ),
+            const SizedBox(height: 15),
+            Sign2DigitalSpecialInstructionsPanel(
+              keyPrefix: 'invoice', value: _specialInstructions, clientId: _clientId,
+              repository: _repository is RemoteInvoiceRepository ? RemoteClientRepository.shared : null,
+              onChanged: (value) => setState(() => _specialInstructions = value),
+            ),
 
           ],
         ),

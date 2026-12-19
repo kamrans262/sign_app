@@ -36,7 +36,7 @@ QuoteReviewDraft invoicePreviewDocument(InvoiceRecord record, {bool includePhoto
       billingAddress: record.billingAddress,
       clientEmail: record.clientEmail,
       clientPhone: record.clientPhone,
-      terms: record.terms,
+      terms: record.terms, specialInstructions: record.specialInstructions,
       payment: record.payment ??
           (record.iban.trim().isNotEmpty
               ? QuotePaymentDetails(iban: record.iban)

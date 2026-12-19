@@ -28,6 +28,7 @@ import '../../domain/quote_review_models.dart';
 import '../../data/remote_quote_repository.dart';
 import '../../../auth/data/mobile_auth_repository.dart';
 import '../widgets/sign2digital_quote_shadow_panel.dart';
+import '../widgets/sign2digital_document_text_panel.dart';
 import '../../../clients/presentation/widgets/sign2digital_details_tabs.dart';
 import '../widgets/sign2digital_quote_work_item_card.dart';
 import '../../../jobs/presentation/widgets/sign2digital_photo_source_card.dart';
@@ -68,7 +69,6 @@ class ReviewQuoteScreen extends StatefulWidget {
 
 class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   late QuoteReviewDraft _draft;
-  bool _termsExpanded = false;
   bool _detailsExpanded = true;
   bool _itemsExpanded = true;
   int _nextItemNumber = 0;
@@ -442,11 +442,12 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     _draft.currency = chosenCurrency;
     if (repository != null) {
       // Keep an existing job association only for its original client ID.
-      if (selectedClientId != _draft.clientId) _draft.jobId = null;
+      if (selectedClientId != _draft.clientId) { _draft.jobId = null; _draft.specialInstructions = ''; }
       _draft.clientId = selectedClientId;
     } else if (client.trim() != _draft.clientName.trim()) {
       _draft.clientId = null;
       _draft.jobId = null;
+      _draft.specialInstructions = '';
     }
     _draft.clientName = client.trim();
     _draft.date = chosenDate;
@@ -1066,28 +1067,17 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                   color: Color(0xFFE6A23C))),
           ],
           const SizedBox(height: 25),
-          Sign2DigitalQuoteShadowPanel(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _panelHeader('Terms & Conditions', null, expanded: _termsExpanded,
-                toggleKey: const Key('quote-terms-toggle'),
-                onToggle: () { FocusManager.instance.primaryFocus?.unfocus(); setState(() => _termsExpanded = !_termsExpanded); }),
-              if (_termsExpanded) Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: TextFormField(
-                  key: const Key('quote-terms-edit'),
-                  initialValue: _draft.terms,
-                  minLines: 3, maxLines: null,
-                  onChanged: (value) { _draft.terms = value; _updated(); },
-                  style: const TextStyle(fontFamily: 'Inter', fontSize: 14,
-                    color: AppColors.dark),
-                  decoration: InputDecoration(
-                    hintText: AppStrings.of(context).tr('No company terms attached. Enter applicable terms here.'),
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-              ),
-            ]),
+          Sign2DigitalDocumentTextPanel(
+            title: 'Terms & Conditions', value: _draft.terms,
+            toggleKey: const Key('quote-terms-toggle'), inputKey: const Key('quote-terms-edit'),
+            hint: 'No company terms attached. Enter applicable terms here.',
+            onChanged: (value) { _draft.terms = value; _updated(); },
+          ),
+          const SizedBox(height: 15),
+          Sign2DigitalSpecialInstructionsPanel(
+            keyPrefix: 'quote', value: _draft.specialInstructions, clientId: _draft.clientId,
+            repository: _clientRepository is RemoteClientRepository ? _clientRepository as RemoteClientRepository : null,
+            onChanged: (value) { _draft.specialInstructions = value; _updated(); },
           ),
         ]),
       ),

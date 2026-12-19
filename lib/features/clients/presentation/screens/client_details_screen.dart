@@ -1,4 +1,7 @@
 import '../../../../core/widgets/sign2digital_form_dialog.dart';
+import '../../../../core/widgets/sign2digital_styled_bottom_sheet.dart';
+import '../../../../core/widgets/sign2digital_confirmation_dialog.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
 import 'package:sign2digital/features/quotes/presentation/screens/create_quote_screen.dart';
 import 'package:flutter/material.dart';
@@ -573,7 +576,123 @@ class _ClientDetailsScreenState extends State<ClientDetailsScreen> {
     );
   }
 
+  bool _noteBusy = false;
+  bool get _canWriteNotes => widget.repository is RemoteClientRepository &&
+      _openedCompanyId == ActiveCompanySession.companyId &&
+      ActiveCompanySession.canWrite('clients');
+
+  Future<void> _editNote([ClientRelatedRecord? note]) async {
+    final repository = widget.repository;
+    if (repository is! RemoteClientRepository || !_canWriteNotes || _noteBusy) return;
+    final company = ActiveCompanySession.companyId;
+    final clientId = _client.id;
+    var body = note?.description ?? '';
+    final value = await showSign2DigitalBottomSheet<String>(
+      context: context, allowExpandedHeight: true, isScrollControlled: true,
+      builder: (sheet) => StatefulBuilder(builder: (dialog, refresh) =>
+        SafeArea(child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              LocalizedUiText(note == null ? 'Add Note' : 'Edit Note',
+                style: AppTextStyles.fieldLabel),
+              const SizedBox(height: 8),
+              const LocalizedUiText('Private client note', style: TextStyle(color: AppColors.secondaryText)),
+              const SizedBox(height: 12),
+              TextFormField(key: const Key('client-note-body'), initialValue: body,
+                onChanged: (value) => refresh(() => body = value),
+                autofocus: true, minLines: 3, maxLines: 8, maxLength: 4000,
+                decoration: InputDecoration(border: const OutlineInputBorder(),
+                  hintText: AppStrings.of(dialog).tr('Write a note'))),
+              const SizedBox(height: 10),
+              Sign2DigitalPrimaryButton(
+                key: const Key('client-note-save'), label: 'Save Note',
+                enabled: body.trim().isNotEmpty,
+                onPressed: () => Navigator.of(dialog).pop(body.trim()),
+              ),
+            ]),
+        )),
+      ),
+    );
+    if (!mounted || value == null || !_canWriteNotes || company != ActiveCompanySession.companyId || clientId != _client.id) return;
+    setState(() => _noteBusy = true);
+    try {
+      await repository.saveClientNote(clientId, value, noteId: note?.id);
+      if (mounted && company == ActiveCompanySession.companyId) await _loadDetails();
+    } catch (_) {
+      if (mounted && company == ActiveCompanySession.companyId) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: LocalizedUiText('Unable to save note.')));
+      }
+    } finally {
+      if (mounted) setState(() => _noteBusy = false);
+    }
+  }
+
+  Future<void> _deleteNote(ClientRelatedRecord note) async {
+    final repository = widget.repository;
+    if (repository is! RemoteClientRepository || !_canWriteNotes || _noteBusy) return;
+    final company = ActiveCompanySession.companyId;
+    final clientId = _client.id;
+    final confirmed = await Sign2DigitalConfirmationDialog.show(context,
+      title: 'Delete Note?', message: 'This note will be removed from the client.',
+      confirmLabel: 'Delete', icon: Icons.delete_outline);
+    if (!confirmed || !mounted || !_canWriteNotes || company != ActiveCompanySession.companyId || clientId != _client.id) return;
+    setState(() => _noteBusy = true);
+    try {
+      await repository.deleteClientNote(clientId, note.id);
+      if (mounted && company == ActiveCompanySession.companyId) await _loadDetails();
+    } catch (_) {
+      if (mounted && company == ActiveCompanySession.companyId) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: LocalizedUiText('Unable to delete note.')));
+      }
+    } finally {
+      if (mounted) setState(() => _noteBusy = false);
+    }
+  }
+
+  Widget _notesTab(ClientDetailsModel details) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (_canWriteNotes) Align(alignment: Alignment.centerRight,
+        child: TextButton.icon(key: const Key('client-add-note'),
+          onPressed: _noteBusy ? null : () => _editNote(),
+          icon: const Icon(Icons.add_rounded),
+          label: const LocalizedUiText('Add Note'))),
+      if (details.notes.isEmpty) const Padding(
+        padding: EdgeInsets.symmetric(vertical: 28),
+        child: LocalizedUiText('No notes available', textAlign: TextAlign.center,
+          style: TextStyle(color: AppColors.secondaryText))),
+      for (final note in details.notes) Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Container(
+          key: ValueKey(note.id),
+          decoration: BoxDecoration(color: AppColors.white,
+            border: Border.all(color: AppColors.lightBorder), borderRadius: BorderRadius.circular(12)),
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (!note.id.startsWith('client-note-') && note.title.trim().isNotEmpty)
+              Padding(padding: const EdgeInsets.only(bottom: 6),
+                child: Text(note.title, style: AppTextStyles.fieldLabel)),
+            Text(note.description, style: const TextStyle(fontFamily: 'Inter', fontSize: 14, color: AppColors.dark)),
+            Row(children: [
+              Expanded(child: Text(note.meta.split('T').first.split(' ').first,
+                style: const TextStyle(fontSize: 12, color: AppColors.secondaryText))),
+              if (_canWriteNotes && note.id.startsWith('client-note-entry-')) ...[
+                IconButton(tooltip: AppStrings.of(context).tr('Edit Note'),
+                  key: ValueKey('edit-${note.id}'), icon: const Icon(Icons.edit_outlined, size: 20),
+                  onPressed: _noteBusy ? null : () => _editNote(note)),
+                IconButton(tooltip: AppStrings.of(context).tr('Delete'),
+                  key: ValueKey('delete-${note.id}'), icon: const Icon(Icons.delete_outline, size: 20),
+                  onPressed: _noteBusy ? null : () => _deleteNote(note)),
+              ],
+            ]),
+          ]),
+        ),
+      ),
+    ],
+  );
+
   Widget _tabContent(ClientDetailsModel details) {
+    if (_tabIndex == 4) return _notesTab(details);
     final records = switch (_tabIndex) {
       0 => <ClientRelatedRecord>[
           for (final job in _createdClientJobs)

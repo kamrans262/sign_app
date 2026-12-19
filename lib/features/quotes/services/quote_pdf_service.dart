@@ -29,7 +29,7 @@ class Sign2DigitalQuotePdfBuilder {
         (quote.depositFixedMinor==null?'${tr('Deposit due')} (${quotePercentText(quote.depositBasisPoints)}%)':tr('Deposit due'),money(quote.depositMinor),false),
         (tr('Remaining after deposit'),money(quote.remainingAfterDepositMinor),false)],
       photos:quote.items.expand((i)=>i.photos).map(base64Decode).toList(),
-      terms:quote.terms,qrPayload:qr,
+      terms:quote.terms,specialInstructions:quote.specialInstructions,qrPayload:qr,
       raastDetails:raast==null?null:(raast,QuotePaymentDetails.raastFields(raast)!['59']!,money(quote.depositMinor)),
       signatureAnchor:true,
       notice:[if(quote.isDemo)'FIGMA DEMONSTRATION - NOT A LIVE CUSTOMER QUOTE',

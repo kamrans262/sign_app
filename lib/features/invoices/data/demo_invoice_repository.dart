@@ -79,7 +79,7 @@ class DemoInvoiceRepository extends InvoiceRepository {
       sentAt: current.sentAt,
       billingAddress: current.billingAddress,
       clientEmail: current.clientEmail,
-      clientPhone: current.clientPhone, terms: current.terms,
+      clientPhone: current.clientPhone, terms: current.terms, specialInstructions: current.specialInstructions,
       payment: current.payment, photos: current.photos,
       payments: [
         ...current.payments,
@@ -161,7 +161,7 @@ class DemoInvoiceRepository extends InvoiceRepository {
       payments: original.payments,
       billingAddress: original.billingAddress,
       clientEmail: original.clientEmail, clientPhone: original.clientPhone,
-      terms: original.terms, payment: original.payment,
+      terms: updated.terms, specialInstructions: updated.specialInstructions, payment: original.payment,
       photos: original.photos,
       history: [
         ...original.history,
@@ -207,7 +207,7 @@ class DemoInvoiceRepository extends InvoiceRepository {
       payments: invoice.payments, sentAt: invoice.sentAt,
       billingAddress: invoice.billingAddress,
       clientEmail: invoice.clientEmail,
-      clientPhone: invoice.clientPhone, terms: invoice.terms,
+      clientPhone: invoice.clientPhone, terms: invoice.terms, specialInstructions: invoice.specialInstructions,
       payment: invoice.payment, photos: invoice.photos,
       history: [
         ...invoice.history,

@@ -19,6 +19,7 @@ class AppStrings {
       const AppStrings(Locale('en'));
 
   String tr(String english) =>
+      _clientNoteStrings[locale.languageCode]?[english] ??
       modalUiStrings[locale.languageCode]?[english] ??
       stage2WorkflowStrings[locale.languageCode]?[english] ??
       _translations[locale.languageCode]?[english] ??
@@ -5682,5 +5683,38 @@ const _translations = <String, Map<String, String>>{
     'PDF style saved.': 'Stile PDF salvato.',
     'Unable to save PDF style.': 'Impossibile salvare lo stile PDF.',
     'Only the company owner can change the PDF style.': 'Solo il titolare dell’azienda può modificare lo stile PDF.',
+  },
+};
+
+const _clientNoteStrings = <String, Map<String, String>>{
+  'fr': {
+    'Add Note':'Ajouter une note','Edit Note':'Modifier la note','Delete Note?':'Supprimer la note ?',
+    'Private client note':'Note interne du client','Write a note':'Écrire une note',
+    'No notes available':'Aucune note disponible','This note will be removed from the client.':'Cette note sera supprimée du client.',
+    'Unable to save note.':'Impossible d’enregistrer la note.','Unable to delete note.':'Impossible de supprimer la note.',
+    'Special Instructions':'Instructions particulières','Special Instructions (optional)':'Instructions particulières (facultatif)',
+    'Instructions for the customer':'Instructions pour le client','Select from client notes':'Choisir parmi les notes du client',
+    'Selected instructions will be visible to the customer.':'Les instructions sélectionnées seront visibles par le client.',
+    'Instructions are too long.':'Les instructions sont trop longues.',
+  },
+  'de': {
+    'Add Note':'Notiz hinzufügen','Edit Note':'Notiz bearbeiten','Delete Note?':'Notiz löschen?',
+    'Private client note':'Interne Kundennotiz','Write a note':'Notiz schreiben',
+    'No notes available':'Keine Notizen vorhanden','This note will be removed from the client.':'Diese Notiz wird beim Kunden entfernt.',
+    'Unable to save note.':'Notiz konnte nicht gespeichert werden.','Unable to delete note.':'Notiz konnte nicht gelöscht werden.',
+    'Special Instructions':'Besondere Anweisungen','Special Instructions (optional)':'Besondere Anweisungen (optional)',
+    'Instructions for the customer':'Anweisungen für den Kunden','Select from client notes':'Aus Kundennotizen auswählen',
+    'Selected instructions will be visible to the customer.':'Ausgewählte Anweisungen sind für den Kunden sichtbar.',
+    'Instructions are too long.':'Die Anweisungen sind zu lang.',
+  },
+  'it': {
+    'Add Note':'Aggiungi nota','Edit Note':'Modifica nota','Delete Note?':'Eliminare la nota?',
+    'Private client note':'Nota interna del cliente','Write a note':'Scrivi una nota',
+    'No notes available':'Nessuna nota disponibile','This note will be removed from the client.':'Questa nota verrà rimossa dal cliente.',
+    'Unable to save note.':'Impossibile salvare la nota.','Unable to delete note.':'Impossibile eliminare la nota.',
+    'Special Instructions':'Istruzioni speciali','Special Instructions (optional)':'Istruzioni speciali (facoltativo)',
+    'Instructions for the customer':'Istruzioni per il cliente','Select from client notes':'Seleziona dalle note del cliente',
+    'Selected instructions will be visible to the customer.':'Le istruzioni selezionate saranno visibili al cliente.',
+    'Instructions are too long.':'Le istruzioni sono troppo lunghe.',
   },
 };

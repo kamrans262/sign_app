@@ -98,6 +98,7 @@ class RemoteInvoiceRepository extends InvoiceRepository {
       currency:'CHF',iban:(row['iban']??'').toString(),
       notes:(row['notes']??'').toString(),
       terms:(row['terms']??'').toString(),
+      specialInstructions:(row['special_instructions']??'').toString(),
       vatBasisPoints:_int(row['vat_basis_points']),
       depositPaidMinor:_int(row['deposit_paid_minor']),
       billingAddress:(row['billing_address']??'').toString(),
@@ -457,7 +458,7 @@ class RemoteInvoiceRepository extends InvoiceRepository {
       'invoice_date':day(draft.date),'due_date':day(draft.dueDate!),
       'vat_basis_points':draft.vatBasisPoints,
       'iban':draft.iban.trim(),'notes':draft.notes.trim(),
-      'terms':draft.terms.trim(),'items':items,
+      'terms':draft.terms.trim(),'special_instructions':draft.specialInstructions.trim(),'items':items,
       'allocate_deposits':job!=null && draft.invoiceType=='final',
       if(draft.id.startsWith('invoice-'))'lock_version':draft.lockVersion,
     };
@@ -490,6 +491,9 @@ class RemoteInvoiceRepository extends InvoiceRepository {
     final saved=_record(response['invoice'],company);
     // Legacy invoice records may still have their historical numbering.
     // Only require a real nonempty number from the authoritative server.
+    if (saved.specialInstructions != invoice.specialInstructions.trim()) {
+      throw const SignApiException('Special instructions were not confirmed.');
+    }
     if(saved.status!=InvoiceStatus.draft || saved.number.trim().isEmpty){
       throw const SignApiException('Invoice numbering was not confirmed.');
     }
@@ -511,7 +515,11 @@ class RemoteInvoiceRepository extends InvoiceRepository {
     final data=_data(await _api.request('PATCH','/api/v1/invoices/$id',
       companyScoped:true,data:_fields(invoice)));
     _check(company);
-    if(_record(data['invoice'],company).id!=invoice.id){
+    final saved = _record(data['invoice'],company);
+    if (saved.specialInstructions != invoice.specialInstructions.trim()) {
+      throw const SignApiException('Special instructions were not confirmed.');
+    }
+    if(saved.id!=invoice.id){
       throw const SignApiException('Invoice ID changed.');
     }
     return invoiceDetail(invoice.id);
