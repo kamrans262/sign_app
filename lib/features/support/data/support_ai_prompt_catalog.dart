@@ -13,7 +13,7 @@ abstract final class SupportAiPromptCatalog {
       'Create a kitchen renovation job for Ahmed Khan. Include plumbing and painting work with a budget of CHF 3,000.',
       'jobs'),
     'quotes': SupportAiPrompt('Create Quote',
-      'Create a quotation for installing three wooden doors at CHF 450 each. Add CHF 150 for transport, 8.1% VAT and a 30% deposit.',
+      'Create a quotation for installing three wooden doors at CHF 450 each. Add CHF 150 for transport and check the VAT rate before sending.',
       'quotes'),
     'expenses': SupportAiPrompt('Add Expense',
       'Record a CHF 250 building materials expense from Bauhaus for the Kitchen Renovation job, paid in cash today.',

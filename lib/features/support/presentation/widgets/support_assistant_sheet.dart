@@ -270,23 +270,54 @@ class _SupportAssistantSheetState extends State<SupportAssistantSheet>
     }
   }
 
-  Widget _bubble(String text, bool mine, {Key? key}) => Align(
-    key: key,
-    alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-    child: Container(
-      constraints: const BoxConstraints(maxWidth: 350),
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: mine ? AppColors.primary : const Color(0xFFE3ECF0),
-        borderRadius: BorderRadius.circular(10),
+  // Older session answers may contain model Markdown; the chat is plain text.
+  String _displayMessage(String text, bool mine) => mine ? text
+      : text.replaceAll('**', '').replaceAll('__', '').replaceAll('`', '');
+
+  Future<void> _copyMessage(String text) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: LocalizedUiText('Message copied.')));
+    }
+  }
+
+  Widget _bubble(String text, bool mine, {Key? key, Key? copyKey}) {
+    final visible = _displayMessage(text, mine);
+    return Align(
+      key: key,
+      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 350),
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: mine ? AppColors.primary : const Color(0xFFE3ECF0),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Flexible(child: Text(visible, style: TextStyle(
+            fontFamily: 'Inter', fontSize: 14, height: 1.45,
+            color: mine ? AppColors.white : AppColors.dark,
+          ))),
+          if (copyKey != null) ...[
+            const SizedBox(width: 6),
+            IconButton(
+              key: copyKey,
+              tooltip: AppStrings.of(context).tr('Copy message'),
+              onPressed: () => _copyMessage(visible),
+              icon: Icon(Icons.copy_rounded, size: 16,
+                color: mine ? AppColors.white : AppColors.primary),
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
+            ),
+          ],
+        ]),
       ),
-      child: Text(text, style: TextStyle(
-        fontFamily: 'Inter', fontSize: 14, height: 1.45,
-        color: mine ? AppColors.white : AppColors.dark,
-      )),
-    ),
-  );
+    );
+  }
 
   Widget _promptCard(String prompt, {String? title}) => Container(
     margin: const EdgeInsets.only(bottom: 12),
@@ -384,7 +415,8 @@ class _SupportAssistantSheetState extends State<SupportAssistantSheet>
           for (final turn in _turns) ...[
             _bubble(turn.content, turn.role == 'user',
               key: turn.role == 'assistant' && identical(turn, _turns.last)
-                ? _latestAnswerKey : null),
+                ? _latestAnswerKey : null,
+              copyKey: Key('support-copy-${turn.role}-${_turns.indexOf(turn)}')),
             if (turn.role == 'assistant' && turn.samplePrompt != null)
               _promptCard(turn.samplePrompt!),
             if (turn.role == 'assistant' && turn.screen != null)

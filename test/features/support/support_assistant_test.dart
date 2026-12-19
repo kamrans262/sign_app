@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
+import 'package:sign2digital/features/support/data/support_chat_session.dart';
+import 'package:sign2digital/features/support/data/support_ai_prompt_catalog.dart';
 import 'package:sign2digital/core/theme/app_colors.dart';
 import 'package:sign2digital/core/widgets/sign2digital_dashboard_header.dart';
 import 'package:sign2digital/features/support/data/support_assistant_repository.dart';
@@ -24,7 +27,20 @@ class _AssistantFake implements SupportAssistantRepository {
   }
 }
 
+class _FormattedAssistantFake extends _AssistantFake {
+  @override
+  Future<AssistantAnswer> ask({required String message,
+      required String screen, required List<AssistantTurn> history}) async =>
+    const AssistantAnswer(answer: '**Open Settings.**', screen: 'settings');
+}
+
 void main() {
+  setUp(SupportChatSession.clear);
+
+  test('Quote voice sample does not suggest a deposit field', () {
+    expect(SupportAiPromptCatalog.forModule('quotes')?.prompt,
+        isNot(contains('deposit')));
+  });
   testWidgets('Dashboard header replaces profile avatar with primary support icon',
       (tester) async {
     var opened = 0;
@@ -59,6 +75,29 @@ void main() {
     expect(find.textContaining('Open Help & Support to file a ticket.'),
         findsOneWidget);
     expect(find.byKey(const Key('support-open-support')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Both chat turns can be copied and old markup renders plainly',
+      (tester) async {
+    final fake = _FormattedAssistantFake();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: SupportAssistantSheet(repository: fake, screen: 'home'))));
+    await tester.enterText(find.byKey(const Key('support-input')), 'How do I change language?');
+    await tester.tap(find.byKey(const Key('support-send')));
+    await tester.pumpAndSettle();
+    expect(find.text('Open Settings.'), findsOneWidget);
+    expect(find.text('**Open Settings.**'), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('support-copy-user-0')));
+    await tester.tap(find.byKey(const Key('support-copy-user-0')));
+    await tester.pump();
+    expect((await Clipboard.getData(Clipboard.kTextPlain))?.text,
+        'How do I change language?');
+    await tester.ensureVisible(find.byKey(const Key('support-copy-assistant-1')));
+    await tester.tap(find.byKey(const Key('support-copy-assistant-1')));
+    await tester.pump();
+    expect((await Clipboard.getData(Clipboard.kTextPlain))?.text,
+        'Open Settings.');
     expect(tester.takeException(), isNull);
   });
 
