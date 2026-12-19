@@ -2,12 +2,90 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:printing/printing.dart';
+import 'package:sign2digital/core/widgets/sign2digital_pdf_preview.dart';
 import 'package:sign2digital/features/quotes/domain/quote_review_models.dart';
 import 'package:sign2digital/features/quotes/presentation/screens/quote_preview_screen.dart';
 import 'package:sign2digital/features/quotes/presentation/screens/send_quote_screen.dart';
 import 'package:sign2digital/features/quotes/data/remote_signature_request_repository.dart';
 
 void main() {
+  testWidgets('PDF pages fit the available screen and support double-tap zoom and pan',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final pageImage = MemoryImage(base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0k'
+      'AAAAFElEQVR4nGPkUbL4z8DAwMDEAAUAFFwBaQsvWeIAAAAASUVORK5CYII='));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: Column(children: [
+        const SizedBox(height: 76),
+        Expanded(child: Sign2DigitalPdfPageView(pages: List.generate(3,
+          (_) => PdfPreviewPageData(image: pageImage, width: 595, height: 842)))),
+        const SizedBox(height: 60),
+      ]),
+    )));
+    await tester.pumpAndSettle();
+    final surface = find.byKey(const Key('pdf-preview-zoom-surface'));
+    expect(tester.getSize(surface), const Size(390, 708));
+    expect(tester.getSize(find.byKey(const ValueKey('pdf-preview-page-0'))).width, 390);
+    final controller = tester.widget<InteractiveViewer>(
+      find.byType(InteractiveViewer)).transformationController!;
+    expect(controller.value.getMaxScaleOnAxis(), 1);
+    Future<void> doubleTap() async {
+      final point = tester.getCenter(surface);
+      await tester.tapAt(point);
+      await tester.pump(const Duration(milliseconds: 70));
+      await tester.tapAt(point);
+      await tester.pumpAndSettle();
+    }
+    await doubleTap();
+    expect(controller.value.getMaxScaleOnAxis(), closeTo(2.25, .01));
+    await doubleTap();
+    expect(controller.value.getMaxScaleOnAxis(), closeTo(1, .01));
+    await tester.drag(surface, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(controller.value.getTranslation().y, lessThan(0));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('PDF surface permits a direct pinch without switching to another page',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final image = MemoryImage(base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0k'
+      'AAAAFElEQVR4nGPkUbL4z8DAwMDEAAUAFFwBaQsvWeIAAAAASUVORK5CYII='));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: Sign2DigitalPdfPageView(pages: [
+        PdfPreviewPageData(image: image, width: 595, height: 842),
+        PdfPreviewPageData(image: image, width: 595, height: 842),
+      ]),
+    )));
+    await tester.pumpAndSettle();
+    final surface = find.byKey(const Key('pdf-preview-zoom-surface'));
+    final center = tester.getCenter(surface);
+    final a = await tester.startGesture(center - const Offset(40, 0), pointer: 1);
+    final b = await tester.startGesture(center + const Offset(40, 0), pointer: 2);
+    await tester.pump();
+    for (var index = 0; index < 4; index++) {
+      await a.moveBy(const Offset(-15, 0));
+      await b.moveBy(const Offset(15, 0));
+      await tester.pump();
+    }
+    await a.up();
+    await b.up();
+    await tester.pumpAndSettle();
+    final controller = tester.widget<InteractiveViewer>(
+      find.byType(InteractiveViewer)).transformationController!;
+    expect(controller.value.getMaxScaleOnAxis(), greaterThan(1));
+    expect(tester.takeException(), isNull);
+  });
+
   test('Swiss payment QR is hidden when bank data is missing or invalid', () {
     final draft = QuoteReviewDraft.figmaDemo();
     expect(draft.payment, isNull);

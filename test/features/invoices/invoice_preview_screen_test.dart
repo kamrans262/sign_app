@@ -128,6 +128,26 @@ void main() {
     expect(tester.takeException(),isNull);
   });
 
+  testWidgets('saved invoice uses a bounded viewer with persistent actions and photo manager',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repo = _FailingRemote();
+    await tester.pumpWidget(MaterialApp(home: InvoicePreviewScreen(
+      invoice: _liveDraft('invoice-31'), repository: repo)));
+    await tester.pumpAndSettle();
+    final download = find.byKey(const Key('invoice-preview-download'));
+    expect(download, findsOneWidget);
+    expect(tester.getBottomRight(download).dy, lessThan(844));
+    expect(find.byKey(const Key('invoice-preview-scroll')), findsNothing);
+    await tester.tap(find.byKey(const Key('invoice-preview-manage-photos')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('invoice-preview-add-photo')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Invoice uses real record data and shared quote sections',
       (tester) async {
     final repo = _Repo(_invoice());

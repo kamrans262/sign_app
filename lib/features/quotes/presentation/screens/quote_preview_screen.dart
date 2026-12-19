@@ -2,7 +2,7 @@ import '../../../../core/navigation/sign2digital_navigation.dart';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:printing/printing.dart';
+import '../../../../core/widgets/sign2digital_pdf_preview.dart';
 import 'package:sign2digital/core/localization/app_strings.dart';
 import 'package:sign2digital/core/localization/localized_ui_text.dart';
 import '../../../documents/data/document_activity_session.dart';
@@ -306,7 +306,7 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
           if (mounted && ActiveCompanySession.companyId == company && current.serverId != null) {
             final refreshed = await repository.getQuote(current.serverId!);
             if (mounted && ActiveCompanySession.companyId == company) {
-              setState(() => _quote = refreshed);
+              setState(() { _quote = refreshed; _serverPdf = null; });
             }
           }
           return;
@@ -315,7 +315,7 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
         if (!mounted || ActiveCompanySession.companyId != company) return;
         QuoteReviewSessionStore.save(current);
         DocumentActivitySession.approved(current);
-        setState(() => _quote = current);
+        setState(() { _quote = current; _serverPdf = null; });
         // An already delivered request remains a tracking action, not a
         // second signature or delivery attempt.
         if (current.serverStatus.toLowerCase() == 'sent') {
@@ -386,11 +386,26 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
     if(_quote.approvedLocally)return repository.fetchApprovedPdf(_quote);
     return repository.fetchReviewPdf(_quote);
   }();
-  Widget _quoteDocument() => _serverPreview
-      ? SizedBox(height:560,child:PdfPreview(key:const Key('quote-server-pdf'),
-          build:(_)=>_previewBytes(),allowPrinting:false,allowSharing:false,
-          canChangeOrientation:false,canChangePageFormat:false,useActions:false))
-      : _sections.invoiceOrQuoteDocument();
+  void _retryPreview() => setState(() => _serverPdf = null);
+
+  Widget _serverDocument() => FutureBuilder<Uint8List>(
+    future: _previewBytes(),
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (snapshot.hasError || !snapshot.hasData || snapshot.data!.isEmpty) {
+        return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const LocalizedUiText('Unable to load the PDF preview.'),
+          TextButton(onPressed: _retryPreview, child: const LocalizedUiText('Retry')),
+        ]));
+      }
+      return Sign2DigitalPdfPreview(
+        key: const Key('quote-server-pdf'),
+        bytes: snapshot.data!, onRetry: _retryPreview,
+      );
+    },
+  );
 
   Widget? _signatureEvidence() {
     if (widget.verifiedSignedPdf case final Uint8List signed
@@ -468,8 +483,19 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
     backgroundColor: Colors.white,
     body: SafeArea(child: Column(children: [
       Sign2DigitalHeader(translateTitle: true, title: widget.draftPreview ? 'Draft Preview' : widget.customerView ? 'Create Quote' : 'Quote Preview',
+          height: _serverPreview ? 76 : 109,
           onBack: () => Navigator.of(context).maybePop()),
-      Expanded(child: SingleChildScrollView(
+      if (_serverPreview) ...[
+        if (widget.customerView) Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: _customerHeading(),
+        ),
+        Expanded(child: _serverDocument()),
+        if (!widget.draftPreview) Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+          child: widget.customerView ? _customerAction() : _actions(),
+        ),
+      ] else Expanded(child: SingleChildScrollView(
         key: const Key('quote-preview-scroll'),
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 30),
         child: Center(child: ConstrainedBox(
@@ -486,13 +512,13 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
                 const SizedBox(height: 12),
               ],
               if (widget.customerView && !widget.draftPreview) _customerHeading(),
-              _quoteDocument(),
-              if (!_serverPreview && _sections.paymentPayload != null) ...[
+              _sections.invoiceOrQuoteDocument(),
+              if (_sections.paymentPayload != null) ...[
                 const SizedBox(height: 20),
                 _paymentDetails(),
               ],
               const SizedBox(height: 20),
-              if(!_serverPreview)_terms(),
+              _terms(),
               const SizedBox(height: 60),
               if (!widget.draftPreview) ...[
                 if (widget.customerView) _customerAction() else _actions(),

@@ -10,6 +10,7 @@ import 'package:printing/printing.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/sign2digital_bottom_navigation_bar.dart';
 import '../../../../core/widgets/sign2digital_header.dart';
+import '../../../../core/widgets/sign2digital_pdf_preview.dart';
 import '../../../../core/widgets/sign2digital_outlined_button.dart';
 import '../../../../core/widgets/sign2digital_primary_button.dart';
 import '../../../expenses/presentation/widgets/sign2digital_expense_upload_tile.dart';
@@ -152,30 +153,27 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
     return _serverPdf!;
   }
 
+  void _retryPreview() => setState(() { _serverPdf = null; _pdfKey = null; });
+
   Widget _officialPreview() => FutureBuilder<Uint8List>(
     future: _previewBytes(),
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) {
-        return const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()));
+        return const Center(child: CircularProgressIndicator());
       }
-      if (snapshot.hasError || !snapshot.hasData) {
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 24),
-          child: Column(children: [
-            const LocalizedUiText('Could not open invoice preview.',
-              style: TextStyle(fontFamily: 'Inter', fontSize: 14, color: AppColors.dark)),
-            const SizedBox(height: 12),
-            Sign2DigitalOutlinedButton(label: 'Retry', primaryOutline: true,
-              onPressed: () => setState(() { _serverPdf = null; _pdfKey = null; })),
-          ]),
-        );
+      if (snapshot.hasError || !snapshot.hasData || snapshot.data!.isEmpty) {
+        return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const LocalizedUiText('Could not open invoice preview.',
+            style: TextStyle(fontFamily: 'Inter', fontSize: 14, color: AppColors.dark)),
+          const SizedBox(height: 12),
+          TextButton(onPressed: _retryPreview, child: const LocalizedUiText('Retry')),
+        ]));
       }
       final bytes = snapshot.data!;
-      return SizedBox(height: 560, child: PdfPreview(
+      return Sign2DigitalPdfPreview(
         key: ValueKey('invoice-server-pdf-${_record.id}-${_record.lockVersion}-${_record.customerSigned}'),
-        build: (_) async => bytes, allowPrinting: false, allowSharing: false,
-        canChangeOrientation: false, canChangePageFormat: false, useActions: false,
-      ));
+        bytes: bytes, onRetry: _retryPreview,
+      );
     },
   );
 
@@ -188,11 +186,11 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
       ..showSnackBar(SnackBar(content: LocalizedUiText(text)));
   }
 
-  Future<void> _addPhoto() async {
+  Future<void> _addPhoto({BuildContext? sheetContext}) async {
     if (_busy) { return; }
     final source = widget.photoSource ?? DeviceJobPhotoSource();
     final selection = await showSign2DigitalBottomSheet<String>(
-      context: context,
+      context: sheetContext ?? context,
       builder: (sheet) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const ListTile(title: LocalizedUiText('Add Invoice Photo')),
@@ -249,7 +247,7 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
   bool get _editableAttachments =>
       !widget.creationPreview && (_record.demoOnly || _record.lifecycleStatus=='draft');
 
-  Widget _photos() => LayoutBuilder(
+  Widget _photos({BuildContext? sheetContext, VoidCallback? onChanged}) => LayoutBuilder(
     builder: (context, bounds) => GridView.builder(
       key: const Key('invoice-preview-photo-grid'),
       shrinkWrap: true,
@@ -265,7 +263,10 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
         if (index == _record.photos.length) {
           return Sign2DigitalExpenseUploadTile(
             key: const Key('invoice-preview-add-photo'),
-            enabled: !_busy, onTap: _addPhoto);
+            enabled: !_busy, onTap: () async {
+              await _addPhoto(sheetContext: sheetContext);
+              onChanged?.call();
+            });
         }
         final file=_record.photos[index];
         if(file.name.toLowerCase().endsWith('.pdf')){
@@ -282,7 +283,10 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
           showDemo: false,
           compactTile: true,
           showRemove: _editableAttachments,
-          onRemove: () => _removePhoto(index),
+          onRemove: () async {
+            await _removePhoto(index);
+            onChanged?.call();
+          },
         );
       },
     ),
@@ -337,6 +341,41 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
     }
   }
 
+  Future<void> _managePhotos() async {
+    await showSign2DigitalBottomSheet<void>(
+      context: context,
+      builder: (_) => StatefulBuilder(builder: (sheet, refresh) =>
+        SafeArea(child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const LocalizedUiText('Attached Photos',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 12),
+            _photos(sheetContext: sheet, onChanged: () {
+              if (sheet.mounted) refresh(() {});
+            }),
+          ]),
+        )),
+      ),
+    );
+  }
+
+  Widget _actions() => Row(children: [
+    Expanded(child: Sign2DigitalOutlinedButton(
+      key: const Key('invoice-preview-share'),
+      label: 'Share', primaryOutline: true,
+      enabled: !_busy && (_record.demoOnly ||
+        const ['approved','sent'].contains(_record.lifecycleStatus)),
+      onPressed: () => _pdf(share: true))),
+    const SizedBox(width: 10),
+    Expanded(child: Sign2DigitalPrimaryButton(
+      key: const Key('invoice-preview-download'),
+      label: 'Download PDF',
+      enabled: !_busy && (_record.demoOnly ||
+        const ['approved','sent'].contains(_record.lifecycleStatus)),
+      onPressed: () => _pdf(share: false))),
+  ]);
+
   @override
   Widget build(BuildContext context) {
     final sections = Sign2DigitalFinancialDocumentSections(
@@ -353,8 +392,22 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
       body: SafeArea(bottom: false, child: Column(children: [
         Sign2DigitalHeader(
           translateTitle: true, title: 'Invoice Preview',
+          height: _useServerPdf ? 76 : 109,
+          trailing: _useServerPdf && !widget.creationPreview && _editableAttachments
+            ? IconButton(
+                key: const Key('invoice-preview-manage-photos'),
+                tooltip: AppStrings.of(context).tr('Attached Photos'),
+                icon: const Icon(Icons.photo_library_outlined, color: AppColors.primary),
+                onPressed: _busy ? null : _managePhotos,
+              ) : null,
           onBack: () => Navigator.of(context).maybePop()),
-        Expanded(child: SingleChildScrollView(
+        if (_useServerPdf) ...[
+          Expanded(child: _officialPreview()),
+          if (!widget.creationPreview) Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+            child: _actions(),
+          ),
+        ] else Expanded(child: SingleChildScrollView(
           key: const Key('invoice-preview-scroll'),
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
           child: Center(child: ConstrainedBox(
@@ -362,45 +415,28 @@ class _InvoicePreviewScreenState extends State<InvoicePreviewScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_useServerPdf) _officialPreview()
-                else ...[
-                  if (_live) const Padding(
-                    padding: EdgeInsets.only(bottom: 12),
-                    child: LocalizedUiText('Draft — not approved or sent',
-                      key: Key('invoice-local-draft-preview'),
-                      style: TextStyle(fontFamily: 'Inter', fontSize: 14, color: AppColors.secondaryText))),
-                  sections.invoiceOrQuoteDocument(),
-                ],
-                if (!widget.creationPreview && (_editableAttachments || (!_useServerPdf && _record.photos.isNotEmpty))) ...[
+                if (_live) const Padding(
+                  padding: EdgeInsets.only(bottom: 12),
+                  child: LocalizedUiText('Draft — not approved or sent',
+                    key: Key('invoice-local-draft-preview'),
+                    style: TextStyle(fontFamily: 'Inter', fontSize: 14, color: AppColors.secondaryText))),
+                sections.invoiceOrQuoteDocument(),
+                if (!widget.creationPreview && (_editableAttachments || _record.photos.isNotEmpty)) ...[
                   const SizedBox(height: 20), _photos(),
                 ],
-                if (!_useServerPdf && sections.paymentPayload != null) ...[
+                if (sections.paymentPayload != null) ...[
                   const SizedBox(height: 20),
                   sections.paymentDetails(),
                 ],
                 const SizedBox(height: 20),
-                if (!_useServerPdf) sections.terms(),
-                if (_record.customerSigned && !_useServerPdf) ...[
+                sections.terms(),
+                if (_record.customerSigned) ...[
                   const SizedBox(height: 20),
                   invoiceCustomerSignature(context, _record),
                 ],
                 const SizedBox(height: 20),
                 const SizedBox(height: 25),
-                if (!widget.creationPreview) Row(children: [
-                  Expanded(child: Sign2DigitalOutlinedButton(
-                    key: const Key('invoice-preview-share'),
-                    label: 'Share', primaryOutline: true,
-                    enabled: !_busy && (_record.demoOnly ||
-                      const ['approved','sent'].contains(_record.lifecycleStatus)),
-          onPressed: () => _pdf(share: true))),
-                  const SizedBox(width: 10),
-                  Expanded(child: Sign2DigitalPrimaryButton(
-                    key: const Key('invoice-preview-download'),
-                    label: 'Download PDF',
-                    enabled: !_busy && (_record.demoOnly ||
-                      const ['approved','sent'].contains(_record.lifecycleStatus)),
-          onPressed: () => _pdf(share: false))),
-                ]),
+                if (!widget.creationPreview) _actions(),
               ],
             ),
           )),
