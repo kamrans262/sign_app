@@ -108,6 +108,52 @@ void main() {
     ]);
   });
 
+  test('unconfirmed VAT can be saved as a draft without approval', () async {
+    final input = draft()..vatConfirmed = false;
+    expect(input.approvalIssues, contains('Confirm VAT before approval.'));
+    final calls = <String>[];
+    final repo = RemoteQuoteRepository(api: client(MockClient((request) async {
+      calls.add('${request.method} ${request.url.path}');
+      final data = jsonDecode(request.body) as Map<String, dynamic>;
+      expect(data['vat_confirmed'], isFalse);
+      expect(data['vat_basis_points'], 810);
+      return http.Response(jsonEncode({'data': {'quote': serverQuote()}}), 201);
+    })));
+    final saved = await repo.saveDraft(input);
+    expect(saved.serverId, 22);
+    expect(saved.serverStatus, 'draft');
+    expect(saved.approvedLocally, isFalse);
+    expect(saved.vatConfirmed, isFalse);
+    expect(calls, ['POST /api/v1/quotes']);
+  });
+
+  test('failed PDF generation retains server identity and retry patches the same draft', () async {
+    final calls = <String>[];
+    QuoteReviewDraft? recoverable;
+    final repo = RemoteQuoteRepository(api: client(MockClient((request) async {
+      calls.add('${request.method} ${request.url.path}');
+      if (request.method == 'POST') {
+        return http.Response(jsonEncode({'data': {'quote': serverQuote()}}), 201);
+      }
+      final data = jsonDecode(request.body) as Map<String, dynamic>;
+      expect(data['expected_revision'], 1);
+      final updated = serverQuote()..['revision'] = 2;
+      return http.Response(jsonEncode({'data': {'quote': updated}}), 200);
+    })), approvedPdfBuilder: (_) async => throw StateError('PDF generation failed'));
+
+    await expectLater(repo.approveForSending(draft(),
+      onDraftSaved: (saved) => recoverable = saved), throwsStateError);
+    expect(recoverable?.serverId, 22);
+    expect(recoverable?.serverRevision, 1);
+    expect(recoverable?.serverStatus, 'draft');
+
+    await expectLater(repo.approveForSending(recoverable!,
+      onDraftSaved: (saved) => recoverable = saved), throwsStateError);
+    expect(recoverable?.serverId, 22);
+    expect(recoverable?.serverRevision, 2);
+    expect(calls, ['POST /api/v1/quotes', 'PATCH /api/v1/quotes/22']);
+  });
+
   test('send action reuses approved or sent quotation without changing PDF revision', () async {
     for (final status in ['approved', 'sent']) {
       final calls = <String>[];

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:sign2digital/features/expenses/domain/expense_record.dart';
 import 'package:sign2digital/features/expenses/presentation/screens/expenses_screen.dart';
+import 'package:sign2digital/features/expenses/presentation/widgets/expense_date_range_dialog.dart';
 
 class _Repository extends ExpenseRepository {
   _Repository(this.records);
@@ -58,10 +59,21 @@ void main() {
       await tester.ensureVisible(picker);
       await tester.tap(picker);
       await tester.pumpAndSettle();
-      final dialog = find.byType(DateRangePickerDialog);
+      final dialog = find.byType(ExpenseDateRangeDialog);
       expect(dialog, findsOneWidget);
-      // Simulate the result of applying or cancelling the native calendar.
-      Navigator.of(tester.element(dialog)).pop(range);
+      // Calendar opens to the latest expense month or the applied range.
+      if (range == null) {
+        await tester.tap(find.byKey(const Key('expense-calendar-close')));
+      } else {
+        String key(DateTime day) => 'expense-calendar-day-${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+        await tester.tap(find.byKey(ValueKey(key(range.start))));
+        await tester.pumpAndSettle();
+        if (!DateUtils.isSameDay(range.start, range.end)) {
+          await tester.tap(find.byKey(ValueKey(key(range.end))));
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.byKey(const Key('expense-calendar-apply')));
+      }
       await tester.pumpAndSettle();
     }
 
@@ -124,8 +136,13 @@ void main() {
     await tester.ensureVisible(picker);
     await tester.tap(picker);
     await tester.pumpAndSettle();
-    Navigator.of(tester.element(find.byType(DateRangePickerDialog))).pop(
-      DateTimeRange(start: DateTime(2026, 11, 1), end: DateTime(2026, 11, 2)));
+    await tester.tap(find.byKey(const Key('expense-calendar-previous')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('expense-calendar-day-2026-11-01')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('expense-calendar-day-2026-11-02')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('expense-calendar-apply')));
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const Key('expense-date-range-total'))).data, 'CHF 0.00');
     expect(find.text('No expenses in this date range'), findsWidgets);

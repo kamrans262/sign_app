@@ -9,6 +9,7 @@ import '../../../clients/data/remote_client_repository.dart';
 import '../../../clients/domain/client_profile.dart';
 import '../../../../core/widgets/sign2digital_input_field.dart';
 import '../../../../core/widgets/sign2digital_form_dialog.dart';
+import '../../../../core/widgets/sign2digital_confirmation_dialog.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
 import '../../../../core/widgets/sign2digital_subscription_gate.dart';
 import '../../../../core/widgets/sign2digital_approved_confirmation.dart';
@@ -73,6 +74,8 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   bool _itemsExpanded = true;
   int _nextItemNumber = 0;
   bool _savingToServer = false;
+  bool _changedSinceSave = false;
+  bool _leaving = false;
   bool _uploadingCompanyLogo = false;
   void _logoBusy(bool busy) { if (mounted) setState(() => _uploadingCompanyLogo = busy); }
   bool _editingDetails = false;
@@ -183,8 +186,87 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
 
   void _updated() {
     _draft.flushPendingPhotos();
+    _changedSinceSave = true;
     setState(() => _draft.approvedLocally = false);
     QuoteReviewSessionStore.save(_draft);
+  }
+
+  bool get _needsAutosave => _remoteMode && _draft.serverStatus.toLowerCase() == 'draft' &&
+      (_changedSinceSave || (_draft.serverId == null &&
+          (_draft.items.isNotEmpty || _draft.attachedPhotos.isNotEmpty)));
+
+  bool _sameCompany(int? company) => mounted && company != null &&
+      company == ActiveCompanySession.companyId && company == _clientCompany &&
+      (_draft.companyId == null || int.tryParse(_draft.companyId!) == company) &&
+      MobileAuthRepository.shared.isSignedIn;
+
+  void _recordSaved(QuoteReviewDraft saved, int? company) {
+    if (!_sameCompany(company)) return;
+    setState(() {
+      _draft = saved;
+      _changedSinceSave = false;
+    });
+    QuoteReviewSessionStore.save(_draft);
+    DocumentActivitySession.saved(_draft);
+    widget.onSaved?.call(_draft.copy());
+  }
+
+  // Draft persistence deliberately does not check approval-only fields (VAT
+  // confirmation, delivery email or terms). The server remains authoritative.
+  Future<void> _persistDraft() async {
+    final company = _clientCompany;
+    if (!_sameCompany(company)) {
+      throw const SignApiException('Company changed while saving the quote.');
+    }
+    _draft.flushPendingPhotos();
+    if (_draft.pendingPhotos.isNotEmpty) {
+      // The current server contract stores photos on work items only.
+      throw const SignApiException('Add at least one work item.');
+    }
+    final saved = await RemoteQuoteRepository.shared.saveDraft(_draft.copy());
+    if (!_sameCompany(company)) {
+      throw const SignApiException('Company changed while saving the quote.');
+    }
+    _recordSaved(saved, company);
+  }
+
+  Future<void> _leave() async {
+    if (_leaving || _savingToServer || _uploadingCompanyLogo ||
+        _editingDetails || _pickingDate || _pickingAttachments || _openingPhotoAi) return;
+    if (!_remoteMode) {
+      Navigator.of(context).maybePop();
+      return;
+    }
+    _leaving = true;
+    try {
+      if (_needsAutosave) {
+        FocusManager.instance.primaryFocus?.unfocus();
+        setState(() => _savingToServer = true);
+        try {
+          await _persistDraft();
+          if (!mounted) return;
+          _notice('Draft saved automatically.');
+        } catch (_) {
+          if (!mounted) return;
+          setState(() => _savingToServer = false);
+          final discard = await Sign2DigitalConfirmationDialog.show(
+            context, matchDocumentActions: true,
+            title: 'Discard Quote?',
+            message: 'Unsaved changes could not be saved. Keep editing to avoid losing them.',
+            confirmLabel: 'Discard', cancelLabel: 'Keep Editing',
+            icon: Icons.warning_amber_rounded,
+            confirmKey: const Key('quote-discard-confirm'),
+          );
+          if (!discard || !mounted) return;
+        } finally {
+          if (mounted) setState(() => _savingToServer = false);
+        }
+      }
+      if (mounted && ModalRoute.of(context)?.isCurrent == true &&
+          Navigator.of(context).canPop()) Navigator.of(context).pop();
+    } finally {
+      _leaving = false;
+    }
   }
 
   void _notice(String message) {
@@ -623,6 +705,18 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   Future<void> _viewDraft() async {
     if (_savingToServer || _uploadingCompanyLogo || _editingDetails) return;
     FocusManager.instance.primaryFocus?.unfocus();
+    if (_needsAutosave && _draft.items.isNotEmpty &&
+        _draft.items.every((item) => item.title.trim().isNotEmpty)) {
+      setState(() => _savingToServer = true);
+      try {
+        await _persistDraft();
+      } catch (_) {
+        if (mounted) _notice('Draft could not be saved. Keep editing.');
+      } finally {
+        if (mounted) setState(() => _savingToServer = false);
+      }
+      if (!mounted || !_sameCompany(_clientCompany)) return;
+    }
     final snapshot = _draft.copy()..approvedLocally = false;
     final company = ActiveCompanySession.companyId;
     if (_remoteMode) {
@@ -665,12 +759,8 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     if (_remoteMode) {
       setState(() => _savingToServer = true);
       try {
-        final saved = await RemoteQuoteRepository.shared.saveDraft(_draft);
+        await _persistDraft();
         if (!mounted) return;
-        setState(() => _draft = saved);
-        QuoteReviewSessionStore.save(_draft);
-        DocumentActivitySession.saved(_draft);
-        widget.onSaved?.call(_draft.copy());
         await _showSavedDocumentConfirmation(
           saved: _draft.copy(), approved: false);
       } catch (error) {
@@ -690,29 +780,44 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
 
   Future<void> _approve() async {
     if (_savingToServer || _uploadingCompanyLogo || _editingDetails || _pickingDate) return;
-    if (_remoteMode && !SimplifiedQuoteSendingFlow.hasValidEmail(_draft)) {
-      _notice('Enter a valid customer email before sending.');
+    if (_remoteMode && !_sameCompany(_clientCompany)) {
+      _notice('Company changed while saving the quote.');
       return;
     }
-    // A live quote obtains its number from the server on first save.
+    // Save a recoverable server draft even if approval validation fails.
+    // No email, signature or approval is triggered by saving a draft.
     final issues = _draft.approvalIssues.where(
       (issue) => !_remoteMode || issue != 'Quote Number is required.',
     ).toList();
-    if (issues.isNotEmpty) {
-      _notice('Cannot approve: ${issues.first}');
-      return;
-    }
-    if (_draft.terms.trim().isEmpty) {
-      _notice('Enter the applicable Terms & Conditions before approval.');
+    final validationError = _remoteMode && !SimplifiedQuoteSendingFlow.hasValidEmail(_draft)
+        ? 'Enter a valid customer email before sending.'
+        : issues.isNotEmpty ? 'Cannot approve: ${issues.first}'
+        : _draft.terms.trim().isEmpty
+          ? 'Enter the applicable Terms & Conditions before approval.' : null;
+    if (validationError != null) {
+      if (_needsAutosave) {
+        setState(() => _savingToServer = true);
+        try {
+          await _persistDraft();
+          if (mounted) _notice(validationError);
+        } catch (_) {
+          if (mounted) _notice('$validationError\n${AppStrings.of(context).tr('Draft could not be saved. Keep editing.')}');
+        } finally {
+          if (mounted) setState(() => _savingToServer = false);
+        }
+      } else {
+        _notice(validationError);
+      }
       return;
     }
     if (_remoteMode) {
       setState(() => _savingToServer = true);
       final company = ActiveCompanySession.companyId;
       try {
-        final approved = await SimplifiedQuoteSendingFlow.approve(_draft);
+        final approved = await SimplifiedQuoteSendingFlow.approve(_draft,
+          onDraftSaved: (saved) => _recordSaved(saved, company));
         if (!mounted || company != ActiveCompanySession.companyId) return;
-        setState(() => _draft = approved);
+        setState(() { _draft = approved; _changedSinceSave = false; });
         QuoteReviewSessionStore.save(_draft);
         DocumentActivitySession.approved(_draft);
         widget.onApproved?.call(_draft.copy());
@@ -1141,13 +1246,16 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => PopScope<Object?>(
+    canPop: !_remoteMode,
+    onPopInvokedWithResult: (didPop, _) { if (!didPop && _remoteMode) _leave(); },
+    child: Scaffold(
     backgroundColor: AppColors.white,
     body: SafeArea(child: Column(children: [
       Sign2DigitalHeader(translateTitle: true, title: 'Create Quote',
         trailing: widget.allowAiCreation && _aiSelected
           ? const SupportAiPromptHint(module: 'quotes') : null,
-        onBack: () { if (!_savingToServer && !_uploadingCompanyLogo) Navigator.of(context).maybePop(); }),
+        onBack: _leave),
       if (widget.allowAiCreation && !_frozenForSending)
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
@@ -1183,5 +1291,5 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       ])),
       if (!_aiSelected) _bottomButtons(),
     ])),
-  );
+  ));
 }

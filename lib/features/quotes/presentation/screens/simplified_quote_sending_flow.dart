@@ -19,7 +19,9 @@ abstract final class SimplifiedQuoteSendingFlow {
   static bool hasValidEmail(QuoteReviewDraft quote) =>
       RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(quote.clientEmail.trim());
 
-  static Future<QuoteReviewDraft> approve(QuoteReviewDraft quote) async {
+  static Future<QuoteReviewDraft> approve(QuoteReviewDraft quote, {
+    void Function(QuoteReviewDraft saved)? onDraftSaved,
+  }) async {
     if (!hasValidEmail(quote)) {
       throw const SignApiException('Enter a valid customer email before sending.');
     }
@@ -31,7 +33,8 @@ abstract final class SimplifiedQuoteSendingFlow {
         'amount': quoteMoney(approvalDraft.totalMinor, approvalDraft.currency),
       });
     }
-    return RemoteQuoteRepository.shared.approveForSending(approvalDraft);
+    return RemoteQuoteRepository.shared.approveForSending(approvalDraft,
+      onDraftSaved: onDraftSaved);
   }
 
   static Future<void> sendApproved(BuildContext context, QuoteReviewDraft quote, int? company) async {

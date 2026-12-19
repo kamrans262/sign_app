@@ -128,6 +128,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   List<LocalJobPhotoSelection> get _newPhotos => _items.expand((item) => _itemPhotos[item] ?? const <LocalJobPhotoSelection>[]).toList();
   List<LocalJobPhotoSelection> get _allPhotos => [..._inheritedPhotos, ..._newPhotos];
   late final InvoiceRepository _repository;
+  late final int? _openedCompany;
   late final DepositRepository _deposits;
   JobModel? _job;
   ClientProfile? _selectedClient;
@@ -139,6 +140,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   int _depositPaidMinor = 0;
   List<int> _availableDepositCandidates = [];
   bool _saving = false, _voiceOpen = false;
+  bool _leaving = false;
   late final String _draftId;
   late String _invoiceType;
   int? _sourceQuoteId;
@@ -199,6 +201,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   @override
   void initState() {
     super.initState();
+    _openedCompany = ActiveCompanySession.companyId;
     _repository = widget.repository ??
         (!MobileAuthRepository.shared.isSignedIn &&
             ActiveCompanySession.companyId==null
@@ -1185,9 +1188,27 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   }
 
   Future<void> _cancel() async {
-    if (_persistedInvoice != null) { Navigator.of(context).pop(_persistedInvoice); return; }
-    if (await _confirmDiscard() && mounted) {
-      Navigator.of(context).pop();
+    if (_leaving || _saving || _uploadingCompanyLogo || _loadingDefaults ||
+        _openingQrBilling || _pickingJob || _pickingClient || _pickingVat || _voiceOpen) return;
+    _leaving = true;
+    try {
+      if (_persistedInvoice != null && !_photosPending) {
+        Navigator.of(context).pop(_persistedInvoice);
+        return;
+      }
+      if (_repository is RemoteInvoiceRepository &&
+          (_items.isNotEmpty || _photosPending)) {
+        // Reuse the exact validated create/update and existing request key.
+        // On success _save pops with the authoritative draft. On failure
+        // retain the editor and require explicit confirmation before leaving.
+        await _save();
+        if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      }
+      if (await _confirmDiscard() && mounted) {
+        Navigator.of(context).pop(_persistedInvoice);
+      }
+    } finally {
+      _leaving = false;
     }
   }
 
@@ -1312,6 +1333,11 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
 
   Future<void> _save({bool send = false}) async {
     if (_saving || _loadingDefaults || _openingQrBilling || _uploadingCompanyLogo) return;
+    if (_repository is RemoteInvoiceRepository &&
+        (_openedCompany == null || _openedCompany != ActiveCompanySession.companyId)) {
+      if (mounted) setState(() => _error = 'Company changed while saving the invoice.');
+      return;
+    }
     if (_defaultsFailed) { await _loadDefaults(); if (!mounted) return; }
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() { _saving = true; _error = null; });
@@ -1628,7 +1654,10 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   @override
   Widget build(BuildContext context) => Theme(
     data: AppTheme.light,
-    child: Scaffold(
+    child: PopScope<Object?>(
+      canPop: _repository is! RemoteInvoiceRepository,
+      onPopInvokedWithResult: (didPop, _) { if (!didPop && _repository is RemoteInvoiceRepository) _cancel(); },
+      child: Scaffold(
     backgroundColor: AppColors.white,
     body: SafeArea(child: Column(children: [
       Sign2DigitalHeader(translateTitle: true, title: widget.initialInvoice == null ? 'Create Invoice' : 'Edit Invoice', onBack: () { if (!_saving && !_uploadingCompanyLogo) _cancel(); },
@@ -1730,5 +1759,5 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
       )))),
       _bottomButtons(),
     ])),
-  ));
+  )));
 }

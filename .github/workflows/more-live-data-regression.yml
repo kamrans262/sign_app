@@ -21,6 +21,8 @@ jobs:
       - run: flutter pub get
       - name: Verify expense calendar date filter
         run: flutter test --no-pub --reporter=expanded test/features/expenses/expense_date_filter_test.dart
+      - name: Verify recoverable quote and invoice drafts
+        run: flutter test --no-pub --reporter=expanded test/features/quotes/m6_remote_quote_repository_test.dart test/features/invoices/invoice_autosave_on_exit_test.dart
       - name: Strict analysis of production More, AI Documents and Reports
         run: |
           dart analyze --fatal-warnings lib/features/clients/presentation/screens/more_screen.dart lib/features/documents/presentation/screens/ai_documents_screen.dart lib/features/documents/presentation/screens/reports_screen.dart

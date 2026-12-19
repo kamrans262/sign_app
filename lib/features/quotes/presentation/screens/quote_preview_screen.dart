@@ -311,7 +311,13 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
           }
           return;
         }
-        current = await SimplifiedQuoteSendingFlow.approve(current);
+        current = await SimplifiedQuoteSendingFlow.approve(current,
+          onDraftSaved: (saved) {
+            if (!mounted || ActiveCompanySession.companyId != company) return;
+            QuoteReviewSessionStore.save(saved);
+            DocumentActivitySession.saved(saved);
+            setState(() { _quote = saved; _serverPdf = null; });
+          });
         if (!mounted || ActiveCompanySession.companyId != company) return;
         QuoteReviewSessionStore.save(current);
         DocumentActivitySession.approved(current);

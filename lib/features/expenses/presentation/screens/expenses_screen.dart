@@ -24,6 +24,7 @@ import '../../../jobs/domain/job_model.dart';
 import 'add_expense_screen.dart';
 import 'expense_details_screen.dart';
 import '../widgets/sign2digital_expense_category_icon.dart';
+import '../widgets/expense_date_range_dialog.dart';
 
 enum _ExpenseGroup { category, supplier, date }
 
@@ -130,15 +131,21 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       if (existing.start.isBefore(first)) first = existing.start;
       if (existing.end.isAfter(last)) last = existing.end;
     }
-    final strings = AppStrings.of(context);
+    final scoped = _jobExpenses;
+    DateTime? newest;
+    for (final expense in scoped) {
+      if (newest == null || expense.date.isAfter(newest)) newest = expense.date;
+    }
     final selected = await Sign2DigitalModalGuard.run<DateTimeRange>(
-      context, () => showDateRangePicker(
+      context, () => showDialog<DateTimeRange>(
         context: context,
-        firstDate: first,
-        lastDate: last,
-        initialDateRange: existing,
-        helpText: strings.tr('Select date range'),
-        saveText: strings.tr('Apply'),
+        barrierColor: const Color(0x66000000),
+        builder: (_) => ExpenseDateRangeDialog(
+          firstDate: first,
+          lastDate: last,
+          initialRange: existing,
+          initialMonth: newest,
+        ),
       ),
     );
     if (selected == null || !mounted) return;

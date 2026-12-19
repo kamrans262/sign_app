@@ -529,16 +529,24 @@ class _ClientDetailsScreenState extends State<ClientDetailsScreen> {
           child: Sign2DigitalClientActionCard(
             label: 'New Quote',
             fallbackIcon: Icons.request_quote_outlined,
-            onTap: () => widget.onNewQuote != null
-                ? widget.onNewQuote!(_client)
-                : CreateQuoteScreen.openReview(context,
-                        clientId: _client.id,
-                        clientName: _client.companyName,
-                        clientEmail: _client.email,
-                        clientPhone: _client.phone,
-                        clientAddress: _client.address,
-                        companyId: widget.companyId,
-                  ),
+            onTap: () async {
+              if (widget.onNewQuote != null) {
+                widget.onNewQuote!(_client);
+                return;
+              }
+              final company = ActiveCompanySession.companyId;
+              await CreateQuoteScreen.openReview(context,
+                clientId: _client.id,
+                clientName: _client.companyName,
+                clientEmail: _client.email,
+                clientPhone: _client.phone,
+                clientAddress: _client.address,
+                companyId: widget.companyId,
+              );
+              if (mounted && company == ActiveCompanySession.companyId) {
+                await _loadDetails();
+              }
+            },
           ),
         ),
         const SizedBox(width: 16),

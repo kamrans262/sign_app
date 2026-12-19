@@ -165,7 +165,9 @@ class RemoteQuoteRepository {
 
   /// Send is an explicit approval action for a complete draft. An already
   /// approved/sent quote must keep its original server revision and PDF.
-  Future<QuoteReviewDraft> approveForSending(QuoteReviewDraft quote) async {
+  Future<QuoteReviewDraft> approveForSending(QuoteReviewDraft quote, {
+    void Function(QuoteReviewDraft saved)? onDraftSaved,
+  }) async {
     final company = _company();
     if (quote.isDemo ||
         (quote.companyId != null && int.tryParse(quote.companyId!) != company)) {
@@ -187,7 +189,7 @@ class RemoteQuoteRepository {
     if (status != 'draft') {
       throw const SignApiException('Quotation status changed. Reopen the document.');
     }
-    return approve(quote);
+    return approve(quote, onDraftSaved: onDraftSaved);
   }
 
   /// The official quote and invoice now use one Laravel renderer.
@@ -208,7 +210,9 @@ class RemoteQuoteRepository {
     return bytes;
   }
 
-  Future<QuoteReviewDraft> approve(QuoteReviewDraft quote) async {
+  Future<QuoteReviewDraft> approve(QuoteReviewDraft quote, {
+    void Function(QuoteReviewDraft saved)? onDraftSaved,
+  }) async {
     if (quote.isDemo || quote.terms.trim().isEmpty ||
         quote.approvalIssues.any(
           (issue) => issue != 'Quote Number is required.',
@@ -217,6 +221,9 @@ class RemoteQuoteRepository {
     }
     // The server allocates the immutable real quote number on first save.
     final saved=await saveDraft(quote);
+    // Capture server identity/revision immediately, including when PDF
+    // rendering or approval fails later. A retry must update the same draft.
+    onDraftSaved?.call(saved.copy());
     if (saved.approvalIssues.isNotEmpty) {
       throw const SignApiException('Resolve all quote fields before approval.');
     }
