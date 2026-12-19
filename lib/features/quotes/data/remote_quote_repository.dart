@@ -43,8 +43,7 @@ class RemoteQuoteRepository {
       '${d.day.toString().padLeft(2,'0')}';
 
   Map<String,dynamic> _body(QuoteReviewDraft q) => {
-    if (int.tryParse(q.clientId ?? '') case final int id when id > 0)
-      'client_id':id,
+    'client_id':int.tryParse(q.clientId ?? ''),
     if (int.tryParse(q.jobId ?? '') case final int id when id > 0)
       'job_id':id,
     'client_name':q.clientName.trim(),
@@ -60,6 +59,8 @@ class RemoteQuoteRepository {
     'deposit_fixed_minor':q.depositFixedMinor,
     'terms':q.terms,
     'special_instructions':q.specialInstructions.trim(),
+    'logo_mode':q.logoMode,
+    if(q.logoMode == 'custom') 'document_logo':q.documentLogo,
     'source_method':q.sourceMethod,
     if(q.serverId != null && q.serverRevision != null)
       'expected_revision':q.serverRevision,
@@ -99,6 +100,12 @@ class RemoteQuoteRepository {
       throw const SignApiException('Saved quote identity changed.');
     }
     final copy=draft.copy();
+    if (raw.containsKey('document_logo')) copy.documentLogo = (raw['document_logo'] ?? '').toString();
+    if (raw.containsKey('logo_mode')) copy.logoMode = raw['logo_mode'].toString();
+    if (draft.logoMode != 'auto' && (copy.logoMode != draft.logoMode || !raw.containsKey('logo_mode') ||
+        (draft.logoMode == 'custom' && copy.documentLogo != draft.documentLogo))) {
+      throw const SignApiException('Document logo was not confirmed.');
+    }
     if (raw.containsKey('special_instructions')) {
       copy.specialInstructions = (raw['special_instructions'] ?? '').toString();
       if (copy.specialInstructions != draft.specialInstructions.trim()) {
@@ -340,6 +347,8 @@ class RemoteQuoteRepository {
           depositFixedMinor:int.tryParse('${item['deposit_fixed_minor']}'),
           terms:(item['terms'] ?? '').toString(),
       specialInstructions:(item['special_instructions'] ?? '').toString(),
+          logoMode:(item['logo_mode'] ?? 'auto').toString(),
+          documentLogo:item.containsKey('document_logo') ? (item['document_logo'] ?? '').toString() : null,
           sourceMethod:(item['source_method'] ?? 'manual').toString(),
           payment:item['payment_details'] is Map ? QuotePaymentDetails(
             iban: (item['payment_details']['iban'] ?? '').toString(),

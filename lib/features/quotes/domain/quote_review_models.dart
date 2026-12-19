@@ -320,6 +320,7 @@ class QuoteReviewDraft {
     required this.items,
     List<String>? pendingPhotos,
     this.terms = '', this.specialInstructions = '',
+    this.logoMode = 'auto', this.documentLogo,
     this.billingAddress = '', this.clientEmail = '', this.clientPhone = '',
     this.validUntil, this.payment,
     this.isDemo = false,
@@ -374,6 +375,8 @@ class QuoteReviewDraft {
   }
 
   String terms, specialInstructions;
+  String logoMode;
+  String? documentLogo;
   String billingAddress;
   String clientEmail;
   String clientPhone;
@@ -559,6 +562,7 @@ class QuoteReviewDraft {
     vatBasisPoints: vatBasisPoints, vatConfirmed: vatConfirmed,
     depositBasisPoints: depositBasisPoints, depositFixedMinor: depositFixedMinor,
     items: items.map((item) => item.copy()).toList(), pendingPhotos: pendingPhotos, terms: terms, specialInstructions: specialInstructions,
+    logoMode: logoMode, documentLogo: documentLogo,
     billingAddress: billingAddress, clientEmail: clientEmail,
     clientPhone: clientPhone, validUntil: validUntil, payment: payment?.copy(),
     isDemo: isDemo, approvedLocally: approvedLocally,

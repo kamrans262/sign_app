@@ -1,3 +1,4 @@
+import 'document_logo_control.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../../../../core/services/active_company_session.dart';
@@ -10,9 +11,9 @@ import '../../../company/data/remote_company_repository.dart';
 /// keep their original server-rendered branding and are not modified here.
 class FinancialDocumentCompanyLogo extends StatefulWidget {
   const FinancialDocumentCompanyLogo({super.key, this.documentCompanyId,
-    this.demoOnly = false, this.repository});
+    this.demoOnly = false, this.repository, this.documentLogo});
 
-  final String? documentCompanyId;
+  final String? documentCompanyId, documentLogo;
   final bool demoOnly;
   final RemoteCompanyRepository? repository;
 
@@ -73,6 +74,10 @@ class _FinancialDocumentCompanyLogoState extends State<FinancialDocumentCompanyL
     valueListenable: ActiveCompanySession.selected,
     builder: (context, active, _) {
       if (!_allowed || active != _company) return _name(null);
+      final override = decodeDocumentLogo(widget.documentLogo);
+      if (override != null) return Image.memory(override, width: 132, height: 43,
+        key: const Key('financial-document-company-logo-image'), fit: BoxFit.contain,
+        alignment: Alignment.centerLeft, errorBuilder: (_, _, _) => _name(null));
       return FutureBuilder<({String name, Uint8List? bytes})?>(
         future: _branding,
         builder: (context, snapshot) {
@@ -80,7 +85,7 @@ class _FinancialDocumentCompanyLogoState extends State<FinancialDocumentCompanyL
             return const SizedBox(width: 132, height: 43);
           }
           final brand = snapshot.data;
-          final bytes = brand?.bytes;
+          final bytes = widget.documentLogo == '' ? null : brand?.bytes;
           if (bytes == null) return _name(brand?.name);
           return Image.memory(bytes, width: 132, height: 43,
             key: const Key('financial-document-company-logo-image'),

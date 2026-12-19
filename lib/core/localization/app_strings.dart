@@ -19,6 +19,7 @@ class AppStrings {
       const AppStrings(Locale('en'));
 
   String tr(String english) =>
+      _clientLogoStrings[locale.languageCode]?[english] ??
       _clientNoteStrings[locale.languageCode]?[english] ??
       modalUiStrings[locale.languageCode]?[english] ??
       stage2WorkflowStrings[locale.languageCode]?[english] ??
@@ -5717,4 +5718,22 @@ const _clientNoteStrings = <String, Map<String, String>>{
     'Selected instructions will be visible to the customer.':'Le istruzioni selezionate saranno visibili al cliente.',
     'Instructions are too long.':'Le istruzioni sono troppo lunghe.',
   },
+};
+
+const _clientLogoStrings = <String, Map<String, String>>{
+  'fr': {'Client Logo':'Logo du client','Add Logo':'Ajouter un logo','Replace Logo':'Remplacer','Remove Logo':'Supprimer le logo',
+    'Document Logo':'Logo du document','Client logo if available':'Logo du client si disponible','Company logo':'Logo de l’entreprise',
+    'Custom logo':'Logo personnalisé','Upload custom logo':'Importer un logo personnalisé',
+    'Unable to load document logo.':'Impossible de charger le logo du document.',
+    'Unable to save logo. Use a PNG or JPEG under 380 KB.':'Impossible d’enregistrer le logo. Utilisez un PNG ou JPEG de moins de 380 Ko.'},
+  'de': {'Client Logo':'Kundenlogo','Add Logo':'Logo hinzufügen','Replace Logo':'Ersetzen','Remove Logo':'Logo entfernen',
+    'Document Logo':'Dokumentlogo','Client logo if available':'Kundenlogo, falls vorhanden','Company logo':'Firmenlogo',
+    'Custom logo':'Eigenes Logo','Upload custom logo':'Eigenes Logo hochladen',
+    'Unable to load document logo.':'Dokumentlogo konnte nicht geladen werden.',
+    'Unable to save logo. Use a PNG or JPEG under 380 KB.':'Logo konnte nicht gespeichert werden. PNG oder JPEG unter 380 KB verwenden.'},
+  'it': {'Client Logo':'Logo cliente','Add Logo':'Aggiungi logo','Replace Logo':'Sostituisci','Remove Logo':'Rimuovi logo',
+    'Document Logo':'Logo del documento','Client logo if available':'Logo cliente se disponibile','Company logo':'Logo aziendale',
+    'Custom logo':'Logo personalizzato','Upload custom logo':'Carica logo personalizzato',
+    'Unable to load document logo.':'Impossibile caricare il logo del documento.',
+    'Unable to save logo. Use a PNG or JPEG under 380 KB.':'Impossibile salvare il logo. Usa un PNG o JPEG sotto 380 KB.'},
 };

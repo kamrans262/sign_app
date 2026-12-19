@@ -31,7 +31,7 @@ class Sign2DigitalInvoicePdfBuilder {
         if(invoice.receivedMinor!=0)(tr('Received via recorded payments'),money(invoice.receivedMinor),false),
         (tr('Amount due'),money(invoice.amountDueMinor),true)],
       photos:invoice.photos.where((p)=>!p.name.toLowerCase().endsWith('.pdf')).map((p)=>p.bytes).toList(),
-      terms:invoice.terms,notes:invoice.notes,specialInstructions:invoice.specialInstructions,qrPayload:qr,
+      terms:invoice.terms,notes:invoice.notes,specialInstructions:invoice.specialInstructions,documentLogo:invoice.documentLogo,qrPayload:qr,
       signaturePng:invoice.customerSignaturePng,
       signatureDate:invoice.customerSignedAt==null?null:date(invoice.customerSignedAt),
       notice:invoice.demoOnly?'LOCAL DEMONSTRATION INVOICE - NOT A VERIFIED DELIVERY':'',

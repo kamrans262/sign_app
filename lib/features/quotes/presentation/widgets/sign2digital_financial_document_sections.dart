@@ -135,6 +135,7 @@ class Sign2DigitalFinancialDocumentSections {
               Flexible(child: FinancialDocumentCompanyLogo(
                 key: const Key('quote-preview-logo'),
                 documentCompanyId: document.companyId,
+                documentLogo: document.documentLogo,
                 demoOnly: document.isDemo,
               )),
               const SizedBox(width: 8),

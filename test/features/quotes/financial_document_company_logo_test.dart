@@ -38,6 +38,18 @@ void main() {
     expect(find.byType(Image), findsNothing);
   });
 
+  testWidgets('document override is used instead of company logo and cleared on tenant switch', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body:
+      FinancialDocumentCompanyLogo(documentCompanyId: '7',
+        documentLogo: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGMQS2oCIgAGBQH1EjZhBwAAAABJRU5ErkJggg==',
+        repository: repository(withLogo: false)))));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('financial-document-company-logo-image')), findsOneWidget);
+    ActiveCompanySession.setVerified(8, role: 'owner', permissions: []);
+    await tester.pumpAndSettle();
+    expect(find.byType(Image), findsNothing);
+  });
+
   testWidgets('saved logo is rendered and hidden after company switch', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body:
       FinancialDocumentCompanyLogo(documentCompanyId: '7',

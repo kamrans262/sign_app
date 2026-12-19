@@ -76,6 +76,7 @@ class InvoiceRecord {
     this.payments = const [], this.history = const [], this.sentAt,
     this.billingAddress = '', this.clientEmail = '',
     this.clientPhone = '', this.terms = '', this.specialInstructions = '', this.payment,
+    this.logoMode = 'auto', this.documentLogo,
     this.photos = const [],
     this.lockVersion = 0, this.invoiceType = 'final',
     this.sourceQuoteId, this.customerSignedAt, this.customerSignaturePng, this.lifecycleStatus = 'draft',
@@ -101,6 +102,8 @@ class InvoiceRecord {
   final DateTime? sentAt, createdAt, updatedAt;
   final String? createdBy;
   final String billingAddress, clientEmail, clientPhone, terms, specialInstructions;
+  final String logoMode;
+  final String? documentLogo;
   final QuotePaymentDetails? payment;
   final List<LocalJobPhotoSelection> photos;
   final int lockVersion;
@@ -154,6 +157,7 @@ class InvoiceRecord {
         items: items, payments: payments, history: history, sentAt: sentAt, createdAt: createdAt, updatedAt: updatedAt, createdBy: createdBy,
         billingAddress: billingAddress, clientEmail: clientEmail,
         clientPhone: clientPhone, terms: terms, specialInstructions: specialInstructions, payment: payment,
+        logoMode: logoMode, documentLogo: documentLogo,
         photos: List<LocalJobPhotoSelection>.unmodifiable(next),
         lockVersion: lockVersion, invoiceType: invoiceType,
         sourceQuoteId: sourceQuoteId, customerSignedAt: customerSignedAt, customerSignaturePng: customerSignaturePng, lifecycleStatus: lifecycleStatus,
@@ -172,6 +176,7 @@ class InvoiceRecord {
         payments: payments, history: history, sentAt: sentAt, createdAt: createdAt, updatedAt: updatedAt, createdBy: createdBy,
         billingAddress: billingAddress, clientEmail: clientEmail,
         clientPhone: clientPhone, terms: terms, specialInstructions: specialInstructions, payment: payment,
+        logoMode: logoMode, documentLogo: documentLogo,
         photos: photos,
         lockVersion: lockVersion, invoiceType: invoiceType,
         sourceQuoteId: sourceQuoteId, customerSignedAt: customerSignedAt, customerSignaturePng: customerSignaturePng, lifecycleStatus: lifecycleStatus,

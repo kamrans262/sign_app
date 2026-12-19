@@ -1,3 +1,4 @@
+import '../../../quotes/presentation/widgets/document_logo_control.dart';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import '../../../../core/services/sign_api_client.dart';
@@ -149,6 +150,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   bool _pickingVat = false;
   static const _sampleTerms = DocumentPreferences.invoiceTerms;
   String _invoiceTerms = '', _specialInstructions = '';
+  String _logoMode = 'auto';
+  String? _documentLogo;
   bool _loadingDefaults = false;
   bool _uploadingCompanyLogo = false;
   bool _defaultsFailed = false;
@@ -209,6 +212,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
     _inheritedPhotos.addAll(initial?.photos ?? _sourcePhotos(widget.sourceQuote));
     _invoiceTerms = initial?.terms ?? _sampleTerms;
     _specialInstructions = initial?.specialInstructions ?? '';
+    _logoMode = initial?.logoMode ?? 'auto';
+    _documentLogo = initial?.documentLogo;
     if (initial == null && DocumentPreferencesRepository.shared.available) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _loadDefaults();
@@ -603,7 +608,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         if (changing && !_quoteSourceLocked && _job == null) {
           _itemPhotos.clear();
         }
-        if (changing) { _manualVatBasisPoints = null; _specialInstructions = ''; }
+        if (changing) { _manualVatBasisPoints = null; _specialInstructions = ''; _logoMode = 'auto'; _documentLogo = null; }
         _selectedClient = client;
         _client.text = client.companyName.isEmpty ? client.fullName : client.companyName;
         _error = null;
@@ -664,7 +669,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           if (!confirmed || !mounted || company != ActiveCompanySession.companyId) return;
         }
         setState(() {
-          if (changingClient) _specialInstructions = '';
+          if (changingClient) { _specialInstructions = ''; _logoMode = 'auto'; _documentLogo = null; }
           if (changingClient || changingSourceJob) {
             _items.clear(); _itemPhotos.clear(); _inheritedPhotos.clear(); _notes.clear(); _sourceQuoteId = null;
             _sourceAddendaIds = []; _sourceVatBasisPoints = null;
@@ -1245,6 +1250,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         iban: _iban.text.trim(), payment: _payment?.copy(),
         notes: _notes.text.trim(),
         specialInstructions: _specialInstructions.trim(),
+        logoMode: _logoMode, documentLogo: _documentLogo,
          terms: DocumentPreferences.render(_invoiceTerms == _sampleTerms ? AppStrings.of(context).tr(_sampleTerms) : _invoiceTerms, {
            'client': _client.text.trim(), 'date': DocumentPreferences.date(due),
            'amount': quoteMoney(total, widget.currency),
@@ -1289,6 +1295,12 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         }
       }
       if (client != null && _selectedClient == null) setState(() => _selectedClient = client);
+      if (_repository is RemoteInvoiceRepository) {
+        final selectedId = _clientId;
+        final resolved = await resolveDraftDocumentLogo(_logoMode, _documentLogo, selectedId);
+        if (!mounted || company != ActiveCompanySession.companyId || selectedId != _clientId) return;
+        _documentLogo = resolved;
+      }
       final draft = _draft(client: client);
       if (draft == null) return;
       setState(() => _error = null);
@@ -1630,7 +1642,8 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
           children: [
-            if (widget.initialInvoice == null && _persistedInvoice == null && _repository is RemoteInvoiceRepository)
+            if (widget.initialInvoice == null && _persistedInvoice == null && _repository is RemoteInvoiceRepository &&
+                _logoMode != 'custom' && !(_logoMode == 'auto' && _selectedClient?.hasLogo == true))
               MissingCompanyLogoUpload(onUploadingChanged: (busy) {
                 if (mounted) setState(() => _uploadingCompanyLogo = busy);
               }),
@@ -1665,6 +1678,13 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
               iconAsset: 'assets/icons/user.svg', controller: _client,
               readOnly: _quoteSourceLocked,
               textCapitalization: TextCapitalization.words),
+            if (_repository is RemoteInvoiceRepository) ...[
+              const SizedBox(height: 6),
+              DocumentLogoControl(mode: _logoMode, logo: _documentLogo,
+                enabled: !_saving && !_uploadingCompanyLogo,
+                onBusyChanged: (busy) { if (mounted) setState(() => _uploadingCompanyLogo = busy); },
+                onChanged: (mode, logo) => setState(() { _logoMode = mode; _documentLogo = logo; })),
+            ],
             const SizedBox(height: 20),
             Text(widget.initialInvoice == null && _persistedInvoice == null
                 ? '${AppStrings.of(context).tr('Invoice Number')}: ${AppStrings.of(context).tr('Assigned automatically on save')}'

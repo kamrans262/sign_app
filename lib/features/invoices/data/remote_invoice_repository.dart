@@ -99,6 +99,8 @@ class RemoteInvoiceRepository extends InvoiceRepository {
       notes:(row['notes']??'').toString(),
       terms:(row['terms']??'').toString(),
       specialInstructions:(row['special_instructions']??'').toString(),
+      logoMode:(row['logo_mode']??'auto').toString(),
+      documentLogo:row.containsKey('document_logo') ? (row['document_logo']??'').toString() : null,
       vatBasisPoints:_int(row['vat_basis_points']),
       depositPaidMinor:_int(row['deposit_paid_minor']),
       billingAddress:(row['billing_address']??'').toString(),
@@ -459,6 +461,8 @@ class RemoteInvoiceRepository extends InvoiceRepository {
       'vat_basis_points':draft.vatBasisPoints,
       'iban':draft.iban.trim(),'notes':draft.notes.trim(),
       'terms':draft.terms.trim(),'special_instructions':draft.specialInstructions.trim(),'items':items,
+      'logo_mode':draft.logoMode,
+      if(draft.logoMode == 'custom') 'document_logo':draft.documentLogo,
       'allocate_deposits':job!=null && draft.invoiceType=='final',
       if(draft.id.startsWith('invoice-'))'lock_version':draft.lockVersion,
     };
@@ -491,6 +495,10 @@ class RemoteInvoiceRepository extends InvoiceRepository {
     final saved=_record(response['invoice'],company);
     // Legacy invoice records may still have their historical numbering.
     // Only require a real nonempty number from the authoritative server.
+    if (invoice.logoMode != 'auto' && (saved.logoMode != invoice.logoMode ||
+        (invoice.logoMode == 'custom' && saved.documentLogo != invoice.documentLogo))) {
+      throw const SignApiException('Document logo was not confirmed.');
+    }
     if (saved.specialInstructions != invoice.specialInstructions.trim()) {
       throw const SignApiException('Special instructions were not confirmed.');
     }
@@ -516,6 +524,10 @@ class RemoteInvoiceRepository extends InvoiceRepository {
       companyScoped:true,data:_fields(invoice)));
     _check(company);
     final saved = _record(data['invoice'],company);
+    if (invoice.logoMode != 'auto' && (saved.logoMode != invoice.logoMode ||
+        (invoice.logoMode == 'custom' && saved.documentLogo != invoice.documentLogo))) {
+      throw const SignApiException('Document logo was not confirmed.');
+    }
     if (saved.specialInstructions != invoice.specialInstructions.trim()) {
       throw const SignApiException('Special instructions were not confirmed.');
     }

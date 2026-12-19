@@ -1,3 +1,4 @@
+import '../widgets/document_logo_control.dart';
 import 'dart:convert';
 import '../../../profile/data/document_preferences_repository.dart';
 import '../../../../core/services/active_company_session.dart';
@@ -442,12 +443,13 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     _draft.currency = chosenCurrency;
     if (repository != null) {
       // Keep an existing job association only for its original client ID.
-      if (selectedClientId != _draft.clientId) { _draft.jobId = null; _draft.specialInstructions = ''; }
+      if (selectedClientId != _draft.clientId) { _draft.jobId = null; _draft.specialInstructions = ''; _draft.logoMode = 'auto'; _draft.documentLogo = null; }
       _draft.clientId = selectedClientId;
     } else if (client.trim() != _draft.clientName.trim()) {
       _draft.clientId = null;
       _draft.jobId = null;
       _draft.specialInstructions = '';
+      _draft.logoMode = 'auto'; _draft.documentLogo = null;
     }
     _draft.clientName = client.trim();
     _draft.date = chosenDate;
@@ -616,6 +618,13 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     if (_savingToServer || _uploadingCompanyLogo || _editingDetails) return;
     FocusManager.instance.primaryFocus?.unfocus();
     final snapshot = _draft.copy()..approvedLocally = false;
+    final company = ActiveCompanySession.companyId;
+    if (_remoteMode) {
+      try {
+        snapshot.documentLogo = await resolveDraftDocumentLogo(snapshot.logoMode,
+          snapshot.documentLogo, snapshot.clientId);
+      } catch (_) { if (mounted) _notice('Unable to load document logo.'); return; }
+    }
     if (_remoteMode && DocumentPreferencesRepository.shared.available) {
       try {
         final prefs = await DocumentPreferencesRepository.shared.load();
@@ -639,7 +648,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
         }
       } catch (_) { if (mounted) _notice('Unable to load payment settings.'); return; }
     }
-    if (!mounted) return;
+    if (!mounted || (_remoteMode && company != ActiveCompanySession.companyId)) return;
     await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
       builder: (_) => QuotePreviewScreen(quote: snapshot, draftPreview: true),
     ));
@@ -964,9 +973,16 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 900),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (_remoteMode && !_frozenForSending && !_aiSelected && _draft.serverId == null)
-            MissingCompanyLogoUpload(documentCompanyId: _draft.companyId,
-              onUploadingChanged: _logoBusy),
+          if (_remoteMode && !_frozenForSending && !_aiSelected && _draft.serverId == null && _draft.logoMode != 'custom')
+            FutureBuilder<List<ClientProfile>?>(
+              future: _clientsFuture,
+              builder: (context, snapshot) {
+                final usesClientLogo = _draft.logoMode == 'auto' &&
+                  (snapshot.data ?? const <ClientProfile>[]).any((client) =>
+                    client.id == _draft.clientId && client.hasLogo);
+                return usesClientLogo ? const SizedBox.shrink() :
+                  MissingCompanyLogoUpload(documentCompanyId: _draft.companyId, onUploadingChanged: _logoBusy);
+              }),
           if (_frozenForSending) ...[
             const LocalizedUiText('Quotation approved. Tap Send to Customer to continue signing or retry email.',
               style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.secondaryText)),
@@ -998,6 +1014,11 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                 _detailRow('Date', _dateText(_draft.date),
                   divider: false, rowKey: const Key('quote-inline-date'),
                   onTap: _pickQuoteDate),
+                if (_remoteMode && !_frozenForSending) DocumentLogoControl(
+                  mode: _draft.logoMode, logo: _draft.documentLogo,
+                  enabled: !_savingToServer && !_uploadingCompanyLogo,
+                  onBusyChanged: _logoBusy,
+                  onChanged: (mode, logo) { _draft.logoMode = mode; _draft.documentLogo = logo; _updated(); }),
               ],
             ]),
           ),

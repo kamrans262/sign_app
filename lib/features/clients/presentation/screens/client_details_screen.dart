@@ -1,3 +1,4 @@
+import '../../../quotes/presentation/widgets/document_logo_control.dart';
 import '../../../../core/widgets/sign2digital_form_dialog.dart';
 import '../../../../core/widgets/sign2digital_styled_bottom_sheet.dart';
 import '../../../../core/widgets/sign2digital_confirmation_dialog.dart';
@@ -362,6 +363,7 @@ class _ClientDetailsScreenState extends State<ClientDetailsScreen> {
                         _profile(details),
                         const SizedBox(height: 25),
                         _contacts(details),
+                        if (widget.repository is RemoteClientRepository) _clientLogo(),
                         const SizedBox(height: 20),
                         _actions(),
                         const SizedBox(height: 20),
@@ -458,6 +460,55 @@ class _ClientDetailsScreenState extends State<ClientDetailsScreen> {
             ),
           )
           .toList(),
+    );
+  }
+
+  bool _logoBusy = false;
+
+  Future<void> _changeClientLogo(bool remove) async {
+    final repository = widget.repository;
+    if (repository is! RemoteClientRepository || !_canWriteNotes || _logoBusy) return;
+    final company = ActiveCompanySession.companyId, clientId = _client.id;
+    setState(() => _logoBusy = true);
+    try {
+      final data = remove ? null : await pickDocumentLogo();
+      if ((!remove && data == null) || !mounted || !_canWriteNotes ||
+          company != ActiveCompanySession.companyId || clientId != _client.id) return;
+      final profile = await repository.updateLogo(clientId, data);
+      if (!mounted || company != ActiveCompanySession.companyId) return;
+      setState(() => _client = profile);
+      await _loadDetails();
+    } catch (_) {
+      if (mounted) showLogoError(context);
+    } finally {
+      if (mounted) setState(() => _logoBusy = false);
+    }
+  }
+
+  Widget _clientLogo() {
+    final bytes = decodeDocumentLogo(_client.logoData);
+    return Container(
+      key: const Key('client-logo-section'),
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(border: Border.all(color: AppColors.lightBorder),
+        borderRadius: BorderRadius.circular(12)),
+      child: Row(children: [
+        if (bytes != null) Image.memory(bytes, width: 48, height: 44, fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => const Icon(Icons.image_outlined, color: AppColors.primary))
+        else const Icon(Icons.image_outlined, color: AppColors.primary),
+        const SizedBox(width: 10),
+        const Expanded(child: LocalizedUiText('Client Logo')),
+        if (_logoBusy) const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+        else if (_canWriteNotes) ...[
+          TextButton(key: const Key('client-logo-upload'),
+            onPressed: () => _changeClientLogo(false),
+            child: LocalizedUiText(bytes == null ? 'Add Logo' : 'Replace Logo')),
+          if (bytes != null) IconButton(key: const Key('client-logo-remove'),
+            tooltip: AppStrings.of(context).tr('Remove Logo'), icon: const Icon(Icons.delete_outline),
+            onPressed: () => _changeClientLogo(true)),
+        ],
+      ]),
     );
   }
 

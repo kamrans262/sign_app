@@ -46,6 +46,7 @@ class RemoteClientRepository implements ClientRepository {
       companyType: isBusiness ? 'Client' : 'Individual client',
       fullName: fullName,
       vatBasisPoints: vat as int?,
+      logoData: raw['logo_data'] as String?, hasLogo: raw['has_logo'] == true,
       address: (raw['address'] ?? '').toString(),
       email: (raw['email'] ?? '').toString(),
       phone: number.isEmpty ? '' : [dial, number]
@@ -147,6 +148,21 @@ class RemoteClientRepository implements ClientRepository {
         _id(raw['company_id']) != current ||
         ActiveCompanySession.companyId != current) {
       throw const SignApiException('Invalid updated client response.');
+    }
+    return _parse(raw);
+  }
+
+  Future<ClientProfile> updateLogo(String id, String? data) async {
+    final clientId = int.tryParse(id);
+    if (clientId == null || clientId <= 0) throw const SignApiException('Invalid client identifier.');
+    final company = _company();
+    final result = _data(await _api.request('PATCH', '/api/v1/clients/$clientId',
+      companyScoped: true, data: {'logo_data': data}));
+    final raw = result['client'];
+    if (raw is! Map<String,dynamic> || _id(raw['id']) != clientId ||
+        _id(raw['company_id']) != company || ActiveCompanySession.companyId != company ||
+        !raw.containsKey('logo_data') || raw['logo_data'] != data) {
+      throw const SignApiException('Client logo was not confirmed.');
     }
     return _parse(raw);
   }

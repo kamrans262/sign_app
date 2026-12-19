@@ -1,3 +1,4 @@
+import '../presentation/widgets/document_logo_control.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
@@ -15,7 +16,7 @@ class FinancialPdfData {
     required this.dates, required this.items, required this.totals,
     required this.terms, this.photos = const [], this.metadata = const [],
     this.notes = '', this.specialInstructions = '', this.notice = '', this.qrPayload, this.raastDetails,
-    this.signaturePng, this.signatureDate, this.signatureAnchor = false,
+    this.signaturePng, this.signatureDate, this.signatureAnchor = false, this.documentLogo,
   });
   final String title, number, terms, notes, specialInstructions, notice;
   final List<String> client;
@@ -23,7 +24,7 @@ class FinancialPdfData {
   final List<List<String>> items;
   final List<(String,String,bool)> totals;
   final List<Uint8List> photos;
-  final String? qrPayload;
+  final String? qrPayload, documentLogo;
   final (String,String,String)? raastDetails;
   final Uint8List? signaturePng;
   final String? signatureDate;
@@ -56,8 +57,13 @@ class FinancialDocumentPdf {
         fontFallback:inter==null?const <pw.Font>[]:<pw.Font>[inter]));
     pw.MemoryImage? logo;
     try {
-      final asset=await rootBundle.load('assets/header_logo.png');
-      logo=pw.MemoryImage(asset.buffer.asUint8List(asset.offsetInBytes,asset.lengthInBytes));
+      final bytes = decodeDocumentLogo(data.documentLogo);
+      if (bytes != null) {
+        logo = pw.MemoryImage(bytes);
+      } else if (data.documentLogo == null) {
+        final asset=await rootBundle.load('assets/header_logo.png');
+        logo=pw.MemoryImage(asset.buffer.asUint8List(asset.offsetInBytes,asset.lengthInBytes));
+      }
     } catch (_) { /* Brand text fallback. */ }
     pw.TextStyle style(double size,{bool bold=false,PdfColor? color}) =>
       pw.TextStyle(fontSize:points(size),color:color??ink,
