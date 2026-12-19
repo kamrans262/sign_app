@@ -1,0 +1,139 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:sign2digital/features/expenses/domain/expense_record.dart';
+import 'package:sign2digital/features/expenses/presentation/screens/expenses_screen.dart';
+
+class _Repository extends ExpenseRepository {
+  _Repository(this.records);
+  final List<ExpenseRecord> records;
+  @override
+  Future<List<ExpenseRecord>> listExpenses() async => records;
+  @override
+  Future<void> saveDraft(ExpenseRecord expense) async => records.add(expense);
+}
+
+ExpenseRecord _expense(String id, DateTime date, double amount, String? jobId,
+    {ExpenseCategory category = ExpenseCategory.fuel}) => ExpenseRecord(
+  id: id, category: category, title: category.label,
+  job: '', report: '', amount: amount, date: date,
+  status: ExpenseStatus.approved, jobId: jobId, supplier: 'Supplier A',
+);
+
+void main() {
+  setUpAll(() async => initializeDateFormatting());
+
+  testWidgets('calendar filters inclusive dates, preserves all-time total and job scope',
+      (tester) async {
+    tester.view.physicalSize = const Size(430, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(home: ExpensesScreen(
+      jobId: '7', repository: _Repository([
+        _expense('before', DateTime(2026, 12, 10, 23, 59), 5, '7'),
+        _expense('start', DateTime(2026, 12, 11), 10, '7'),
+        _expense('end', DateTime(2026, 12, 12, 23, 59), 20, '7',
+          category: ExpenseCategory.tools),
+        _expense('after', DateTime(2026, 12, 13), 40, '7'),
+        _expense('other-job', DateTime(2026, 12, 12), 900, '8'),
+      ]),
+    )));
+    await tester.pumpAndSettle();
+
+    final toggle = find.byKey(const Key('job-expense-breakdown-toggle'));
+    final tabs = find.byKey(const Key('expense-breakdown-tabs'));
+    final picker = find.byKey(const Key('expense-date-range-picker'));
+    final total = find.byKey(const Key('job-expense-overall-total'));
+    final periodTotal = find.byKey(const Key('expense-date-range-total'));
+    final clear = find.byKey(const Key('expense-clear-date-range'));
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: tabs, matching: find.text('Date')));
+    await tester.pumpAndSettle();
+    expect(picker, findsOneWidget);
+    expect(find.byKey(const ValueKey('expense-breakdown-group-2026-12-13')), findsOneWidget);
+
+    Future<void> choose(DateTimeRange? range) async {
+      await tester.ensureVisible(picker);
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+      final dialog = find.byType(DateRangePickerDialog);
+      expect(dialog, findsOneWidget);
+      // Simulate the result of applying or cancelling the native calendar.
+      Navigator.of(tester.element(dialog)).pop(range);
+      await tester.pumpAndSettle();
+    }
+
+    await choose(DateTimeRange(start: DateTime(2026, 12, 11), end: DateTime(2026, 12, 12)));
+    expect(tester.widget<Text>(total).data, 'CHF 75.00');
+    expect(tester.widget<Text>(periodTotal).data, 'CHF 30.00');
+    expect(find.byKey(const ValueKey('expense-breakdown-group-2026-12-10')), findsNothing);
+    expect(find.byKey(const ValueKey('expense-breakdown-group-2026-12-13')), findsNothing);
+    expect(find.byKey(const ValueKey('expense-breakdown-group-2026-12-11')), findsOneWidget);
+    expect(find.byKey(const ValueKey('expense-breakdown-group-2026-12-12')), findsOneWidget);
+
+    await tester.ensureVisible(tabs);
+    await tester.tap(find.descendant(of: tabs, matching: find.text('Category')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(periodTotal).data, 'CHF 30.00');
+    final tools = find.byKey(const ValueKey('expense-breakdown-group-tools:'));
+    expect(find.descendant(of: tools, matching: find.text('CHF 20.00')), findsOneWidget);
+    await tester.ensureVisible(tabs);
+    await tester.tap(find.descendant(of: tabs, matching: find.text('Date')));
+    await tester.pumpAndSettle();
+
+    // Cancelling preserves the previous range.
+    await choose(null);
+    expect(tester.widget<Text>(periodTotal).data, 'CHF 30.00');
+
+    // Single-day filtering still includes an expense late that evening.
+    await choose(DateTimeRange(start: DateTime(2026, 12, 12), end: DateTime(2026, 12, 12)));
+    expect(tester.widget<Text>(periodTotal).data, 'CHF 20.00');
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('expense-card-end')), findsOneWidget);
+    expect(find.byKey(const Key('expense-card-start')), findsNothing);
+    expect(find.byKey(const Key('expense-card-other-job')), findsNothing);
+
+    await tester.tap(clear);
+    await tester.pumpAndSettle();
+    expect(periodTotal, findsNothing);
+    expect(tester.widget<Text>(total).data, 'CHF 75.00');
+    expect(find.byKey(const Key('expense-card-after')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('empty period displays zero and can be cleared for general expenses',
+      (tester) async {
+    tester.view.physicalSize = const Size(430, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(home: ExpensesScreen(repository: _Repository([
+      _expense('unlinked', DateTime(2026, 12, 12), 20, null),
+    ]))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('job-expense-breakdown-toggle')));
+    await tester.pumpAndSettle();
+    final tabs = find.byKey(const Key('expense-breakdown-tabs'));
+    await tester.tap(find.descendant(of: tabs, matching: find.text('Date')));
+    await tester.pumpAndSettle();
+    final picker = find.byKey(const Key('expense-date-range-picker'));
+    await tester.ensureVisible(picker);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.byType(DateRangePickerDialog))).pop(
+      DateTimeRange(start: DateTime(2026, 11, 1), end: DateTime(2026, 11, 2)));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('expense-date-range-total'))).data, 'CHF 0.00');
+    expect(find.text('No expenses in this date range'), findsWidgets);
+    expect(find.byKey(const Key('expense-card-unlinked')), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('expense-clear-date-range')));
+    await tester.tap(find.byKey(const Key('expense-clear-date-range')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('expense-breakdown-group-2026-12-12')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

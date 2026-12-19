@@ -6,6 +6,7 @@ import '../../../../core/navigation/sign2digital_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:sign2digital/core/localization/localized_ui_text.dart';
 import '../../../../core/widgets/sign2digital_styled_bottom_sheet.dart';
+import '../../../../core/widgets/sign2digital_modal_guard.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/sign2digital_bottom_navigation_bar.dart';
@@ -68,6 +69,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   bool _breakdownExpanded = false;
   _ExpenseGroup _group = _ExpenseGroup.category;
   String? _selectedGroup;
+  DateTimeRange? _dateRange;
 
   @override
   void initState() {
@@ -85,7 +87,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       if (!mounted) return;
       setState(() {
         _all = records; _loading = false;
-        if (_selectedGroup != null && !_jobExpenses.any((item) => _groupKey(item) == _selectedGroup)) {
+        if (_selectedGroup != null && !_periodExpenses.any((item) => _groupKey(item) == _selectedGroup)) {
           _selectedGroup = null;
         }
       });
@@ -102,6 +104,56 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   List<ExpenseRecord> get _jobExpenses => _all.where((item) =>
       widget.jobId == null || item.jobId == widget.jobId).toList();
 
+  // Compare calendar days; both endpoints are inclusive.
+  List<ExpenseRecord> get _periodExpenses {
+    final range = _dateRange;
+    final scoped = _jobExpenses;
+    if (range == null) return scoped;
+    final start = DateUtils.dateOnly(range.start);
+    final end = DateUtils.dateOnly(range.end);
+    return scoped.where((item) {
+      final day = DateUtils.dateOnly(item.date);
+      return !day.isBefore(start) && !day.isAfter(end);
+    }).toList();
+  }
+
+  Future<void> _selectDateRange() async {
+    var first = DateTime(2000);
+    var last = DateTime(2100, 12, 31);
+    for (final item in _jobExpenses) {
+      final day = DateUtils.dateOnly(item.date);
+      if (day.isBefore(first)) first = day;
+      if (day.isAfter(last)) last = day;
+    }
+    final existing = _dateRange;
+    if (existing != null) {
+      if (existing.start.isBefore(first)) first = existing.start;
+      if (existing.end.isAfter(last)) last = existing.end;
+    }
+    final strings = AppStrings.of(context);
+    final selected = await Sign2DigitalModalGuard.run<DateTimeRange>(
+      context, () => showDateRangePicker(
+        context: context,
+        firstDate: first,
+        lastDate: last,
+        initialDateRange: existing,
+        helpText: strings.tr('Select date range'),
+        saveText: strings.tr('Apply'),
+      ),
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      _dateRange = selected;
+      _selectedGroup = null;
+    });
+  }
+
+  String _rangeLabel(DateTimeRange range) {
+    final start = AppDisplayFormats.longDate(context, range.start);
+    if (DateUtils.isSameDay(range.start, range.end)) return start;
+    return '$start – ${AppDisplayFormats.longDate(context, range.end)}';
+  }
+
   String _groupKey(ExpenseRecord item) => switch (_group) {
     _ExpenseGroup.category => '${item.category.name}:${item.category == ExpenseCategory.other ? item.customCategory.trim().toLowerCase() : ''}',
     _ExpenseGroup.supplier => item.supplier.trim().toLowerCase(),
@@ -109,7 +161,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   };
 
   List<ExpenseRecord> get _visible {
-    final list = _jobExpenses.where((item) =>
+    final list = _periodExpenses.where((item) =>
         (_tab == 0 || item.status == ExpenseStatus.values[_tab - 1]) &&
         (_selectedGroup == null || _groupKey(item) == _selectedGroup)).toList();
     list.sort((a, b) {
@@ -231,8 +283,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   };
 
   Widget _expenseOverview() {
-    final scoped = _jobExpenses;
+    final scoped = _periodExpenses;
     final total = _sumMinor(scoped);
+    final overall = _sumMinor(_jobExpenses);
+    final range = _dateRange;
     final groups = <String,List<ExpenseRecord>>{};
     for (final item in scoped) {
       groups.putIfAbsent(_groupKey(item), () => []).add(item);
@@ -271,11 +325,29 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               fontSize: 13, color: AppColors.secondaryText, fontWeight: FontWeight.w500)),
             const SizedBox(height: 4),
             FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
-              child: Text(_money(total), key: const Key('job-expense-overall-total'),
+              child: Text(_money(overall), key: const Key('job-expense-overall-total'),
                 style: const TextStyle(fontFamily: 'Inter', fontSize: 24,
                   color: AppColors.primary, fontWeight: FontWeight.w700))),
           ])),
         ]),
+        if (range != null) ...[
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_rangeLabel(range), key: const Key('expense-date-range-label'),
+                style: const TextStyle(fontFamily: 'Inter', fontSize: 13,
+                  color: AppColors.primary)),
+              const LocalizedUiText('Filtered total', style: TextStyle(
+                fontFamily: 'Inter', fontSize: 12, color: AppColors.secondaryText)),
+              Text(_money(total), key: const Key('expense-date-range-total'),
+                style: amountStyle),
+            ])),
+            IconButton(key: const Key('expense-clear-date-range'),
+              tooltip: AppStrings.of(context).tr('Clear filter'),
+              onPressed: () => setState(() => _dateRange = null),
+              icon: const Icon(Icons.close, color: AppColors.primary)),
+          ]),
+        ],
         if (selected != null && selected.isNotEmpty) ...[
           const SizedBox(height: 12),
           Row(children: [
@@ -317,10 +389,27 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               }
             })),
           const SizedBox(height: 12),
+          if (_group == _ExpenseGroup.date) ...[
+            OutlinedButton.icon(
+              key: const Key('expense-date-range-picker'),
+              onPressed: _selectDateRange,
+              icon: const Icon(Icons.calendar_today_outlined, size: 18),
+              label: LocalizedUiText(range == null ? 'Select date range' : 'Change dates'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                side: const BorderSide(color: AppColors.primary),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                minimumSize: const Size(0, 44),
+                textStyle: const TextStyle(fontFamily: 'Inter',
+                  fontSize: 13, fontWeight: FontWeight.w600)),
+            ),
+            const SizedBox(height: 6),
+          ],
           if (entries.isEmpty)
-            const Padding(padding: EdgeInsets.symmetric(vertical: 12),
-              child: LocalizedUiText('No expenses in this category',
-                style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.secondaryText))),
+            Padding(padding: const EdgeInsets.symmetric(vertical: 12),
+              child: LocalizedUiText(range == null
+                ? 'No expenses in this category' : 'No expenses in this date range',
+                style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.secondaryText))),
           for (final entry in entries) ...[
             Semantics(selected: _selectedGroup == entry.key, button: true,
               child: Material(color: _selectedGroup == entry.key ? DashboardColors.paleBlue : AppColors.white,
@@ -443,7 +532,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 else if (visible.isEmpty)
                   SliverFillRemaining(hasScrollBody: false,
                     child: Center(child: LocalizedUiText(
-                      'No expenses in this category',
+                      _dateRange == null || _periodExpenses.isNotEmpty
+                        ? 'No expenses in this category' : 'No expenses in this date range',
                       key: const Key('expenses-empty'),
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontFamily: 'Inter',
