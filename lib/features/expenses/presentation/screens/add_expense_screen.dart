@@ -35,15 +35,25 @@ import '../widgets/sign2digital_expense_upload_tile.dart';
 
 enum _ExpenseJobChoice { noJob }
 
+class _ExpenseClient {
+  const _ExpenseClient(this.id, this.name);
+  factory _ExpenseClient.fromJob(JobModel job) => _ExpenseClient(
+      job.clientId, job.clientName.trim().isEmpty ? job.clientId : job.clientName);
+  final String id;
+  final String name;
+}
+
 /// Full Create Expense page; returns a validated local record for the caller
 /// to save via its injected ExpenseRepository.
 class AddExpenseScreen extends StatefulWidget {
   const AddExpenseScreen({super.key, this.initialJob, this.photoSource,
     this.voiceRecorderFactory, this.voiceExtractionService,
     this.requestTemporaryApiKey, this.selectedNavigationIndex = 4,
-    this.onNavigationSelected, this.initialExpense, this.latestJobLoader});
+    this.onNavigationSelected, this.initialExpense, this.latestJobLoader,
+    this.jobListLoader});
   final JobModel? initialJob;
   final Future<JobModel?> Function()? latestJobLoader;
+  final Future<List<JobModel>> Function()? jobListLoader;
   final ExpenseRecord? initialExpense;
   final JobPhotoSource? photoSource;
   final VoiceRecorderService Function()? voiceRecorderFactory;
@@ -63,6 +73,10 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   final _tagInput = TextEditingController();
   JobModel? _job;
   JobModel? _baselineJob;
+  _ExpenseClient? _client;
+  List<JobModel>? _cachedAssignmentJobs;
+  int? _cachedJobsCompany;
+  bool _assignmentPickerOpen = false;
   bool _defaultJobLoading = false;
   bool _jobChoiceMade = false;
   ExpenseCategory? _category;
@@ -112,6 +126,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       _photos.addAll(existing.photos);
       _tags.addAll(existing.tags);
     }
+    if (_job != null) _client = _ExpenseClient.fromJob(_job!);
     _amount.addListener(_refresh);
     _description.addListener(_refresh);
     _supplier.addListener(_refresh);
@@ -132,6 +147,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       if (!_jobChoiceMade && latest?.category != JobCategory.archived) {
         _job = latest;
         _baselineJob = latest;
+        _client = latest == null ? null : _ExpenseClient.fromJob(latest);
       }
     });
   }
@@ -159,6 +175,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
           _tagInput.text.trim().isNotEmpty;
     }
     return _job?.id != _baselineJob?.id ||
+        _client?.id != _baselineJob?.clientId ||
         _category != null || _customCategory.text.isNotEmpty ||
         _date != _initialDate || _amount.text.isNotEmpty ||
         _description.text.isNotEmpty || _supplier.text.isNotEmpty ||
@@ -197,34 +214,83 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     }
   }
 
-  Future<void> _chooseJob() async {
-    final jobs = ActiveCompanySession.companyId == null &&
-        !MobileAuthRepository.shared.isSignedIn
-        ? MockJobsData.jobs : await RemoteJobRepository.shared.listJobs();
-    if (!mounted) return;
-    final chosen = await Sign2DigitalSelectionSheet.showCustom<Object>(
-      title: 'Select Job / Project',
-      icon: Icons.work_outline_rounded,
-      subtitle: 'Search jobs for this expense',
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => ExpenseJobSearchContent(
-        jobs: jobs.where((job) => job.category != JobCategory.archived).toList(),
-        selectedJobId: _job?.id,
-        allowNoJob: true,
-      ),
-    );
-    if (!mounted || chosen == null) return;
-    setState(() {
-      _jobChoiceMade = true;
-      if (chosen is JobModel) {
-        _job = chosen;
-      } else if (chosen == _ExpenseJobChoice.noJob) {
-        _job = null;
-        _voiceJobSuggestion = null;
-      }
-      _error = null;
-    });
+  Future<List<JobModel>> _assignmentJobs() async {
+    final company = ActiveCompanySession.companyId;
+    if (_cachedAssignmentJobs != null && _cachedJobsCompany == company) {
+      return _cachedAssignmentJobs!;
+    }
+    final jobs = await (widget.jobListLoader?.call() ??
+        (company == null && !MobileAuthRepository.shared.isSignedIn
+            ? Future.value(MockJobsData.jobs)
+            : RemoteJobRepository.shared.listJobs()));
+    if (ActiveCompanySession.companyId != company) {
+      throw StateError('Company changed while loading jobs.');
+    }
+    final eligible = jobs.where((job) => job.category != JobCategory.archived)
+        .toList(growable: false);
+    _cachedAssignmentJobs = eligible;
+    _cachedJobsCompany = company;
+    return eligible;
+  }
+
+  Future<void> _chooseClient() => _chooseAssignment(clientPicker: true);
+  Future<void> _chooseJob() => _chooseAssignment(clientPicker: false);
+
+  Future<void> _chooseAssignment({required bool clientPicker}) async {
+    if (_busy || _assignmentPickerOpen || widget.initialExpense != null) return;
+    setState(() => _assignmentPickerOpen = true);
+    try {
+      final jobs = await _assignmentJobs();
+      if (!mounted) return;
+      final clients = <String, _ExpenseClient>{
+        for (final job in jobs) job.clientId: _ExpenseClient.fromJob(job),
+      }.values.toList()
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      final scopedJobs = _client == null ? jobs :
+          jobs.where((job) => job.clientId == _client!.id).toList(growable: false);
+      final chosen = await Sign2DigitalSelectionSheet.showCustom<Object>(
+        title: clientPicker ? 'Select Client' : 'Select Project',
+        icon: clientPicker ? Icons.person_outline_rounded : Icons.work_outline_rounded,
+        subtitle: clientPicker ? 'Clients with projects' : 'Search projects for this expense',
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => clientPicker
+            ? _ExpenseClientSearchContent(
+                clients: clients, selectedClientId: _client?.id)
+            : ExpenseJobSearchContent(
+                jobs: scopedJobs,
+                selectedJobId: _job?.id,
+                allowNoJob: true,
+                generalExpenseSelected: _client == null && _job == null,
+              ),
+      );
+      if (!mounted || chosen == null) return;
+      setState(() {
+        _jobChoiceMade = true;
+        if (chosen is _ExpenseClient) {
+          if (_client?.id != chosen.id) {
+            // Never carry a project from the old client to the new client.
+            _job = null;
+            _voiceJobSuggestion = null;
+          }
+          _client = chosen;
+        } else if (chosen is JobModel) {
+          _job = chosen;
+          _client = _ExpenseClient.fromJob(chosen);
+          _voiceJobSuggestion = null;
+        } else if (chosen == _ExpenseJobChoice.noJob) {
+          // A general expense has neither a project nor a client association.
+          _job = null;
+          _client = null;
+          _voiceJobSuggestion = null;
+        }
+        _error = null;
+      });
+    } catch (_) {
+      if (mounted) _notice('Unable to load your jobs.');
+    } finally {
+      if (mounted) setState(() => _assignmentPickerOpen = false);
+    }
   }
 
   Future<void> _chooseCategory() async {
@@ -461,11 +527,16 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   }
 
   Future<void> _save() async {
-    if (_busy || (_defaultJobLoading && !_jobChoiceMade)) return;
+    if (_busy || _assignmentPickerOpen ||
+        (_defaultJobLoading && !_jobChoiceMade)) return;
     if (_tagInput.text.trim().isNotEmpty) _addTag(_tagInput.text);
     final value = double.tryParse(_amount.text.trim()
         .replaceAll('CHF','').replaceAll(',','.').trim());
     final previous = widget.initialExpense;
+    if (previous == null && _client != null && _job?.clientId != _client!.id) {
+      setState(() => _error = 'Choose a project for the selected client or select General Expense.');
+      return;
+    }
     if (_category == null) { setState(() => _error = 'Choose an expense type.'); return; }
     if (_category == ExpenseCategory.other && _customCategory.text.trim().isEmpty) {
       setState(() => _error = 'Specify the expense type.');
@@ -494,6 +565,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               id: 'local-expense-${now.microsecondsSinceEpoch}',
               jobId: _job?.id,
               job: _job?.title ?? '',
+              clientName: _job?.clientName,
               category: _category!,
               title: _category == ExpenseCategory.other
                   ? _customCategory.text.trim() : _category!.label,
@@ -556,6 +628,17 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               Sign2DigitalAiVoiceButton(onPressed: _voice),
               const SizedBox(height: 20),
               Sign2DigitalSelectionField(
+                key: const Key('expense-add-client'),
+                label: 'Client',
+                iconAsset: 'assets/icons/clients.svg',
+                hintText: _defaultJobLoading && !_jobChoiceMade
+                    ? 'Loading...' : 'General Expense',
+                value: _client?.name ?? widget.initialExpense?.clientName,
+                trailing: const Icon(Icons.keyboard_arrow_down_rounded,
+                  color: AppColors.secondaryText),
+                onTap: widget.initialExpense == null ? _chooseClient : () {}),
+              const SizedBox(height: 20),
+              Sign2DigitalSelectionField(
                 key: const Key('expense-add-job'),
                 label: 'Job',
                 showLabel: false,
@@ -563,7 +646,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                 iconAsset: 'assets/icons/description.svg',
                 hintText: _voiceJobSuggestion ??
                     (_defaultJobLoading && !_jobChoiceMade
-                        ? 'Loading...' : 'Not linked to a job'),
+                        ? 'Loading...' : _client != null
+                            ? 'Select Project' : 'Not linked to a job'),
                 value: _job?.title ?? widget.initialExpense?.job,
                 trailing: const Icon(Icons.keyboard_arrow_down_rounded,
                   color: AppColors.secondaryText),
@@ -636,7 +720,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               _tagField(),
               if (_error != null) ...[
                 const SizedBox(height: 10),
-                Text(_error!, key: const Key('expense-add-error'),
+                Text(AppStrings.of(context).tr(_error!), key: const Key('expense-add-error'),
                   style: const TextStyle(color: Color(0xFFB42318))),
               ],
               const SizedBox(height: 25),
@@ -647,7 +731,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                 const SizedBox(width: 10),
                 Expanded(child: Sign2DigitalPrimaryButton(
                   key: const Key('expense-save-draft'), label: 'Save Expense',
-                  enabled: !_defaultJobLoading || _jobChoiceMade,
+                  enabled: !_assignmentPickerOpen &&
+                      (!_defaultJobLoading || _jobChoiceMade),
                   loading: _busy, onPressed: _save)),
               ]),
             ]),
@@ -669,11 +754,13 @@ class ExpenseJobSearchContent extends StatefulWidget {
     required this.jobs,
     required this.selectedJobId,
     this.allowNoJob = false,
+    this.generalExpenseSelected,
   });
 
   final List<JobModel> jobs;
   final String? selectedJobId;
   final bool allowNoJob;
+  final bool? generalExpenseSelected;
 
   @override
   State<ExpenseJobSearchContent> createState() => ExpenseJobSearchContentState();
@@ -709,9 +796,10 @@ class ExpenseJobSearchContentState extends State<ExpenseJobSearchContent> {
               key: const Key('expense-job-search'),
               controller: _search,
               style: const TextStyle(color: AppColors.dark),
-              decoration: const InputDecoration(
-                hintText: 'Search jobs or reference number',
-                hintStyle: TextStyle(color: AppColors.dark),
+              decoration: InputDecoration(
+                hintText: AppStrings.of(context).tr(widget.allowNoJob
+                    ? 'Search projects or reference number' : 'Search jobs or reference number'),
+                hintStyle: const TextStyle(color: AppColors.dark),
               ),
               onChanged: (_) => setState(() {}),
             ),
@@ -722,11 +810,11 @@ class ExpenseJobSearchContentState extends State<ExpenseJobSearchContent> {
                 (widget.allowNoJob ? 1 : 0),
             itemBuilder: (context, index) {
               if (widget.allowNoJob && index == 0) {
-                final selected = widget.selectedJobId == null;
+                final selected = widget.generalExpenseSelected ?? (widget.selectedJobId == null);
                 return ListTile(
                   key: const Key('expense-job-none'),
                   selected: selected,
-                  title: const LocalizedUiText('No job',
+                  title: const LocalizedUiText('General Expense',
                     style: TextStyle(color: AppColors.dark)),
                   trailing: selected
                       ? const Icon(Icons.check_circle_rounded,
@@ -736,9 +824,9 @@ class ExpenseJobSearchContentState extends State<ExpenseJobSearchContent> {
                 );
               }
               if (matches.isEmpty) {
-                return const ListTile(
-                  title: LocalizedUiText('No matching jobs',
-                    style: TextStyle(color: AppColors.dark)),
+                return ListTile(
+                  title: LocalizedUiText(widget.allowNoJob ? 'No matching projects' : 'No matching jobs',
+                    style: const TextStyle(color: AppColors.dark)),
                 );
               }
               final job = matches[index - (widget.allowNoJob ? 1 : 0)];
@@ -755,6 +843,94 @@ class ExpenseJobSearchContentState extends State<ExpenseJobSearchContent> {
                 subtitle: Text('${job.referenceNumber} • ${job.clientName}',
                   style: const TextStyle(color: AppColors.dark)),
                 onTap: () => Navigator.of(context).pop(job),
+              );
+            },
+          )),
+        ]),
+      );
+    },
+  );
+}
+
+class _ExpenseClientSearchContent extends StatefulWidget {
+  const _ExpenseClientSearchContent({
+    required this.clients,
+    required this.selectedClientId,
+  });
+
+  final List<_ExpenseClient> clients;
+  final String? selectedClientId;
+
+  @override
+  State<_ExpenseClientSearchContent> createState() => _ExpenseClientSearchContentState();
+}
+
+class _ExpenseClientSearchContentState extends State<_ExpenseClientSearchContent> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final preferredHeight = MediaQuery.sizeOf(context).height * 0.55;
+      final height = constraints.maxHeight.isFinite &&
+              constraints.maxHeight < preferredHeight
+          ? constraints.maxHeight : preferredHeight;
+      final query = _search.text.trim().toLowerCase();
+      final matches = widget.clients.where((client) =>
+          client.name.toLowerCase().contains(query)).toList(growable: false);
+      return SizedBox(
+        height: height,
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: TextField(
+              key: const Key('expense-client-search'),
+              controller: _search,
+              style: const TextStyle(color: AppColors.dark),
+              decoration: InputDecoration(
+                hintText: AppStrings.of(context).tr('Search clients'),
+                hintStyle: const TextStyle(color: AppColors.dark),
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+          Expanded(child: ListView.builder(
+            key: const Key('expense-client-options'),
+            itemCount: 1 + (matches.isEmpty ? 1 : matches.length),
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                final selected = widget.selectedClientId == null;
+                return ListTile(
+                  key: const Key('expense-client-none'),
+                  selected: selected,
+                  title: const LocalizedUiText('General Expense',
+                    style: TextStyle(color: AppColors.dark)),
+                  trailing: selected ? const Icon(Icons.check_circle_rounded,
+                    color: AppColors.primary) : null,
+                  onTap: () => Navigator.of(context).pop(_ExpenseJobChoice.noJob),
+                );
+              }
+              if (matches.isEmpty) {
+                return const ListTile(
+                  title: LocalizedUiText('No clients found',
+                    style: TextStyle(color: AppColors.dark)),
+                );
+              }
+              final client = matches[index - 1];
+              final selected = widget.selectedClientId == client.id;
+              return ListTile(
+                key: Key('expense-client-option-${client.id}'),
+                selected: selected,
+                title: Text(client.name, style: const TextStyle(color: AppColors.dark)),
+                trailing: selected ? const Icon(Icons.check_circle_rounded,
+                  color: AppColors.primary) : null,
+                onTap: () => Navigator.of(context).pop(client),
               );
             },
           )),

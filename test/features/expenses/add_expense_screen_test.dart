@@ -30,12 +30,15 @@ class _Photos implements JobPhotoSource {
   ];
 }
 
-JobModel _namedJob(String id, String title) => JobModel(
-  id: id, title: title, clientId: '1', clientName: 'Customer',
+JobModel _namedJob(String id, String title, {
+  String clientId = '1', String clientName = 'Customer',
+  JobCategory category = JobCategory.active,
+}) => JobModel(
+  id: id, title: title, clientId: clientId, clientName: clientName,
   description: 'Project work', referenceNumber: 'JOB-$id',
   imageAsset: 'assets/images/jobs_image.jpg',
   amountChf: 100, progressPercentage: 0, dueDate: DateTime(2026, 12, 31),
-  stage: JobStage.planning, category: JobCategory.active,
+  stage: JobStage.planning, category: category,
 );
 
 void main() {
@@ -67,7 +70,7 @@ void main() {
     final dateField = find.byKey(const Key('expense-add-date'));
     expect(tester.widget<Sign2DigitalSelectionField>(dateField).value,
       AppDisplayFormats.longDate(tester.element(dateField), DateUtils.dateOnly(DateTime.now())));
-    for (final field in ['Terrace Renovation','Expense Type','Date','Amount',
+    for (final field in ['Client','Dupont Construction SA','Terrace Renovation','Expense Type','Date','Amount',
       'Description','Tags']) {
       expect(find.textContaining(field), findsWidgets);
     }
@@ -151,6 +154,112 @@ void main() {
     expect(find.text('Not linked to a job'), findsOneWidget);
   });
 
+  testWidgets('Selecting a client filters projects and saves the exact project',
+      (tester) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final dupont = _namedJob('11', 'Dupont 01',
+      clientId: '1', clientName: 'Mr. Dupont');
+    final fergus1 = _namedJob('21', 'Fergus 01',
+      clientId: '2', clientName: 'Fergus Industries');
+    final fergus2 = _namedJob('22', 'Fergus 02',
+      clientId: '2', clientName: 'Fergus Industries');
+    final archived = _namedJob('23', 'Fergus archived',
+      clientId: '2', clientName: 'Fergus Industries',
+      category: JobCategory.archived);
+    ExpenseRecord? saved;
+    var jobListCalls = 0;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) =>
+      Scaffold(body: TextButton(
+        onPressed: () async {
+          saved = await Navigator.of(context).push<ExpenseRecord>(
+            MaterialPageRoute(builder: (_) => AddExpenseScreen(
+              initialJob: dupont,
+              jobListLoader: () async {
+                jobListCalls++;
+                return [dupont, fergus1, fergus2, archived];
+              },
+            )),
+          );
+        },
+        child: const Text('Open Expense'),
+      )),
+    )));
+    await tester.tap(find.text('Open Expense'));
+    await tester.pumpAndSettle();
+
+    final client = find.byKey(const Key('expense-add-client'));
+    final project = find.byKey(const Key('expense-add-job'));
+    expect(tester.widget<Sign2DigitalSelectionField>(client).value, 'Mr. Dupont');
+    expect(tester.widget<Sign2DigitalSelectionField>(project).value, 'Dupont 01');
+    await tester.tap(client);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('expense-client-option-2')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('expense-client-option-2')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Sign2DigitalSelectionField>(client).value, 'Fergus Industries');
+    expect(tester.widget<Sign2DigitalSelectionField>(project).value, isNull);
+    final save = find.byKey(const Key('expense-save-draft'));
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a project for the selected client or select General Expense.'),
+        findsOneWidget);
+    expect(saved, isNull);
+
+    await tester.ensureVisible(project);
+    await tester.tap(project);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('expense-job-11')), findsNothing);
+    expect(find.byKey(const Key('expense-job-23')), findsNothing);
+    expect(find.byKey(const Key('expense-job-21')), findsOneWidget);
+    expect(find.byKey(const Key('expense-job-22')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('expense-job-22')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Sign2DigitalSelectionField>(project).value, 'Fergus 02');
+    expect(tester.widget<Sign2DigitalSelectionField>(client).value, 'Fergus Industries');
+    expect(jobListCalls, 1);
+
+    final category = find.byKey(const Key('expense-add-category'));
+    await tester.ensureVisible(category);
+    await tester.tap(category);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('expense-type-fuel')));
+    await tester.pumpAndSettle();
+    final amount = find.descendant(
+      of: find.byKey(const Key('expense-add-amount')),
+      matching: find.byType(TextFormField));
+    await tester.ensureVisible(amount);
+    await tester.enterText(amount, '50.00');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(saved?.jobId, '22');
+    expect(saved?.clientName, 'Fergus Industries');
+    expect(saved?.amount, 50);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Choosing General Expense clears both assignment fields',
+      (tester) async {
+    final job = _namedJob('11', 'Dupont 01',
+      clientId: '1', clientName: 'Mr. Dupont');
+    await tester.pumpWidget(MaterialApp(home: AddExpenseScreen(
+      initialJob: job, jobListLoader: () async => [job],
+    )));
+    final client = find.byKey(const Key('expense-add-client'));
+    final project = find.byKey(const Key('expense-add-job'));
+    await tester.tap(client);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('expense-client-none')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Sign2DigitalSelectionField>(client).value, isNull);
+    expect(tester.widget<Sign2DigitalSelectionField>(project).value, isNull);
+    expect(find.text('Not linked to a job'), findsOneWidget);
+  });
+
   testWidgets('Expense job search owns controller until sheet reverse animation ends',
       (tester) async {
     tester.view.physicalSize = const Size(320, 568);
@@ -172,7 +281,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('expense-job-search')),
       'no-job-has-this-name');
     await tester.pump();
-    expect(find.text('No matching jobs'), findsOneWidget);
+    expect(find.text('No matching projects'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('expense-job-search')), '');
     await tester.pump();
     await tester.tap(find.byKey(Key('expense-job-${MockJobsData.jobs.first.id}')));
