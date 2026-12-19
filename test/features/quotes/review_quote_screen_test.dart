@@ -151,7 +151,7 @@ void main() {
     draft.addAttachedPhotos(['photo-a']);
     final copy = draft.copy();
     expect(copy.attachedPhotos, ['photo-a']);
-    copy.items.add(QuoteReviewWorkItem(id: 'new', title: 'New work', quantity: '1', unitPrice: '50'));
+    copy.items.add(QuoteReviewWorkItem(id: 'new', title: 'New work', description: '', quantity: '1', unitPrice: '50'));
     copy.flushPendingPhotos();
     expect(copy.pendingPhotos, isEmpty);
     expect(copy.items.first.photos, ['photo-a']);
@@ -160,8 +160,8 @@ void main() {
 
   testWidgets('only one attachment pair exists outside multiple work items', (tester) async {
     final draft = QuoteReviewDraft(id: 'shared-photos', date: DateTime(2026, 12, 13), items: [
-      QuoteReviewWorkItem(id: 'one', title: 'Work one', quantity: '1', unitPrice: '50'),
-      QuoteReviewWorkItem(id: 'two', title: 'Work two', quantity: '1', unitPrice: '80'),
+      QuoteReviewWorkItem(id: 'one', title: 'Work one', description: '', quantity: '1', unitPrice: '50'),
+      QuoteReviewWorkItem(id: 'two', title: 'Work two', description: '', quantity: '1', unitPrice: '80'),
     ]);
     await tester.pumpWidget(MaterialApp(home: ReviewQuoteScreen(initialDraft: draft)));
     expect(find.byType(Sign2DigitalQuoteWorkItemCard), findsNWidgets(2));
