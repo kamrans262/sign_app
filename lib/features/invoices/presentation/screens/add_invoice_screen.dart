@@ -39,7 +39,6 @@ import '../../../deposits/data/demo_deposit_repository.dart';
 import '../../../deposits/data/remote_deposit_repository.dart';
 import '../../../auth/data/mobile_auth_repository.dart';
 import '../../../../core/services/active_company_session.dart';
-import '../../../company/presentation/widgets/missing_company_logo_upload.dart';
 import '../../../deposits/domain/deposit_record.dart';
 import '../../../jobs/domain/job_model.dart';
 import '../../../jobs/presentation/widgets/ai_voice_flow_dialog.dart';
@@ -1642,11 +1641,6 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
           children: [
-            if (widget.initialInvoice == null && _persistedInvoice == null && _repository is RemoteInvoiceRepository &&
-                _logoMode != 'custom' && !(_logoMode == 'auto' && _selectedClient?.hasLogo == true))
-              MissingCompanyLogoUpload(onUploadingChanged: (busy) {
-                if (mounted) setState(() => _uploadingCompanyLogo = busy);
-              }),
             Sign2DigitalAiVoiceButton(onPressed: _voice),
             const SizedBox(height: 20),
             if (_showQrBillingNotice) ...[
@@ -1656,6 +1650,13 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
             if (widget.sourceQuote != null && _quoteSourceLocked) ...[
               Text('${AppStrings.of(context).tr('Quote')} # ${widget.sourceQuote!.quoteNumber}',
                 style: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600, color: AppColors.primary)),
+              const SizedBox(height: 20),
+            ],
+            if (_repository is RemoteInvoiceRepository) ...[
+              DocumentLogoControl(mode: _logoMode, logo: _documentLogo,
+                enabled: !_saving && !_uploadingCompanyLogo,
+                onBusyChanged: (busy) { if (mounted) setState(() => _uploadingCompanyLogo = busy); },
+                onChanged: (mode, logo) => setState(() { _logoMode = mode; _documentLogo = logo; })),
               const SizedBox(height: 20),
             ],
             Sign2DigitalSelectionField(
@@ -1678,13 +1679,6 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
               iconAsset: 'assets/icons/user.svg', controller: _client,
               readOnly: _quoteSourceLocked,
               textCapitalization: TextCapitalization.words),
-            if (_repository is RemoteInvoiceRepository) ...[
-              const SizedBox(height: 6),
-              DocumentLogoControl(mode: _logoMode, logo: _documentLogo,
-                enabled: !_saving && !_uploadingCompanyLogo,
-                onBusyChanged: (busy) { if (mounted) setState(() => _uploadingCompanyLogo = busy); },
-                onChanged: (mode, logo) => setState(() { _logoMode = mode; _documentLogo = logo; })),
-            ],
             const SizedBox(height: 20),
             Text(widget.initialInvoice == null && _persistedInvoice == null
                 ? '${AppStrings.of(context).tr('Invoice Number')}: ${AppStrings.of(context).tr('Assigned automatically on save')}'

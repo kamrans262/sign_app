@@ -58,60 +58,87 @@ Future<String?> resolveDraftDocumentLogo(String mode, String? custom,
 void showLogoError(BuildContext context) => ScaffoldMessenger.of(context).showSnackBar(
   SnackBar(content: Text(AppStrings.of(context).tr('Unable to save logo. Use a PNG or JPEG under 380 KB.'))));
 
-/// One compact row. Choices are explicit and scoped to this document, never
-/// uploaded to company settings or to another client.
-class DocumentLogoControl extends StatelessWidget {
+/// A document-only logo override. Picking opens the native gallery directly.
+/// Removing an override restores automatic client/company logo selection.
+class DocumentLogoControl extends StatefulWidget {
   const DocumentLogoControl({super.key, required this.mode, this.logo,
-    required this.onChanged, this.onBusyChanged, this.enabled = true});
+    required this.onChanged, this.onBusyChanged, this.enabled = true,
+    this.logoPicker});
   final String mode;
   final String? logo;
   final bool enabled;
   final void Function(String mode, String? data) onChanged;
   final ValueChanged<bool>? onBusyChanged;
+  final Future<String?> Function()? logoPicker;
 
-  Future<void> _choose(BuildContext context) async {
+  @override
+  State<DocumentLogoControl> createState() => _DocumentLogoControlState();
+}
+
+class _DocumentLogoControlState extends State<DocumentLogoControl> {
+  bool _picking = false;
+
+  Future<void> _choose() async {
+    if (_picking || !widget.enabled) return;
     final company = ActiveCompanySession.companyId;
-    final choice = await showModalBottomSheet<String>(context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (sheet) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Padding(padding: EdgeInsets.fromLTRB(20, 18, 20, 6),
-          child: LocalizedUiText('Document Logo', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
-        for (final item in const [('auto','Client logo if available'), ('company','Company logo'), ('custom','Upload custom logo')])
-          ListTile(leading: Icon(item.$1 == 'custom' ? Icons.add_photo_alternate_outlined : Icons.image_outlined,
-            color: AppColors.primary),
-            title: LocalizedUiText(item.$2),
-            trailing: item.$1 == mode ? const Icon(Icons.check, color: AppColors.primary) : null,
-            onTap: () => Navigator.pop(sheet, item.$1)),
-      ])));
-    if (choice == null || !context.mounted || company != ActiveCompanySession.companyId) return;
-    if (choice != 'custom') { onChanged(choice, null); return; }
-    onBusyChanged?.call(true);
+    setState(() => _picking = true);
+    widget.onBusyChanged?.call(true);
     try {
-      final data = await pickDocumentLogo();
-      if (data != null && context.mounted && company == ActiveCompanySession.companyId) {
-        onChanged('custom', data);
+      final data = await (widget.logoPicker ?? pickDocumentLogo)();
+      if (data != null && mounted && company == ActiveCompanySession.companyId) {
+        widget.onChanged('custom', data);
       }
     } catch (_) {
-      if (context.mounted) showLogoError(context);
+      if (mounted && company == ActiveCompanySession.companyId) showLogoError(context);
     } finally {
-      if (context.mounted) onBusyChanged?.call(false);
+      if (mounted) {
+        setState(() => _picking = false);
+        widget.onBusyChanged?.call(false);
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final bytes = decodeDocumentLogo(logo);
-    return ListTile(
+    final custom = widget.mode == 'custom';
+    final bytes = custom ? decodeDocumentLogo(widget.logo) : null;
+    final enabled = widget.enabled && !_picking;
+    return Material(
       key: const Key('document-logo-selector'),
-      contentPadding: EdgeInsets.zero,
-      leading: bytes == null ? const Icon(Icons.image_outlined, color: AppColors.primary)
-        : Image.memory(bytes, width: 42, height: 38, fit: BoxFit.contain,
-            errorBuilder: (_, _, _) => const Icon(Icons.image_outlined)),
-      title: const LocalizedUiText('Document Logo'),
-      subtitle: LocalizedUiText(mode == 'custom' ? 'Custom logo'
-        : mode == 'company' ? 'Company logo' : 'Client logo if available'),
-      trailing: const Icon(Icons.keyboard_arrow_down, color: AppColors.placeholder),
-      onTap: enabled ? () => _choose(context) : null,
+      color: AppColors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: const BorderSide(color: AppColors.lightBorder),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(children: [
+        Expanded(child: InkWell(
+          key: const Key('document-logo-pick'),
+          onTap: enabled ? _choose : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(children: [
+              if (bytes != null)
+                Image.memory(bytes, width: 30, height: 28, fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => const Icon(Icons.image_outlined,
+                    size: 22, color: AppColors.primary))
+              else
+                const Icon(Icons.add_photo_alternate_outlined,
+                  size: 22, color: AppColors.primary),
+              const SizedBox(width: 10),
+              Flexible(child: LocalizedUiText(custom ? 'Replace Logo' : 'Add Logo',
+                style: const TextStyle(fontFamily: 'Inter', fontSize: 14,
+                  fontWeight: FontWeight.w600, color: AppColors.primary))),
+            ]),
+          ),
+        )),
+        if (custom) IconButton(
+          key: const Key('document-logo-remove'),
+          tooltip: AppStrings.of(context).tr('Remove Logo'),
+          icon: const Icon(Icons.close, size: 20, color: AppColors.secondaryText),
+          onPressed: enabled ? () => widget.onChanged('auto', null) : null,
+        ),
+      ]),
     );
   }
 }

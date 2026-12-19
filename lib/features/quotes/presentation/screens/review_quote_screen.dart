@@ -2,7 +2,6 @@ import '../widgets/document_logo_control.dart';
 import 'dart:convert';
 import '../../../profile/data/document_preferences_repository.dart';
 import '../../../../core/services/active_company_session.dart';
-import '../../../company/presentation/widgets/missing_company_logo_upload.dart';
 import '../../../../core/widgets/sign2digital_selection_field.dart';
 import '../../../../core/widgets/sign2digital_selection_sheet.dart';
 import '../../../clients/data/client_repository.dart';
@@ -443,7 +442,14 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     _draft.currency = chosenCurrency;
     if (repository != null) {
       // Keep an existing job association only for its original client ID.
-      if (selectedClientId != _draft.clientId) { _draft.jobId = null; _draft.specialInstructions = ''; _draft.logoMode = 'auto'; _draft.documentLogo = null; }
+      if (selectedClientId != _draft.clientId) {
+        _draft.jobId = null;
+        _draft.specialInstructions = '';
+        if (_draft.clientId != null || _draft.logoMode != 'custom') {
+          _draft.logoMode = 'auto';
+          _draft.documentLogo = null;
+        }
+      }
       _draft.clientId = selectedClientId;
     } else if (client.trim() != _draft.clientName.trim()) {
       _draft.clientId = null;
@@ -973,16 +979,6 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 900),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (_remoteMode && !_frozenForSending && !_aiSelected && _draft.serverId == null && _draft.logoMode != 'custom')
-            FutureBuilder<List<ClientProfile>?>(
-              future: _clientsFuture,
-              builder: (context, snapshot) {
-                final usesClientLogo = _draft.logoMode == 'auto' &&
-                  (snapshot.data ?? const <ClientProfile>[]).any((client) =>
-                    client.id == _draft.clientId && client.hasLogo);
-                return usesClientLogo ? const SizedBox.shrink() :
-                  MissingCompanyLogoUpload(documentCompanyId: _draft.companyId, onUploadingChanged: _logoBusy);
-              }),
           if (_frozenForSending) ...[
             const LocalizedUiText('Quotation approved. Tap Send to Customer to continue signing or retry email.',
               style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.secondaryText)),
@@ -1006,6 +1002,14 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                 onToggle: () { FocusManager.instance.primaryFocus?.unfocus(); setState(() => _detailsExpanded = !_detailsExpanded); }),
               if (_detailsExpanded) ...[
                 const Divider(height: 16, thickness: 1, color: AppColors.lightBorder),
+                if (_remoteMode && !_frozenForSending) ...[
+                  DocumentLogoControl(
+                    mode: _draft.logoMode, logo: _draft.documentLogo,
+                    enabled: !_savingToServer && !_uploadingCompanyLogo,
+                    onBusyChanged: _logoBusy,
+                    onChanged: (mode, logo) { _draft.logoMode = mode; _draft.documentLogo = logo; _updated(); }),
+                  const SizedBox(height: 8),
+                ],
                 _detailRow('Client', _draft.clientName),
                 _detailRow('Quote Number', _draft.quoteNumber.trim().isNotEmpty
                     ? _draft.quoteNumber : _nextQuoteNumber ?? AppStrings.of(context).tr(
@@ -1014,11 +1018,6 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                 _detailRow('Date', _dateText(_draft.date),
                   divider: false, rowKey: const Key('quote-inline-date'),
                   onTap: _pickQuoteDate),
-                if (_remoteMode && !_frozenForSending) DocumentLogoControl(
-                  mode: _draft.logoMode, logo: _draft.documentLogo,
-                  enabled: !_savingToServer && !_uploadingCompanyLogo,
-                  onBusyChanged: _logoBusy,
-                  onChanged: (mode, logo) { _draft.logoMode = mode; _draft.documentLogo = logo; _updated(); }),
               ],
             ]),
           ),
