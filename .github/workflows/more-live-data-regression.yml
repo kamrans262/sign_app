@@ -19,6 +19,8 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - name: Verify document VAT overrides
+        run: flutter test --no-pub --reporter=expanded --plain-name "document VAT override" test/features/quotes/review_quote_screen_test.dart test/features/invoices/add_invoice_screen_test.dart
       - name: Verify expense calendar date filter
         run: flutter test --no-pub --reporter=expanded test/features/expenses/expense_date_filter_test.dart
       - name: Verify recoverable quote and invoice drafts

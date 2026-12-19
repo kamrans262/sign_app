@@ -90,6 +90,36 @@ void main() {
 
   setUp(QuoteReviewSessionStore.clear);
 
+  testWidgets('document VAT override confirms zero on a quotation', (tester) async {
+    final draft = QuoteReviewDraft(id: 'vat-override-quote',
+      date: DateTime(2026, 12, 19), clientName: 'Example Client',
+      vatBasisPoints: 810, vatConfirmed: false,
+      items: [QuoteReviewWorkItem(id: 'vat-item', title: 'Work',
+        description: '', quantity: '1', unitPrice: '100')]);
+    QuoteReviewDraft? saved;
+    await tester.pumpWidget(MaterialApp(home: ReviewQuoteScreen(
+      initialDraft: draft, onSaved: (value) => saved = value)));
+    final vat = find.byKey(const Key('quote-edit-vat'));
+    await tester.ensureVisible(vat);
+    await tester.tap(vat);
+    await tester.pumpAndSettle();
+    final noVat = find.text('No VAT — 0%');
+    await tester.scrollUntilVisible(noVat, 80, scrollable: find.descendant(
+      of: find.byKey(const Key('selection-sheet-options')),
+      matching: find.byType(Scrollable)).first);
+    await tester.ensureVisible(noVat);
+    await tester.tap(noVat);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('quote-save-draft')));
+    await tester.pumpAndSettle();
+    expect(saved?.vatBasisPoints, 0);
+    expect(saved?.vatConfirmed, isTrue);
+    expect(saved?.vatOverridden, isTrue);
+    expect(saved?.totalMinor, 10000);
+    expect(draft.vatBasisPoints, 810);
+    expect(tester.takeException(), isNull);
+  });
+
   test('quote photo and AI labels are localized in all supported languages', () {
     for (final language in ['fr', 'de', 'it']) {
       final strings = AppStrings(Locale(language));

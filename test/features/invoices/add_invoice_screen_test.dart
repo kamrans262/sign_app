@@ -205,6 +205,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('document VAT override applies zero to a converted invoice only', (tester) async {
+    final repository = _Invoices();
+    final quote = QuoteReviewDraft(
+      id: 'vat-override-invoice', serverId: 61, clientId: '7',
+      clientName: 'Example Client', quoteNumber: 'Q-061',
+      date: DateTime(2026, 12, 19), vatBasisPoints: 810,
+      approvedLocally: true, serverStatus: 'approved',
+      items: [QuoteReviewWorkItem(id: '1', title: 'Work',
+        description: '', quantity: '1', unitPrice: '100')]);
+    await _launch(tester, AddInvoiceScreen(repository: repository,
+      depositRepository: _Deposits(), jobs: const [], sourceQuote: quote,
+      initialIban: '',
+      initialItems: const [InvoiceLineItem(description: 'Work',
+        quantity: 1, unitPriceMinor: 10000)]));
+    await _scroll(tester, 'invoice-edit-vat');
+    await tester.tap(find.byKey(const Key('invoice-edit-vat')));
+    await tester.pumpAndSettle();
+    final noVat = find.text('No VAT — 0%');
+    await tester.scrollUntilVisible(noVat, 80, scrollable: find.descendant(
+      of: find.byKey(const Key('selection-sheet-options')),
+      matching: find.byType(Scrollable)).first);
+    await tester.ensureVisible(noVat);
+    await tester.tap(noVat);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('invoice-create-save')));
+    await tester.pumpAndSettle();
+    expect(repository.saved?.vatBasisPoints, 0);
+    expect(repository.saved?.totalMinor, 10000);
+    expect(repository.saved?.sourceQuoteId, 61);
+    expect(quote.vatBasisPoints, 810);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('standalone quote conversion imports items and allows extra work', (tester) async {
     final repository = _Invoices();
     final quote = QuoteReviewDraft(

@@ -1,6 +1,7 @@
 import '../widgets/document_logo_control.dart';
 import 'dart:convert';
 import '../../../profile/data/document_preferences_repository.dart';
+import '../../../profile/presentation/widgets/document_vat_picker.dart';
 import '../../../../core/services/active_company_session.dart';
 import '../../../../core/widgets/sign2digital_selection_field.dart';
 import '../../../../core/widgets/sign2digital_selection_sheet.dart';
@@ -85,6 +86,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   String? _nextQuoteNumber;
   bool _loadingNumber = false;
   bool _pickingDate = false;
+  bool _pickingVat = false;
   Future<List<ClientProfile>?>? _clientsFuture;
   int? _clientCompany;
   ClientRepository? get _clientRepository => widget.clientRepository ??
@@ -184,6 +186,27 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     }
   }
 
+  Future<void> _pickQuoteVat() async {
+    if (_pickingVat || _savingToServer || _editingDetails ||
+        _frozenForSending || _uploadingCompanyLogo) return;
+    _pickingVat = true;
+    final company = ActiveCompanySession.companyId;
+    FocusManager.instance.primaryFocus?.unfocus();
+    try {
+      final choice = await DocumentVatPicker.show(context,
+        current: _draft.vatConfirmed ? _draft.vatBasisPoints : null);
+      if (!mounted || choice?.rate == null ||
+          company != ActiveCompanySession.companyId || _savingToServer ||
+          _frozenForSending) return;
+      _draft.vatBasisPoints = choice!.rate!;
+      _draft.vatConfirmed = true;
+      _draft.vatOverridden = true;
+      _updated();
+    } finally {
+      _pickingVat = false;
+    }
+  }
+
   void _updated() {
     _draft.flushPendingPhotos();
     _changedSinceSave = true;
@@ -232,7 +255,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
 
   Future<void> _leave() async {
     if (_leaving || _savingToServer || _uploadingCompanyLogo ||
-        _editingDetails || _pickingDate || _pickingAttachments || _openingPhotoAi) return;
+        _editingDetails || _pickingDate || _pickingVat || _pickingAttachments || _openingPhotoAi) return;
     if (!_remoteMode) {
       Navigator.of(context).maybePop();
       return;
@@ -320,6 +343,9 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       }
     }
     var vat = _draft.vatConfirmed ? quotePercentText(_draft.vatBasisPoints) : '';
+    // A chosen document rate, including zero, takes precedence over defaults.
+    var vatOverridden = _draft.vatOverridden ||
+        (_draft.serverId != null && _draft.vatConfirmed);
     int? defaultVat;
     if (_remoteMode) {
       try { defaultVat = (await DocumentPreferencesRepository.shared.load()).vatBasisPoints; }
@@ -396,7 +422,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                           if (selected == null || !context.mounted || !mounted ||
                               ActiveCompanySession.companyId != company) return;
                           updateDialog(() {
-                            if (selected.id != selectedClientId) {
+                            if (selected.id != selectedClientId && !vatOverridden) {
                               final rate = selected.effectiveVat(defaultVat);
                               vat = rate == null ? '' : quotePercentText(rate);
                             }
@@ -474,7 +500,10 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                   label: 'VAT %',
                   hintText: 'Enter vat %',
                   iconAsset: '', leadingIcon: Icons.percent_outlined,
-                  initialValue: vat, onChanged: (value) => vat = value,
+                  initialValue: vat, onChanged: (value) {
+                    vat = value;
+                    vatOverridden = value.trim().isNotEmpty;
+                  },
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 ),
               ),
@@ -521,6 +550,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     }
     _draft.vatBasisPoints = vatBasisPoints ?? 0;
     _draft.vatConfirmed = vat.trim().isNotEmpty;
+    _draft.vatOverridden = vatOverridden && _draft.vatConfirmed;
     _draft.currency = chosenCurrency;
     if (repository != null) {
       // Keep an existing job association only for its original client ID.
@@ -779,7 +809,7 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
   }
 
   Future<void> _approve() async {
-    if (_savingToServer || _uploadingCompanyLogo || _editingDetails || _pickingDate) return;
+    if (_savingToServer || _uploadingCompanyLogo || _editingDetails || _pickingDate || _pickingVat) return;
     if (_remoteMode && !_sameCompany(_clientCompany)) {
       _notice('Company changed while saving the quote.');
       return;
@@ -1066,17 +1096,30 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
     if (divider) const Divider(height: 1, thickness: 1, color: AppColors.lightBorder),
   ]);
 
-  Widget _pricingRow(String label, String amount) => Padding(
-    padding: const EdgeInsets.fromLTRB(10, 0, 10, 20),
-    child: Row(children: [
-      Expanded(child: LocalizedUiText(label, style: const TextStyle(fontFamily: 'Inter',
-          fontSize: 16, fontWeight: FontWeight.w500, color: AppColors.placeholder))),
+  Widget _pricingRow(String label, String amount, {VoidCallback? onTap}) {
+    final row = Row(children: [
+      if (onTap != null) ...[
+        const Icon(Icons.edit_outlined, size: 16, color: AppColors.primary),
+        const SizedBox(width: 5),
+      ],
+      Expanded(child: LocalizedUiText(label, style: TextStyle(fontFamily: 'Inter',
+          fontSize: 16, fontWeight: FontWeight.w500,
+          color: onTap == null ? AppColors.placeholder : AppColors.primary))),
       const SizedBox(width: 16),
       Expanded(child: Text(amount, textAlign: TextAlign.right,
         style: const TextStyle(fontFamily: 'Inter', fontSize: 14,
         fontWeight: FontWeight.w500, color: AppColors.dark))),
-    ]),
-  );
+    ]);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 20),
+      child: onTap == null ? row : InkWell(
+        key: const Key('quote-edit-vat'),
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: row),
+      ),
+    );
+  }
 
   Widget _body() => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -1169,7 +1212,9 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
               ? (_draft.items.isEmpty ? quoteMoney(0, _draft.currency) : AppStrings.of(context).format('{amount} (partial)', {'amount': quoteMoney(_draft.validSubtotalMinor, _draft.currency)}))
               : quoteMoney(_draft.subtotalMinor, _draft.currency)),
           _pricingRow((_draft.vatConfirmed || _draft.vatBasisPoints == 0) ? AppStrings.of(context).format('VAT ({rate}%)', {'rate': quotePercentText(_draft.vatBasisPoints)}) : 'VAT not specified — confirm rate',
-              quoteMoney(_draft.vatMinor, _draft.currency)),
+              quoteMoney(_draft.vatMinor, _draft.currency),
+              onTap: _frozenForSending || _savingToServer || _uploadingCompanyLogo
+                  ? null : _pickQuoteVat),
           Container(
             key: const Key('quote-grand-total'),
             color: const Color(0xFFEAF4FF),

@@ -163,8 +163,9 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
   bool get _standaloneQuoteInvoice => _quoteSourceLocked && _job == null;
   String? get _clientId => _selectedClient?.id ?? _job?.clientId ?? (_quoteSourceLocked ? widget.sourceQuote?.clientId : null) ?? widget.initialInvoice?.clientId;
   List<JobModel> get _jobs => widget.jobs ?? LabourDemoJobs.all;
-  int get _vatBasisPoints => _sourceVatBasisPoints ?? _manualVatBasisPoints ??
-      widget.initialInvoice?.vatBasisPoints ?? _selectedClient?.vatBasisPoints ??
+  // An explicit document rate (including 0%) wins over every inherited rate.
+  int get _vatBasisPoints => _manualVatBasisPoints ??
+      widget.initialInvoice?.vatBasisPoints ?? _sourceVatBasisPoints ?? _selectedClient?.vatBasisPoints ??
       _defaultVatBasisPoints ?? widget.vatBasisPoints;
   int? get _subtotalMinor => _items.isEmpty ||
       _items.any((item) => !item.valid || item.totalMinor == null)
@@ -610,7 +611,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
         if (changing && !_quoteSourceLocked && _job == null) {
           _itemPhotos.clear();
         }
-        if (changing) { _manualVatBasisPoints = null; _specialInstructions = ''; _logoMode = 'auto'; _documentLogo = null; }
+        if (changing) { _specialInstructions = ''; _logoMode = 'auto'; _documentLogo = null; }
         _selectedClient = client;
         _client.text = client.companyName.isEmpty ? client.fullName : client.companyName;
         _error = null;
@@ -678,7 +679,6 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           }
           if (_selectedClient?.id != job.clientId) {
             _selectedClient = null;
-            _manualVatBasisPoints = null;
           }
           _job = job;
           _client.text = job.clientName;
@@ -1562,11 +1562,11 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
 
   Future<void> _pickInvoiceVat() async {
     if (_pickingVat || _saving || _persistedInvoice != null ||
-        _quoteSourceLocked || _sourceVatBasisPoints != null) return;
+        _uploadingCompanyLogo) return;
     _pickingVat = true;
     try {
       final choice = await DocumentVatPicker.show(context, current: _vatBasisPoints);
-      if (mounted && choice?.rate != null) {
+      if (mounted && choice?.rate != null && !_saving && _persistedInvoice == null) {
         setState(() => _manualVatBasisPoints = choice!.rate);
       }
     } finally { _pickingVat = false; }
@@ -1583,7 +1583,7 @@ class _AddInvoiceScreenState extends State<AddInvoiceScreen> {
           Sign2DigitalDocumentAmountRow(
             label: 'Subtotal', value: _money(_subtotalMinor)),
           const SizedBox(height: 15),
-          if (_quoteSourceLocked || _sourceVatBasisPoints != null)
+          if (_persistedInvoice != null)
             Sign2DigitalDocumentAmountRow(
               label: '${AppStrings.of(context).tr('VAT')} (${quotePercentText(_vatBasisPoints)}%)',
               value: _money(_vatMinor))

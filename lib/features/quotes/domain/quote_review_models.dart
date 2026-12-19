@@ -315,6 +315,7 @@ class QuoteReviewDraft {
     this.currency = 'CHF',
     this.vatBasisPoints = 0,
     this.vatConfirmed = true,
+    this.vatOverridden = false,
     this.depositBasisPoints = 0,
     this.depositFixedMinor,
     required this.items,
@@ -342,6 +343,8 @@ class QuoteReviewDraft {
   String currency;
   int vatBasisPoints;
   bool vatConfirmed;
+  // Session-local marker; persisted quotations already carry their chosen rate.
+  bool vatOverridden;
   int depositBasisPoints;
   int? depositFixedMinor;
   final List<QuoteReviewWorkItem> items;
@@ -560,6 +563,7 @@ class QuoteReviewDraft {
     sourceNoteId: sourceNoteId, clientName: clientName,
     quoteNumber: quoteNumber, date: date, currency: currency,
     vatBasisPoints: vatBasisPoints, vatConfirmed: vatConfirmed,
+    vatOverridden: vatOverridden,
     depositBasisPoints: depositBasisPoints, depositFixedMinor: depositFixedMinor,
     items: items.map((item) => item.copy()).toList(), pendingPhotos: pendingPhotos, terms: terms, specialInstructions: specialInstructions,
     logoMode: logoMode, documentLogo: documentLogo,
