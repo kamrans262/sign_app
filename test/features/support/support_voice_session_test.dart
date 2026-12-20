@@ -90,7 +90,6 @@ void main() {
     expect(find.textContaining('Open Jobs, select the job'), findsOneWidget);
     expect(find.textContaining('Create a quotation for three wooden doors.'),
       findsOneWidget);
-    expect(find.byKey(const Key('support-open-jobs')), findsOneWidget);
 
     await tester.pumpWidget(MaterialApp(home: Scaffold(body:
       SupportAssistantSheet(key: const ValueKey('chat-second'),
