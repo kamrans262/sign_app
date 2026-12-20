@@ -83,7 +83,9 @@ void main() {
     await tester.scrollUntilVisible(
       find.byKey(const Key('support-question-0')), 100,
       scrollable: questionsScroll);
-    await tester.tap(find.byKey(const Key('support-question-0')));
+    await tester.enterText(find.byKey(const Key('support-input')),
+        'How do I create a quote for an existing job?');
+    await tester.tap(find.byKey(const Key('support-send')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Open Jobs, select the job'), findsOneWidget);
     expect(find.textContaining('Create a quotation for three wooden doors.'),

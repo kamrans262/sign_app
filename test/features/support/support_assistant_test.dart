@@ -75,7 +75,9 @@ void main() {
     final send = tester.widget<IconButton>(
       find.byKey(const Key('support-send')));
     expect(send.style?.backgroundColor?.resolve({}), AppColors.primary);
-    await tester.tap(find.byKey(const Key('support-question-0')));
+    await tester.enterText(find.byKey(const Key('support-input')),
+        'How do I create a quote for an existing job?');
+    await tester.tap(find.byKey(const Key('support-send')));
     await tester.pumpAndSettle();
     expect(fake.questions, 1);
     expect(find.textContaining('Open Help & Support to file a ticket.'),
