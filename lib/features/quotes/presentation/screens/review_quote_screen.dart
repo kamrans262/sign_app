@@ -1220,14 +1220,16 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
           const SizedBox(height: 20),
           _quotationPhotoAttachments(),
           const SizedBox(height: 20),
-          _pricingRow('Subtotal', _draft.subtotalMinor == null
-              ? (_draft.items.isEmpty ? quoteMoney(0, _draft.currency) : AppStrings.of(context).format('{amount} (partial)', {'amount': quoteMoney(_draft.validSubtotalMinor, _draft.currency)}))
-              : quoteMoney(_draft.subtotalMinor, _draft.currency)),
-          _pricingRow((_draft.vatConfirmed || _draft.vatBasisPoints == 0) ? AppStrings.of(context).format('VAT ({rate}%)', {'rate': quotePercentText(_draft.vatBasisPoints)}) : 'VAT not specified — confirm rate',
-              _draft.vatMinor == null && _draft.items.any((item) => item.totalMinor != null)
-                  ? AppStrings.of(context).format('{amount} (partial)', {'amount': quoteMoney(
-                      percentOfMinor(_draft.validSubtotalMinor, _draft.vatBasisPoints), _draft.currency)})
-                  : quoteMoney(_draft.vatMinor, _draft.currency),
+          // Display entered amounts cleanly while a quote remains a draft.
+          // Validation of missing titles/prices still happens on Send/Approve.
+          _pricingRow('Subtotal',
+              quoteMoney(_draft.validSubtotalMinor, _draft.currency)),
+          _pricingRow((_draft.vatConfirmed || _draft.vatBasisPoints == 0)
+                  ? AppStrings.of(context).format('VAT ({rate}%)',
+                      {'rate': quotePercentText(_draft.vatBasisPoints)})
+                  : 'VAT not specified — confirm rate',
+              quoteMoney(percentOfMinor(_draft.validSubtotalMinor,
+                  _draft.vatBasisPoints), _draft.currency),
               onTap: _frozenForSending || _savingToServer || _uploadingCompanyLogo
                   ? null : _pickQuoteVat),
           Container(
@@ -1239,23 +1241,15 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                 fontFamily: 'Inter', fontSize: 18, fontWeight: FontWeight.w600,
                 color: AppColors.dark))),
               const SizedBox(width: 16),
-              Expanded(child: Text(_draft.totalMinor == null &&
-                  _draft.items.any((item) => item.totalMinor != null)
-                    ? AppStrings.of(context).format('{amount} (partial)', {'amount': quoteMoney(
-                        _draft.validSubtotalMinor + percentOfMinor(_draft.validSubtotalMinor,
-                          _draft.vatBasisPoints), _draft.currency)})
-                    : quoteMoney(_draft.totalMinor, _draft.currency),
+              Expanded(child: Text(
+                quoteMoney(_draft.validSubtotalMinor +
+                    percentOfMinor(_draft.validSubtotalMinor,
+                        _draft.vatBasisPoints), _draft.currency),
                 textAlign: TextAlign.right,
                 style: const TextStyle(fontFamily: 'Inter', fontSize: 18,
                   fontWeight: FontWeight.w600, color: AppColors.dark))),
             ]),
           ),
-          if (_draft.items.isNotEmpty && !_draft.allItemPricesValid) ...[
-            const SizedBox(height: 8),
-            const LocalizedUiText('Pricing incomplete — resolve amber fields before approval.',
-              style: TextStyle(fontFamily: 'Inter', fontSize: 12,
-                  color: Color(0xFFE6A23C))),
-          ],
           const SizedBox(height: 25),
           Sign2DigitalDocumentTextPanel(
             title: 'Terms & Conditions', value: _draft.terms,
