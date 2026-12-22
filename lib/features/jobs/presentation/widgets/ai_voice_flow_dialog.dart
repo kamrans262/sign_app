@@ -15,6 +15,7 @@ import 'sign2digital_audio_waveform.dart';
 import 'sign2digital_recording_control.dart';
 
 enum _VoiceStep {
+  ready,
   preparing,
   recording,
   paused,
@@ -35,12 +36,15 @@ class AiVoiceFlowDialog extends StatefulWidget {
     this.onQuoteAudioSaved,
     this.onAudioProcessed,
     this.rawAudioMode = false,
+    this.autoStart = true,
   });
 
   final VoiceRecorderService recorder;
   final VoiceJobExtractionService extraction;
   final String recordingTitle;
   final bool rawAudioMode;
+  /// Quote dictation can wait for an explicit tap before requesting the microphone.
+  final bool autoStart;
   final ValueChanged<String>? onQuoteAudioSaved;
   /// Optional domain-specific processing using the existing recorder/dialog.
   /// The processing screen remains visible until this Future completes.
@@ -104,13 +108,16 @@ class _AiVoiceFlowDialogState extends State<AiVoiceFlowDialog>
   @override
   void initState() {
     super.initState();
+    if (!widget.autoStart) _step = _VoiceStep.ready;
     WidgetsBinding.instance.addObserver(this);
     _levels = widget.recorder.amplitude.listen((value) {
       if (mounted && _step == _VoiceStep.recording) {
         setState(() => _level = value.clamp(0.0, 1.0).toDouble());
       }
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _start());
+    if (widget.autoStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _start());
+    }
   }
 
   @override
@@ -330,7 +337,7 @@ class _AiVoiceFlowDialogState extends State<AiVoiceFlowDialog>
     _busy = true;
     try {
       // Keep audio already saved; discard only unfinished recordings.
-      if (_savedPath == null) {
+      if (_savedPath == null && _attemptedStart) {
         await widget.recorder.cancel();
       }
     } catch (_) {
@@ -419,6 +426,7 @@ class _AiVoiceFlowDialogState extends State<AiVoiceFlowDialog>
   Widget _recording() {
     final active = _step == _VoiceStep.recording;
     final paused = _step == _VoiceStep.paused;
+    final ready = _step == _VoiceStep.ready;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -436,7 +444,7 @@ class _AiVoiceFlowDialogState extends State<AiVoiceFlowDialog>
         const SizedBox(height: 20),
         _label(widget.recordingTitle, _heading),
         const SizedBox(height: 5),
-        _label('Speak clearly and naturally', _support),
+        _label(ready ? 'Tap Play to start recording' : 'Speak clearly and naturally', _support),
         const SizedBox(height: 5),
         _label(
           widget.rawAudioMode && widget.onAudioProcessed == null
@@ -448,6 +456,8 @@ class _AiVoiceFlowDialogState extends State<AiVoiceFlowDialog>
         Text(
           AppStrings.of(context).tr(active
               ? '● Recording'
+              : ready
+              ? 'Ready to record'
               : paused
               ? 'Paused'
               : _step == _VoiceStep.saving
@@ -465,10 +475,11 @@ class _AiVoiceFlowDialogState extends State<AiVoiceFlowDialog>
           ),
         ),
         const SizedBox(height: 15),
-        if (active || paused)
+        if (active || paused || ready)
           Sign2DigitalRecordingControl(
-            paused: paused,
-            onPressed: paused ? _resume : _pause,
+            paused: paused || ready,
+            ready: ready,
+            onPressed: ready ? _start : paused ? _resume : _pause,
           )
         else
           const SizedBox(

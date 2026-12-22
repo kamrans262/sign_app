@@ -34,7 +34,8 @@ enum ExpenseSort {
   oldest('Date (oldest)'),
   highest('Amount (highest)'),
   lowest('Amount (lowest)'),
-  jobName('Project name');
+  jobName('Project name'),
+  clientName('Client name');
 
   const ExpenseSort(this.label);
   final String label;
@@ -75,6 +76,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   String? _selectedGroup;
   DateTimeRange? _dateRange;
   String? _selectedJobId;
+  String? _selectedClientKey;
 
   @override
   void initState() {
@@ -97,8 +99,12 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       if (!mounted) return;
       setState(() {
         _all = records; _loading = false;
+        if (_selectedClientKey != null &&
+            !_availableExpenses.any((item) => _clientKey(item) == _selectedClientKey)) {
+          _selectedClientKey = null;
+        }
         if (_selectedJobId != null &&
-            !_availableExpenses.any((item) => _projectId(item) == _selectedJobId)) {
+            !_clientExpenses.any((item) => _projectId(item) == _selectedJobId)) {
           _selectedJobId = null;
         }
         if (_selectedGroup != null && !_periodExpenses.any((item) => _groupKey(item) == _selectedGroup)) {
@@ -119,7 +125,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       widget.jobId == null || item.jobId == widget.jobId).toList();
   String _projectId(ExpenseRecord item) => item.jobId ??
       (item.job.trim().isEmpty ? 'unassigned' : 'name:${item.job.trim().toLowerCase()}');
-  List<ExpenseRecord> get _jobExpenses => _availableExpenses.where((item) =>
+  String _clientKey(ExpenseRecord item) => item.clientName?.trim().isNotEmpty == true
+      ? 'client:${item.clientName!.trim().toLowerCase()}' : 'unassigned';
+  List<ExpenseRecord> get _clientExpenses => _availableExpenses.where((item) =>
+      _selectedClientKey == null || _clientKey(item) == _selectedClientKey).toList();
+  List<ExpenseRecord> get _jobExpenses => _clientExpenses.where((item) =>
       _selectedJobId == null || _projectId(item) == _selectedJobId).toList();
 
   // Compare calendar days; both endpoints are inclusive.
@@ -215,7 +225,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
   Future<void> _selectJob() async {
     final jobs = <String, String>{};
-    for (final item in _availableExpenses) {
+    for (final item in _clientExpenses) {
       jobs.putIfAbsent(_projectId(item), () =>
           item.job.trim().isEmpty ? AppStrings.of(context).tr('Unassigned') : item.job.trim());
     }
@@ -254,6 +264,57 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     );
     if (selected == null || !mounted) return;
     setState(() { _selectedJobId = selected == 'all' ? null : selected; _selectedGroup = null; });
+  }
+
+  Future<void> _selectClient() async {
+    final clients = <String, String>{};
+    for (final item in _availableExpenses) {
+      clients.putIfAbsent(_clientKey(item), () =>
+        item.clientName?.trim().isNotEmpty == true
+            ? item.clientName!.trim() : AppStrings.of(context).tr('Unassigned'));
+    }
+    final entries = clients.entries.toList()
+      ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
+    var query = '';
+    final selected = await showSign2DigitalBottomSheet<String>(
+      context: context,
+      builder: (sheet) => StatefulBuilder(builder: (sheet, updateSheet) =>
+        SafeArea(child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.65),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const ListTile(title: LocalizedUiText('Select Client')),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                key: const Key('expense-client-search'),
+                decoration: InputDecoration(
+                  hintText: AppStrings.of(sheet).tr('Search clients'),
+                  prefixIcon: const Icon(Icons.search)),
+                onChanged: (value) => updateSheet(() => query = value.toLowerCase().trim()),
+              )),
+            Flexible(child: ListView(shrinkWrap: true, children: [
+              if (query.isEmpty)
+                ListTile(key: const Key('expense-client-all'),
+                  title: const LocalizedUiText('All Clients'),
+                  onTap: () => Navigator.of(sheet).pop('all')),
+              for (final entry in entries)
+                if (entry.value.toLowerCase().contains(query))
+                  ListTile(key: Key('expense-client-${entry.key}'),
+                    title: Text(entry.value),
+                    onTap: () => Navigator.of(sheet).pop(entry.key)),
+            ])),
+          ]),
+        )),
+      ),
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      _selectedClientKey = selected == 'all' ? null : selected;
+      if (_selectedJobId != null &&
+          !_clientExpenses.any((item) => _projectId(item) == _selectedJobId)) {
+        _selectedJobId = null;
+      }
+      _selectedGroup = null;
+    });
   }
 
   Future<void> _selectYear() async {
@@ -314,6 +375,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         ExpenseSort.highest => b.amount.compareTo(a.amount),
         ExpenseSort.lowest => a.amount.compareTo(b.amount),
         ExpenseSort.jobName => a.job.toLowerCase().compareTo(b.job.toLowerCase()),
+        ExpenseSort.clientName => (a.clientName ?? '').toLowerCase()
+            .compareTo((b.clientName ?? '').toLowerCase()),
       };
       return result == 0 ? a.id.compareTo(b.id) : result;
     });
@@ -436,6 +499,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         : _jobExpenses.isEmpty ? AppStrings.of(context).tr('Unassigned')
         : _jobExpenses.first.job.trim().isEmpty
             ? AppStrings.of(context).tr('Unassigned') : _jobExpenses.first.job.trim();
+    final clientName = _selectedClientKey == null ? AppStrings.of(context).tr('All Clients')
+        : _clientExpenses.isEmpty ? AppStrings.of(context).tr('Unassigned')
+        : _clientExpenses.first.clientName?.trim().isNotEmpty == true
+            ? _clientExpenses.first.clientName!.trim() : AppStrings.of(context).tr('Unassigned');
     final range = _dateRange;
     final groups = <String,List<ExpenseRecord>>{};
     for (final item in scoped) {
@@ -501,6 +568,14 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             icon: const Icon(Icons.date_range_outlined, size: 16),
             label: LocalizedUiText(range == null ? 'Select date range' : 'Change dates'),
           ),
+          if (widget.jobId == null)
+            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 240),
+              child: OutlinedButton.icon(
+                key: const Key('expense-client-picker'),
+                onPressed: _selectClient,
+                icon: const Icon(Icons.person_outline, size: 16),
+                label: Text(clientName, maxLines: 1, overflow: TextOverflow.ellipsis),
+              )),
           if (widget.jobId == null)
             ConstrainedBox(constraints: const BoxConstraints(maxWidth: 240),
               child: OutlinedButton.icon(

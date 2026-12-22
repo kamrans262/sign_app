@@ -15,10 +15,12 @@ class _Repository extends ExpenseRepository {
 }
 
 ExpenseRecord _expense(String id, DateTime date, double amount, String? jobId,
-    {ExpenseCategory category = ExpenseCategory.fuel, String job = ''}) => ExpenseRecord(
+    {ExpenseCategory category = ExpenseCategory.fuel, String job = '',
+      String? clientName}) => ExpenseRecord(
   id: id, category: category, title: category.label,
   job: job, report: '', amount: amount, date: date,
   status: ExpenseStatus.approved, jobId: jobId, supplier: 'Supplier A',
+  clientName: clientName,
 );
 
 void main() {
@@ -32,9 +34,12 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final year = DateTime.now().year;
     await tester.pumpWidget(MaterialApp(home: ExpensesScreen(repository: _Repository([
-      _expense('old', DateTime(year - 1, 12, 31), 50, '1', job: 'Alpha'),
-      _expense('alpha', DateTime(year, 1, 1), 10, '1', job: 'Alpha'),
-      _expense('beta', DateTime(year, 6, 1), 20, '2', job: 'Beta'),
+      _expense('old', DateTime(year - 1, 12, 31), 50, '1',
+        job: 'Alpha', clientName: 'Alice'),
+      _expense('alpha', DateTime(year, 1, 1), 10, '1',
+        job: 'Alpha', clientName: 'Alice'),
+      _expense('beta', DateTime(year, 6, 1), 20, '2',
+        job: 'Beta', clientName: 'Bob'),
     ]))));
     await tester.pumpAndSettle();
     final total = find.byKey(const Key('job-expense-overall-total'));
@@ -42,6 +47,21 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const Key('expense-total-period'))).data,
       'This year $year');
     expect(find.byKey(const Key('expense-card-old')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('expense-client-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('expense-client-search')), 'ali');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('expense-client-client:alice')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(total).data, 'CHF 10.00');
+    expect(find.byKey(const Key('expense-card-beta')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('expense-client-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('expense-client-all')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(total).data, 'CHF 30.00');
 
     await tester.tap(find.byKey(const Key('expense-project-picker')));
     await tester.pumpAndSettle();
@@ -73,6 +93,15 @@ void main() {
     await tester.tap(find.byKey(const Key('expense-sort-jobName')));
     await tester.pumpAndSettle();
     expect(find.text('Project name'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('expenses-sort')));
+    await tester.tap(find.descendant(
+      of: find.byKey(const Key('expenses-sort')),
+      matching: find.byType(InkWell)));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('expense-sort-clientName')));
+    await tester.tap(find.byKey(const Key('expense-sort-clientName')));
+    await tester.pumpAndSettle();
+    expect(find.text('Client name'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

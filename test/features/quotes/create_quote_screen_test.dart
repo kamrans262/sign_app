@@ -152,7 +152,7 @@ void main() {
   });
 
   testWidgets(
-    'Voice card opens the shared popup immediately and cancel works',
+    'Voice card opens ready and does not record until Play is tapped',
     (tester) async {
       final recorder = _FakeRecorder();
       await tester.pumpWidget(
@@ -164,14 +164,34 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.byType(AiVoiceFlowDialog), findsOneWidget);
-      expect(recorder.starts, 1);
+      expect(recorder.starts, 0);
       expect(find.text('Record Quote Details'), findsOneWidget);
+      expect(find.text('Ready to record'), findsOneWidget);
+      expect(find.byKey(const Key('voice-save')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('voice-start-recording')));
+      await tester.pump();
+      expect(recorder.starts, 1);
+      expect(find.text('● Recording'), findsOneWidget);
       await tester.tap(find.byKey(const Key('voice-cancel')));
       await tester.pumpAndSettle();
       expect(recorder.cancels, 1);
       expect(find.byType(AiVoiceFlowDialog), findsNothing);
     },
   );
+
+  testWidgets('Cancelling quote dictation before Play never touches the recorder',
+      (tester) async {
+    final recorder = _FakeRecorder();
+    await tester.pumpWidget(MaterialApp(
+      home: CreateQuoteScreen(voiceRecorderFactory: () => recorder)));
+    await tester.tap(find.byKey(const Key('quote-method-voice')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ready to record'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('voice-cancel')));
+    await tester.pumpAndSettle();
+    expect(recorder.starts, 0);
+    expect(recorder.cancels, 0);
+  });
 
   testWidgets(
     'Save preserves captured audio without pretending a quote exists',
@@ -189,6 +209,9 @@ void main() {
       await tester.tap(find.byKey(const Key('quote-method-voice')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
+      expect(recorder.starts, 0);
+      await tester.tap(find.byKey(const Key('voice-start-recording')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('voice-save')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 220));

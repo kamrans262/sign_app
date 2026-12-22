@@ -307,6 +307,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
           // Quote extraction starts after recording in Create Quote.
           extraction: OpenAiVoiceJobExtractionService(),
           recordingTitle: 'Record Quote Details',
+          autoStart: false,
           onQuoteAudioSaved: (path) {
             recordingSaved = true;
             if (mounted) {
