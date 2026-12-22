@@ -383,25 +383,226 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     return list;
   }
 
-  Future<void> _selectSort() async {
-    final choice = await showSign2DigitalBottomSheet<ExpenseSort>(
+
+  Future<void> _openFilterSort() async {
+    DateTimeRange? period = _dateRange;
+    String? client = _selectedClientKey;
+    String? project = _selectedJobId;
+    ExpenseSort sort = _sort;
+    String clientQuery = '';
+    String projectQuery = '';
+    final available = _availableExpenses;
+    final clientOptions = <String, String>{};
+    for (final item in available) {
+      clientOptions.putIfAbsent(_clientKey(item), () =>
+          item.clientName?.trim().isNotEmpty == true
+              ? item.clientName!.trim() : AppStrings.of(context).tr('Unassigned'));
+    }
+    final clients = clientOptions.entries.toList()
+      ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
+    final years = <int>{DateTime.now().year,
+      for (final item in available) item.date.year}.toList()
+        ..sort((a, b) => b.compareTo(a));
+    DateTimeRange yearRange(int year) => DateTimeRange(
+      start: DateTime(year), end: DateTime(year, 12, 31));
+    String periodLabel(DateTimeRange? value) {
+      if (value == null) return 'All time';
+      if (_wholeYear(value)) return value.start.year.toString();
+      return _rangeLabel(value);
+    }
+    final applied = await showSign2DigitalBottomSheet<bool>(
       context: context,
-      builder: (sheet) => SafeArea(child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const ListTile(title: LocalizedUiText('Sort By')),
-          for (final sort in ExpenseSort.values)
+      isScrollControlled: true,
+      allowExpandedHeight: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, update) {
+          final names = <String, String>{};
+          for (final item in available) {
+            if (client != null && _clientKey(item) != client) continue;
+            names.putIfAbsent(_projectId(item), () =>
+                item.job.trim().isEmpty ? 'Unassigned' : item.job.trim());
+          }
+          final jobs = names.entries.toList()
+            ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
+          Widget option(String key, String label, bool selected, VoidCallback onTap) =>
             ListTile(
-              key: Key('expense-sort-${sort.name}'),
-              title: Text(AppStrings.of(sheet).tr(sort.label)),
-              trailing: _sort == sort
-                  ? const Icon(Icons.check, color: AppColors.primary) : null,
-              onTap: () => Navigator.of(sheet).pop(sort),
-            ),
-        ],
-      )),
+              key: Key(key),
+              dense: true,
+              title: Text(AppStrings.of(sheet).tr(label)),
+              trailing: selected ? const Icon(Icons.check_circle, color: AppColors.primary) : null,
+              onTap: onTap,
+            );
+          Widget heading(String label, String value, IconData icon) => Row(children: [
+            Icon(icon, color: AppColors.primary, size: 20),
+            const SizedBox(width: 10),
+            Expanded(child: Text(AppStrings.of(sheet).tr(label),
+              style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.dark))),
+            Flexible(child: Text(value, textAlign: TextAlign.right,
+              maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, color: AppColors.primary))),
+          ]);
+          final periodYear = period != null && _wholeYear(period!)
+              ? period!.start.year : null;
+          return SafeArea(child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.85),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Padding(padding: const EdgeInsets.fromLTRB(20, 10, 10, 6),
+                child: Row(children: [
+                  Expanded(child: Text(AppStrings.of(sheet).tr('Filter & Sort'),
+                    style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700,
+                      color: AppColors.dark))),
+                  IconButton(onPressed: () => Navigator.of(sheet).pop(false),
+                    icon: const Icon(Icons.close)),
+                ])),
+              const Divider(height: 1),
+              Flexible(child: ListView(
+                key: const Key('expense-filter-sort-list'),
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+                children: [
+                  ExpansionTile(
+                    key: const Key('expense-filter-period-section'),
+                    title: heading('Period', periodLabel(period),
+                      Icons.calendar_month_outlined),
+                    children: [
+                      option('expense-period-this-year', 'This year',
+                        periodYear == DateTime.now().year,
+                        () => update(() => period = yearRange(DateTime.now().year))),
+                      option('expense-period-last-year', 'Last year',
+                        periodYear == DateTime.now().year - 1,
+                        () => update(() => period = yearRange(DateTime.now().year - 1))),
+                      option('expense-period-all-time', 'All time', period == null,
+                        () => update(() => period = null)),
+                      for (final year in years)
+                        if (year != DateTime.now().year &&
+                            year != DateTime.now().year - 1)
+                          option('expense-year-' + year.toString(), year.toString(),
+                            periodYear == year,
+                            () => update(() => period = yearRange(year))),
+                      ListTile(
+                        key: const Key('expense-date-range-picker'),
+                        title: Text(AppStrings.of(sheet).tr('Custom dates')),
+                        trailing: const Icon(Icons.date_range_outlined, color: AppColors.primary),
+                        onTap: () async {
+                          var first = DateTime(2000), last = DateTime(2100, 12, 31);
+                          DateTime? newest;
+                          for (final item in available) {
+                            final day = DateUtils.dateOnly(item.date);
+                            if (day.isBefore(first)) first = day;
+                            if (day.isAfter(last)) last = day;
+                            if (newest == null || day.isAfter(newest)) newest = day;
+                          }
+                          final selected = await showDialog<DateTimeRange>(
+                            context: sheet,
+                            builder: (_) => ExpenseDateRangeDialog(
+                              firstDate: first, lastDate: last,
+                              initialMonth: newest,
+                              initialRange: period != null && !_wholeYear(period!)
+                                  ? period : null));
+                          if (selected != null && sheet.mounted) {
+                            update(() => period = selected);
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  if (widget.jobId == null) ...[
+                    ExpansionTile(
+                      key: const Key('expense-filter-client-section'),
+                      title: heading('Client', client == null ? 'All Clients'
+                        : clientOptions[client] ?? 'Unassigned', Icons.person_outline),
+                      children: [
+                        Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: TextField(
+                            key: const Key('expense-client-search'),
+                            decoration: InputDecoration(
+                              hintText: AppStrings.of(sheet).tr('Search clients'),
+                              prefixIcon: const Icon(Icons.search)),
+                            onChanged: (value) => update(() =>
+                                clientQuery = value.toLowerCase().trim()))),
+                        option('expense-client-all', 'All Clients', client == null,
+                          () => update(() => client = null)),
+                        for (final entry in clients)
+                          if (entry.value.toLowerCase().contains(clientQuery))
+                            option('expense-client-' + entry.key, entry.value,
+                              client == entry.key, () => update(() {
+                                client = entry.key;
+                                if (project != null && !available.any((item) =>
+                                    _clientKey(item) == client &&
+                                    _projectId(item) == project)) project = null;
+                              })),
+                      ],
+                    ),
+                    ExpansionTile(
+                      key: const Key('expense-filter-project-section'),
+                      title: heading('Project', project == null ? 'All Projects'
+                        : names[project] ?? 'All Projects', Icons.work_outline),
+                      children: [
+                        Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: TextField(
+                            key: const Key('expense-project-search'),
+                            decoration: InputDecoration(
+                              hintText: AppStrings.of(sheet).tr('Search projects'),
+                              prefixIcon: const Icon(Icons.search)),
+                            onChanged: (value) => update(() =>
+                                projectQuery = value.toLowerCase().trim()))),
+                        option('expense-project-all', 'All Projects', project == null,
+                          () => update(() => project = null)),
+                        for (final entry in jobs)
+                          if (entry.value.toLowerCase().contains(projectQuery))
+                            option('expense-project-' + entry.key, entry.value,
+                              project == entry.key,
+                              () => update(() => project = entry.key)),
+                      ],
+                    ),
+                  ],
+                  ExpansionTile(
+                    key: const Key('expense-filter-sort-section'),
+                    title: heading('Sort By', AppStrings.of(sheet).tr(sort.label),
+                      Icons.sort),
+                    children: [
+                      for (final choice in ExpenseSort.values)
+                        option('expense-sort-' + choice.name, choice.label,
+                          choice == sort, () => update(() => sort = choice)),
+                    ],
+                  ),
+                ],
+              )),
+              const Divider(height: 1),
+              Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                child: Row(children: [
+                  Expanded(child: OutlinedButton(
+                    key: const Key('expense-reset-filters'),
+                    onPressed: () => update(() {
+                      period = yearRange(DateTime.now().year);
+                      client = null;
+                      project = null;
+                      sort = ExpenseSort.newest;
+                      clientQuery = '';
+                      projectQuery = '';
+                    }),
+                    child: Text(AppStrings.of(sheet).tr('Reset Filters')))),
+                  const SizedBox(width: 12),
+                  Expanded(child: ElevatedButton(
+                    key: const Key('expense-apply-filters'),
+                    onPressed: () => Navigator.of(sheet).pop(true),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: AppColors.white),
+                    child: Text(AppStrings.of(sheet).tr('Apply Filters')))),
+                ])),
+            ]),
+          ));
+        },
+      ),
     );
-    if (choice != null && mounted) setState(() => _sort = choice);
+    if (applied != true || !mounted) return;
+    setState(() {
+      _dateRange = period;
+      _selectedClientKey = client;
+      _selectedJobId = project;
+      _sort = sort;
+      _selectedGroup = null;
+    });
   }
 
   Future<void> _open(ExpenseRecord expense) async {
@@ -495,15 +696,6 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     final scoped = _periodExpenses;
     final total = _sumMinor(_visible);
     final scopedTotal = _sumMinor(scoped);
-    final projectName = _selectedJobId == null ? AppStrings.of(context).tr('All Projects')
-        : _jobExpenses.isEmpty ? AppStrings.of(context).tr('Unassigned')
-        : _jobExpenses.first.job.trim().isEmpty
-            ? AppStrings.of(context).tr('Unassigned') : _jobExpenses.first.job.trim();
-    final clientName = _selectedClientKey == null ? AppStrings.of(context).tr('All Clients')
-        : _clientExpenses.isEmpty ? AppStrings.of(context).tr('Unassigned')
-        : _clientExpenses.first.clientName?.trim().isNotEmpty == true
-            ? _clientExpenses.first.clientName!.trim() : AppStrings.of(context).tr('Unassigned');
-    final range = _dateRange;
     final groups = <String,List<ExpenseRecord>>{};
     for (final item in scoped) {
       groups.putIfAbsent(_groupKey(item), () => []).add(item);
@@ -555,50 +747,6 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           ])),
         ]),
         const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 6, children: [
-          OutlinedButton.icon(
-            key: const Key('expense-period-picker'),
-            onPressed: _selectPeriod,
-            icon: const Icon(Icons.calendar_month_outlined, size: 16),
-            label: const LocalizedUiText('Period'),
-          ),
-          OutlinedButton.icon(
-            key: const Key('expense-date-range-picker'),
-            onPressed: _selectDateRange,
-            icon: const Icon(Icons.date_range_outlined, size: 16),
-            label: LocalizedUiText(range == null ? 'Select date range' : 'Change dates'),
-          ),
-          if (widget.jobId == null)
-            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 240),
-              child: OutlinedButton.icon(
-                key: const Key('expense-client-picker'),
-                onPressed: _selectClient,
-                icon: const Icon(Icons.person_outline, size: 16),
-                label: Text(clientName, maxLines: 1, overflow: TextOverflow.ellipsis),
-              )),
-          if (widget.jobId == null)
-            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 240),
-              child: OutlinedButton.icon(
-              key: const Key('expense-project-picker'),
-              onPressed: _selectJob,
-              icon: const Icon(Icons.work_outline, size: 16),
-              label: Text(projectName, maxLines: 1, overflow: TextOverflow.ellipsis),
-            )),
-        ]),
-        if (range != null && !_wholeYear(range)) ...[
-          const SizedBox(height: 12),
-          Row(children: [
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(_rangeLabel(range), key: const Key('expense-date-range-label'),
-                style: const TextStyle(fontFamily: 'Inter', fontSize: 13,
-                  color: AppColors.primary)),
-            ])),
-            IconButton(key: const Key('expense-clear-date-range'),
-              tooltip: AppStrings.of(context).tr('Clear filter'),
-              onPressed: () => setState(() => _dateRange = null),
-              icon: const Icon(Icons.close, color: AppColors.primary)),
-          ]),
-        ],
         if (selected != null && selected.isNotEmpty) ...[
           const SizedBox(height: 12),
           Row(children: [
@@ -688,9 +836,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
   Widget _sortControl() => Sign2DigitalListSortControl(
     key: const Key('expenses-sort'),
-    value: _sort.label,
+    value: 'Filter & Sort',
     valueKey: const Key('expenses-sort-value'),
-    onTap: _selectSort,
+    onTap: _openFilterSort,
   );
 
   Widget _card(ExpenseRecord record) => Sign2DigitalEntryListCard(
