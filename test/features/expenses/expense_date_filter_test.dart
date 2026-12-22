@@ -64,8 +64,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(total).data, 'CHF 50.00');
     expect(find.byKey(const Key('expense-card-old')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('expenses-sort')));
+    await tester.ensureVisible(find.byKey(const Key('expenses-sort')));
+    await tester.tap(find.descendant(
+      of: find.byKey(const Key('expenses-sort')),
+      matching: find.byType(InkWell)));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('expense-sort-jobName')));
     await tester.tap(find.byKey(const Key('expense-sort-jobName')));
     await tester.pumpAndSettle();
     expect(find.text('Project name'), findsOneWidget);

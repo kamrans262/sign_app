@@ -92,6 +92,7 @@ void main() {
     expect(find.byKey(const Key('expense-card-two')), findsNothing);
     expect(find.byKey(const Key('expense-card-unrelated')), findsNothing);
     expect(find.byKey(const Key('expense-card-one')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('expense-clear-breakdown-filter')));
     await tester.tap(find.byKey(const Key('expense-clear-breakdown-filter')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('expense-selected-total')), findsNothing);
@@ -191,6 +192,8 @@ void main() {
     await tester.tap(find.byKey(const Key('details-tab-2')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('expense-card-newer')), findsNothing);
+    await tester.scrollUntilVisible(find.byKey(const Key('expense-card-older')),
+      160, scrollable: scroll);
     expect(find.byKey(const Key('expense-card-older')), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('expenses-sort')));
     await tester.pump();
@@ -204,9 +207,12 @@ void main() {
     expect(find.text('Amount (highest)'), findsOneWidget);
     final middle = find.byKey(const Key('expense-card-middle'));
     final older = find.byKey(const Key('expense-card-older'));
+    await tester.scrollUntilVisible(older, 160, scrollable: scroll);
     expect(tester.getTopLeft(middle).dy, lessThan(tester.getTopLeft(older).dy));
     await tester.tap(find.byKey(const Key('details-tab-0')));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const Key('expense-card-newer')),
+      -160, scrollable: scroll);
     expect(find.byKey(const Key('expense-card-newer')), findsOneWidget);
     expect(scroll, findsOneWidget);
     expect(tester.takeException(), isNull);
