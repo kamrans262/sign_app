@@ -12,7 +12,6 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/sign2digital_bottom_navigation_bar.dart';
 import '../../../../core/widgets/sign2digital_dashboard_header.dart';
 import '../../../../core/widgets/sign2digital_entry_list_card.dart';
-import '../../../../core/widgets/sign2digital_list_sort_control.dart';
 import '../../../clients/presentation/widgets/sign2digital_details_tabs.dart';
 import '../../data/demo_expense_repository.dart';
 import '../../data/remote_expense_repository.dart';
@@ -834,11 +833,27 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     );
   }
 
-  Widget _sortControl() => Sign2DigitalListSortControl(
-    key: const Key('expenses-sort'),
-    value: 'Filter & Sort',
-    valueKey: const Key('expenses-sort-value'),
-    onTap: _openFilterSort,
+  Widget _sortControl() => Align(
+    alignment: Alignment.centerLeft,
+    child: InkWell(
+      key: const Key('expenses-sort'),
+      onTap: _openFilterSort,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.tune_rounded, color: AppColors.primary, size: 21),
+          const SizedBox(width: 8),
+          Text(AppStrings.of(context).tr('Filter & Sort'),
+            key: const Key('expenses-sort-value'),
+            style: const TextStyle(fontFamily: 'Inter', fontSize: 16,
+              fontWeight: FontWeight.w600, color: AppColors.primary)),
+          const SizedBox(width: 6),
+          const Icon(Icons.keyboard_arrow_down_rounded,
+            color: AppColors.primary),
+        ]),
+      ),
+    ),
   );
 
   Widget _card(ExpenseRecord record) => Sign2DigitalEntryListCard(
