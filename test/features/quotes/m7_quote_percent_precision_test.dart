@@ -2,6 +2,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sign2digital/features/quotes/domain/quote_review_models.dart';
 
 void main() {
+  test('Swiss comma prices retain cents for VAT calculation', () {
+    expect(parseQuoteMinorUnits('120,00'), 12000);
+    expect(parseQuoteMinorUnits('1’200,50'), 120050);
+    expect(parseQuoteMinorUnits('1,200.50'), 120050);
+    final draft = QuoteReviewDraft(
+      id: 'swiss-price', date: DateTime(2026, 12, 22),
+      vatBasisPoints: 810, items: [
+        QuoteReviewWorkItem(id: 'item', title: 'Work', description: '',
+            quantity: '1', unitPrice: '120,00'),
+      ],
+    );
+    expect(draft.vatMinor, 972);
+    expect(draft.totalMinor, 12972);
+  });
   test('VAT and deposit percentages round-trip through review edit text', () {
     for (final basisPoints in <int>[0, 5, 100, 125, 800, 810, 825, 1000, 10000]) {
       final display = quotePercentText(basisPoints);

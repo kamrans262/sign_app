@@ -15,22 +15,70 @@ class _Repository extends ExpenseRepository {
 }
 
 ExpenseRecord _expense(String id, DateTime date, double amount, String? jobId,
-    {ExpenseCategory category = ExpenseCategory.fuel}) => ExpenseRecord(
+    {ExpenseCategory category = ExpenseCategory.fuel, String job = ''}) => ExpenseRecord(
   id: id, category: category, title: category.label,
-  job: '', report: '', amount: amount, date: date,
+  job: job, report: '', amount: amount, date: date,
   status: ExpenseStatus.approved, jobId: jobId, supplier: 'Supplier A',
 );
 
 void main() {
   setUpAll(() async => initializeDateFormatting());
 
-  testWidgets('calendar filters inclusive dates, preserves all-time total and job scope',
+  testWidgets('current year, prior year and project selection keep history',
       (tester) async {
     tester.view.physicalSize = const Size(430, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(MaterialApp(home: ExpensesScreen(
+    final year = DateTime.now().year;
+    await tester.pumpWidget(MaterialApp(home: ExpensesScreen(repository: _Repository([
+      _expense('old', DateTime(year - 1, 12, 31), 50, '1', job: 'Alpha'),
+      _expense('alpha', DateTime(year, 1, 1), 10, '1', job: 'Alpha'),
+      _expense('beta', DateTime(year, 6, 1), 20, '2', job: 'Beta'),
+    ]))));
+    await tester.pumpAndSettle();
+    final total = find.byKey(const Key('job-expense-overall-total'));
+    expect(tester.widget<Text>(total).data, 'CHF 30.00');
+    expect(tester.widget<Text>(find.byKey(const Key('expense-total-period'))).data,
+      'This year $year');
+    expect(find.byKey(const Key('expense-card-old')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('expense-project-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('expense-project-search')), 'beta');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('expense-project-2')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(total).data, 'CHF 20.00');
+    expect(find.byKey(const Key('expense-card-alpha')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('expense-period-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('expense-period-last-year')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(total).data, 'CHF 0.00');
+
+    await tester.tap(find.byKey(const Key('expense-project-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('expense-project-all')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(total).data, 'CHF 50.00');
+    expect(find.byKey(const Key('expense-card-old')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('expenses-sort')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('expense-sort-jobName')));
+    await tester.pumpAndSettle();
+    expect(find.text('Project name'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('calendar filters inclusive dates and updates the displayed job total',
+      (tester) async {
+    tester.view.physicalSize = const Size(430, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(home: ExpensesScreen(initialPeriod: ExpensePeriod.allTime,
       jobId: '7', repository: _Repository([
         _expense('before', DateTime(2026, 12, 10, 23, 59), 5, '7'),
         _expense('start', DateTime(2026, 12, 11), 10, '7'),
@@ -46,7 +94,6 @@ void main() {
     final tabs = find.byKey(const Key('expense-breakdown-tabs'));
     final picker = find.byKey(const Key('expense-date-range-picker'));
     final total = find.byKey(const Key('job-expense-overall-total'));
-    final periodTotal = find.byKey(const Key('expense-date-range-total'));
     final clear = find.byKey(const Key('expense-clear-date-range'));
     await tester.tap(toggle);
     await tester.pumpAndSettle();
@@ -78,8 +125,7 @@ void main() {
     }
 
     await choose(DateTimeRange(start: DateTime(2026, 12, 11), end: DateTime(2026, 12, 12)));
-    expect(tester.widget<Text>(total).data, 'CHF 75.00');
-    expect(tester.widget<Text>(periodTotal).data, 'CHF 30.00');
+    expect(tester.widget<Text>(total).data, 'CHF 30.00');
     expect(find.byKey(const ValueKey('expense-breakdown-group-2026-12-10')), findsNothing);
     expect(find.byKey(const ValueKey('expense-breakdown-group-2026-12-13')), findsNothing);
     expect(find.byKey(const ValueKey('expense-breakdown-group-2026-12-11')), findsOneWidget);
@@ -88,7 +134,7 @@ void main() {
     await tester.ensureVisible(tabs);
     await tester.tap(find.descendant(of: tabs, matching: find.text('Category')));
     await tester.pumpAndSettle();
-    expect(tester.widget<Text>(periodTotal).data, 'CHF 30.00');
+    expect(tester.widget<Text>(total).data, 'CHF 30.00');
     final tools = find.byKey(const ValueKey('expense-breakdown-group-tools:'));
     expect(find.descendant(of: tools, matching: find.text('CHF 20.00')), findsOneWidget);
     await tester.ensureVisible(tabs);
@@ -97,11 +143,11 @@ void main() {
 
     // Cancelling preserves the previous range.
     await choose(null);
-    expect(tester.widget<Text>(periodTotal).data, 'CHF 30.00');
+    expect(tester.widget<Text>(total).data, 'CHF 30.00');
 
     // Single-day filtering still includes an expense late that evening.
     await choose(DateTimeRange(start: DateTime(2026, 12, 12), end: DateTime(2026, 12, 12)));
-    expect(tester.widget<Text>(periodTotal).data, 'CHF 20.00');
+    expect(tester.widget<Text>(total).data, 'CHF 20.00');
     await tester.ensureVisible(toggle);
     await tester.tap(toggle);
     await tester.pumpAndSettle();
@@ -111,7 +157,6 @@ void main() {
 
     await tester.tap(clear);
     await tester.pumpAndSettle();
-    expect(periodTotal, findsNothing);
     expect(tester.widget<Text>(total).data, 'CHF 75.00');
     expect(find.byKey(const Key('expense-card-after')), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -123,7 +168,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(MaterialApp(home: ExpensesScreen(repository: _Repository([
+    await tester.pumpWidget(MaterialApp(home: ExpensesScreen(initialPeriod: ExpensePeriod.allTime, repository: _Repository([
       _expense('unlinked', DateTime(2026, 12, 12), 20, null),
     ]))));
     await tester.pumpAndSettle();
@@ -144,7 +189,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('expense-calendar-apply')));
     await tester.pumpAndSettle();
-    expect(tester.widget<Text>(find.byKey(const Key('expense-date-range-total'))).data, 'CHF 0.00');
+    expect(tester.widget<Text>(find.byKey(const Key('job-expense-overall-total'))).data, 'CHF 0.00');
     expect(find.text('No expenses in this date range'), findsWidgets);
     expect(find.byKey(const Key('expense-card-unlinked')), findsNothing);
     await tester.ensureVisible(find.byKey(const Key('expense-clear-date-range')));

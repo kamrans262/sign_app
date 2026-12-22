@@ -242,6 +242,17 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       throw const SignApiException('Company changed while saving the quote.');
     }
     _draft.flushPendingPhotos();
+    if (_draft.items.isEmpty) {
+      throw FormatException(AppStrings.of(context).tr(
+        'Add at least one work item before saving.'));
+    }
+    for (var i = 0; i < _draft.items.length; i++) {
+      if (_draft.items[i].title.trim().isEmpty) {
+        setState(() => _itemsExpanded = true);
+        throw FormatException(AppStrings.of(context).format(
+          'Item {number}: enter a title before saving.', {'number': i + 1}));
+      }
+    }
     if (_draft.pendingPhotos.isNotEmpty) {
       // The current server contract stores photos on work items only.
       throw const SignApiException('Add at least one work item.');
@@ -794,7 +805,8 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
         await _showSavedDocumentConfirmation(
           saved: _draft.copy(), approved: false);
       } catch (error) {
-        if (mounted) _notice('Could not save quote: $error');
+        if (mounted) _notice(error is FormatException
+            ? error.message : 'Could not save quote: $error');
       } finally {
         if (mounted) setState(() => _savingToServer = false);
       }
@@ -1212,7 +1224,10 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
               ? (_draft.items.isEmpty ? quoteMoney(0, _draft.currency) : AppStrings.of(context).format('{amount} (partial)', {'amount': quoteMoney(_draft.validSubtotalMinor, _draft.currency)}))
               : quoteMoney(_draft.subtotalMinor, _draft.currency)),
           _pricingRow((_draft.vatConfirmed || _draft.vatBasisPoints == 0) ? AppStrings.of(context).format('VAT ({rate}%)', {'rate': quotePercentText(_draft.vatBasisPoints)}) : 'VAT not specified — confirm rate',
-              quoteMoney(_draft.vatMinor, _draft.currency),
+              _draft.vatMinor == null && _draft.items.any((item) => item.totalMinor != null)
+                  ? AppStrings.of(context).format('{amount} (partial)', {'amount': quoteMoney(
+                      percentOfMinor(_draft.validSubtotalMinor, _draft.vatBasisPoints), _draft.currency)})
+                  : quoteMoney(_draft.vatMinor, _draft.currency),
               onTap: _frozenForSending || _savingToServer || _uploadingCompanyLogo
                   ? null : _pickQuoteVat),
           Container(
@@ -1224,7 +1239,12 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
                 fontFamily: 'Inter', fontSize: 18, fontWeight: FontWeight.w600,
                 color: AppColors.dark))),
               const SizedBox(width: 16),
-              Expanded(child: Text(quoteMoney(_draft.totalMinor, _draft.currency),
+              Expanded(child: Text(_draft.totalMinor == null &&
+                  _draft.items.any((item) => item.totalMinor != null)
+                    ? AppStrings.of(context).format('{amount} (partial)', {'amount': quoteMoney(
+                        _draft.validSubtotalMinor + percentOfMinor(_draft.validSubtotalMinor,
+                          _draft.vatBasisPoints), _draft.currency)})
+                    : quoteMoney(_draft.totalMinor, _draft.currency),
                 textAlign: TextAlign.right,
                 style: const TextStyle(fontFamily: 'Inter', fontSize: 18,
                   fontWeight: FontWeight.w600, color: AppColors.dark))),

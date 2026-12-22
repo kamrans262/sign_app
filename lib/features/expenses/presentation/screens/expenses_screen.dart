@@ -26,13 +26,15 @@ import 'expense_details_screen.dart';
 import '../widgets/sign2digital_expense_category_icon.dart';
 import '../widgets/expense_date_range_dialog.dart';
 
-enum _ExpenseGroup { category, supplier, date }
+enum _ExpenseGroup { category, supplier, date, job }
+enum ExpensePeriod { thisYear, allTime }
 
 enum ExpenseSort {
   newest('Date (newest)'),
   oldest('Date (oldest)'),
   highest('Amount (highest)'),
-  lowest('Amount (lowest)');
+  lowest('Amount (lowest)'),
+  jobName('Project name');
 
   const ExpenseSort(this.label);
   final String label;
@@ -43,12 +45,13 @@ class ExpensesScreen extends StatefulWidget {
     super.key, this.repository, this.onExpenseTap, this.onCreateExpense,
     this.onNavigationSelected, this.onNotificationTap, this.onProfileTap,
     this.selectedNavigationIndex = 4,
-    this.jobId, this.initialJob,
+    this.jobId, this.initialJob, this.initialPeriod = ExpensePeriod.thisYear,
   });
 
   final ExpenseRepository? repository;
   final String? jobId;
   final JobModel? initialJob;
+  final ExpensePeriod initialPeriod;
   final ValueChanged<ExpenseRecord>? onExpenseTap;
   final VoidCallback? onCreateExpense;
   final ValueChanged<int>? onNavigationSelected;
@@ -71,6 +74,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   _ExpenseGroup _group = _ExpenseGroup.category;
   String? _selectedGroup;
   DateTimeRange? _dateRange;
+  String? _selectedJobId;
 
   @override
   void initState() {
@@ -78,6 +82,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     _repository = widget.repository ?? (ActiveCompanySession.companyId == null &&
         !MobileAuthRepository.shared.isSignedIn
         ? const DemoExpenseRepository() : RemoteExpenseRepository.shared);
+    final year = DateTime.now().year;
+    if (widget.initialPeriod == ExpensePeriod.thisYear) {
+      _dateRange = DateTimeRange(
+        start: DateTime(year), end: DateTime(year, 12, 31));
+    }
     _load();
   }
 
@@ -88,6 +97,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       if (!mounted) return;
       setState(() {
         _all = records; _loading = false;
+        if (_selectedJobId != null &&
+            !_availableExpenses.any((item) => _projectId(item) == _selectedJobId)) {
+          _selectedJobId = null;
+        }
         if (_selectedGroup != null && !_periodExpenses.any((item) => _groupKey(item) == _selectedGroup)) {
           _selectedGroup = null;
         }
@@ -102,8 +115,12 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   }
 
   // The overview is scoped to the actual job ID, never a matching job title.
-  List<ExpenseRecord> get _jobExpenses => _all.where((item) =>
+  List<ExpenseRecord> get _availableExpenses => _all.where((item) =>
       widget.jobId == null || item.jobId == widget.jobId).toList();
+  String _projectId(ExpenseRecord item) => item.jobId ??
+      (item.job.trim().isEmpty ? 'unassigned' : 'name:${item.job.trim().toLowerCase()}');
+  List<ExpenseRecord> get _jobExpenses => _availableExpenses.where((item) =>
+      _selectedJobId == null || _projectId(item) == _selectedJobId).toList();
 
   // Compare calendar days; both endpoints are inclusive.
   List<ExpenseRecord> get _periodExpenses {
@@ -143,7 +160,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         builder: (_) => ExpenseDateRangeDialog(
           firstDate: first,
           lastDate: last,
-          initialRange: existing,
+          initialRange: existing != null && !_wholeYear(existing) ? existing : null,
           initialMonth: newest,
         ),
       ),
@@ -155,16 +172,135 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     });
   }
 
+  bool _wholeYear(DateTimeRange range) =>
+      range.start.month == 1 && range.start.day == 1 &&
+      range.end.year == range.start.year &&
+      range.end.month == 12 && range.end.day == 31;
+
+  void _setYear(int year) => setState(() {
+    _dateRange = DateTimeRange(
+      start: DateTime(year), end: DateTime(year, 12, 31));
+    _selectedGroup = null;
+  });
+
+  Future<void> _selectPeriod() async {
+    final choice = await showSign2DigitalBottomSheet<String>(
+      context: context,
+      builder: (sheet) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min,
+        children: [
+          const ListTile(title: LocalizedUiText('Period')),
+          for (final option in const ['This year', 'Last year', 'All time',
+              'Select year', 'Custom dates'])
+            ListTile(
+              key: Key('expense-period-${option.toLowerCase().replaceAll(' ', '-')}'),
+              title: LocalizedUiText(option),
+              onTap: () => Navigator.of(sheet).pop(option),
+            ),
+        ],
+      )),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'This year') {
+      _setYear(DateTime.now().year);
+    } else if (choice == 'Last year') {
+      _setYear(DateTime.now().year - 1);
+    } else if (choice == 'All time') {
+      setState(() { _dateRange = null; _selectedGroup = null; });
+    } else if (choice == 'Select year') {
+      await _selectYear();
+    } else if (choice == 'Custom dates') {
+      await _selectDateRange();
+    }
+  }
+
+  Future<void> _selectJob() async {
+    final jobs = <String, String>{};
+    for (final item in _availableExpenses) {
+      jobs.putIfAbsent(_projectId(item), () =>
+          item.job.trim().isEmpty ? AppStrings.of(context).tr('Unassigned') : item.job.trim());
+    }
+    final entries = jobs.entries.toList()
+      ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
+    var query = '';
+    final selected = await showSign2DigitalBottomSheet<String>(
+      context: context,
+      builder: (sheet) => StatefulBuilder(builder: (sheet, updateSheet) {
+        return SafeArea(child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.65),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const ListTile(title: LocalizedUiText('Select Project')),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                key: const Key('expense-project-search'),
+                decoration: InputDecoration(
+                  hintText: AppStrings.of(sheet).tr('Search projects'),
+                  prefixIcon: const Icon(Icons.search)),
+                onChanged: (value) => updateSheet(() => query = value.toLowerCase().trim()),
+              )),
+            Flexible(child: ListView(shrinkWrap: true, children: [
+              if (query.isEmpty)
+                ListTile(key: const Key('expense-project-all'),
+                  title: const LocalizedUiText('All Projects'),
+                  onTap: () => Navigator.of(sheet).pop('all')),
+              for (final entry in entries)
+                if (entry.value.toLowerCase().contains(query))
+                  ListTile(key: Key('expense-project-${entry.key}'),
+                    title: Text(entry.value),
+                    onTap: () => Navigator.of(sheet).pop(entry.key)),
+            ])),
+          ]),
+        ));
+      }),
+    );
+    if (selected == null || !mounted) return;
+    setState(() { _selectedJobId = selected == 'all' ? null : selected; _selectedGroup = null; });
+  }
+
+  Future<void> _selectYear() async {
+    final years = <int>{DateTime.now().year,
+      for (final expense in _jobExpenses) expense.date.year}.toList()
+      ..sort((a, b) => b.compareTo(a));
+    final year = await showSign2DigitalBottomSheet<int>(
+      context: context,
+      builder: (sheet) => SafeArea(child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.65),
+        child: ListView(shrinkWrap: true, children: [
+          const ListTile(title: LocalizedUiText('Select year')),
+          for (final value in years)
+            ListTile(
+              key: Key('expense-year-$value'),
+              title: Text('$value'),
+              onTap: () => Navigator.of(sheet).pop(value),
+            ),
+        ]),
+      )),
+    );
+    if (year == null || !mounted) return;
+    _setYear(year);
+  }
+
   String _rangeLabel(DateTimeRange range) {
     final start = AppDisplayFormats.longDate(context, range.start);
     if (DateUtils.isSameDay(range.start, range.end)) return start;
     return '$start – ${AppDisplayFormats.longDate(context, range.end)}';
   }
 
+  String _periodLabel() {
+    final range = _dateRange;
+    if (range == null) return AppStrings.of(context).tr('All time');
+    if (_wholeYear(range)) {
+      final name = range.start.year == DateTime.now().year ? 'This year'
+          : range.start.year == DateTime.now().year - 1 ? 'Last year' : 'Year';
+      return '${AppStrings.of(context).tr(name)} ${range.start.year}';
+    }
+    return _rangeLabel(range);
+  }
+
   String _groupKey(ExpenseRecord item) => switch (_group) {
     _ExpenseGroup.category => '${item.category.name}:${item.category == ExpenseCategory.other ? item.customCategory.trim().toLowerCase() : ''}',
     _ExpenseGroup.supplier => item.supplier.trim().toLowerCase(),
     _ExpenseGroup.date => '${item.date.year.toString().padLeft(4,'0')}-${item.date.month.toString().padLeft(2,'0')}-${item.date.day.toString().padLeft(2,'0')}',
+    _ExpenseGroup.job => _projectId(item),
   };
 
   List<ExpenseRecord> get _visible {
@@ -177,6 +313,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         ExpenseSort.oldest => a.date.compareTo(b.date),
         ExpenseSort.highest => b.amount.compareTo(a.amount),
         ExpenseSort.lowest => a.amount.compareTo(b.amount),
+        ExpenseSort.jobName => a.job.toLowerCase().compareTo(b.job.toLowerCase()),
       };
       return result == 0 ? a.id.compareTo(b.id) : result;
     });
@@ -287,12 +424,18 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     _ExpenseGroup.supplier => item.supplier.trim().isEmpty
         ? AppStrings.of(context).tr('No supplier specified') : item.supplier.trim(),
     _ExpenseGroup.date => AppDisplayFormats.longDate(context, item.date),
+    _ExpenseGroup.job => item.job.trim().isEmpty
+        ? AppStrings.of(context).tr('Unassigned') : item.job.trim(),
   };
 
   Widget _expenseOverview() {
     final scoped = _periodExpenses;
-    final total = _sumMinor(scoped);
-    final overall = _sumMinor(_jobExpenses);
+    final total = _sumMinor(_visible);
+    final scopedTotal = _sumMinor(scoped);
+    final projectName = _selectedJobId == null ? AppStrings.of(context).tr('All Projects')
+        : _jobExpenses.isEmpty ? AppStrings.of(context).tr('Unassigned')
+        : _jobExpenses.first.job.trim().isEmpty
+            ? AppStrings.of(context).tr('Unassigned') : _jobExpenses.first.job.trim();
     final range = _dateRange;
     final groups = <String,List<ExpenseRecord>>{};
     for (final item in scoped) {
@@ -301,6 +444,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     final selected = groups[_selectedGroup];
     final entries = groups.entries.toList()..sort((a,b) {
       if (_group == _ExpenseGroup.date) return b.key.compareTo(a.key);
+      if (_group == _ExpenseGroup.job) {
+        return _groupLabel(a.value.first).toLowerCase()
+            .compareTo(_groupLabel(b.value.first).toLowerCase());
+      }
       final result = _sumMinor(b.value).compareTo(_sumMinor(a.value));
       return result == 0 ? a.key.compareTo(b.key) : result;
     });
@@ -332,22 +479,44 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               fontSize: 13, color: AppColors.secondaryText, fontWeight: FontWeight.w500)),
             const SizedBox(height: 4),
             FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
-              child: Text(_money(overall), key: const Key('job-expense-overall-total'),
+              child: Text(_money(total), key: const Key('job-expense-overall-total'),
                 style: const TextStyle(fontFamily: 'Inter', fontSize: 24,
                   color: AppColors.primary, fontWeight: FontWeight.w700))),
+            Text(_periodLabel(), key: const Key('expense-total-period'),
+              style: const TextStyle(fontFamily: 'Inter', fontSize: 12,
+                color: AppColors.secondaryText)),
           ])),
         ]),
-        if (range != null) ...[
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 6, children: [
+          OutlinedButton.icon(
+            key: const Key('expense-period-picker'),
+            onPressed: _selectPeriod,
+            icon: const Icon(Icons.calendar_month_outlined, size: 16),
+            label: const LocalizedUiText('Period'),
+          ),
+          OutlinedButton.icon(
+            key: const Key('expense-date-range-picker'),
+            onPressed: _selectDateRange,
+            icon: const Icon(Icons.date_range_outlined, size: 16),
+            label: LocalizedUiText(range == null ? 'Select date range' : 'Change dates'),
+          ),
+          if (widget.jobId == null)
+            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 240),
+              child: OutlinedButton.icon(
+              key: const Key('expense-project-picker'),
+              onPressed: _selectJob,
+              icon: const Icon(Icons.work_outline, size: 16),
+              label: Text(projectName, maxLines: 1, overflow: TextOverflow.ellipsis),
+            )),
+        ]),
+        if (range != null && !_wholeYear(range)) ...[
           const SizedBox(height: 12),
           Row(children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(_rangeLabel(range), key: const Key('expense-date-range-label'),
                 style: const TextStyle(fontFamily: 'Inter', fontSize: 13,
                   color: AppColors.primary)),
-              const LocalizedUiText('Filtered total', style: TextStyle(
-                fontFamily: 'Inter', fontSize: 12, color: AppColors.secondaryText)),
-              Text(_money(total), key: const Key('expense-date-range-total'),
-                style: amountStyle),
             ])),
             IconButton(key: const Key('expense-clear-date-range'),
               tooltip: AppStrings.of(context).tr('Clear filter'),
@@ -386,7 +555,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         if (_breakdownExpanded) ...[
           const SizedBox(height: 12),
           Sign2DigitalDetailsTabs(key: const Key('expense-breakdown-tabs'),
-            labels: const ['Category','Supplier','Date'], selectedIndex: _group.index,
+            labels: const ['Category','Supplier','Date','Job'], selectedIndex: _group.index,
             filledSelection: true, expandToWidth: true,
             onSelected: (index) => setState(() {
               if (_group.index != index) {
@@ -396,22 +565,6 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               }
             })),
           const SizedBox(height: 12),
-          if (_group == _ExpenseGroup.date) ...[
-            OutlinedButton.icon(
-              key: const Key('expense-date-range-picker'),
-              onPressed: _selectDateRange,
-              icon: const Icon(Icons.calendar_today_outlined, size: 18),
-              label: LocalizedUiText(range == null ? 'Select date range' : 'Change dates'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.primary,
-                side: const BorderSide(color: AppColors.primary),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                minimumSize: const Size(0, 44),
-                textStyle: const TextStyle(fontFamily: 'Inter',
-                  fontSize: 13, fontWeight: FontWeight.w600)),
-            ),
-            const SizedBox(height: 6),
-          ],
           if (entries.isEmpty)
             Padding(padding: const EdgeInsets.symmetric(vertical: 12),
               child: LocalizedUiText(range == null
@@ -448,7 +601,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     const SizedBox(height: 8),
                     ClipRRect(borderRadius: BorderRadius.circular(4),
                       child: LinearProgressIndicator(
-                        value: total > 0 ? (_sumMinor(entry.value) / total).clamp(0.0,1.0).toDouble() : 0.0,
+                        value: scopedTotal > 0 ? (_sumMinor(entry.value) / scopedTotal).clamp(0.0,1.0).toDouble() : 0.0,
                         minHeight: 5, color: AppColors.primary,
                         backgroundColor: DashboardColors.paleBlue)),
                   ]))))),

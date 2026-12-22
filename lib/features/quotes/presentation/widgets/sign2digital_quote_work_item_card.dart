@@ -157,6 +157,9 @@ class _Sign2DigitalQuoteWorkItemCardState extends State<Sign2DigitalQuoteWorkIte
                 isDense: true, contentPadding: EdgeInsets.zero,
                 border: InputBorder.none),
             ),
+            if (item.title.trim().isEmpty)
+              const LocalizedUiText('Title required', style: TextStyle(
+                fontSize: 12, color: Color(0xFFE6A23C))),
             const SizedBox(height: 5),
             TextFormField(
               key: ValueKey('quote-description-${item.id}'),

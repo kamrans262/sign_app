@@ -5,8 +5,18 @@ import 'quote_extraction_models.dart';
 
 /// All prices are integer minor currency units. No binary floating point money.
 int? parseQuoteMinorUnits(String input) {
-  final cleaned = input.trim().replaceAll(',', '').replaceAll('£', '')
-      .replaceAll(r'$', '').replaceAll('€', '').replaceAll('CHF', '').replaceAll('PKR', '').trim();
+  var cleaned = input.trim().replaceAll('£', '').replaceAll(r'$', '')
+      .replaceAll('€', '').replaceAll('CHF', '').replaceAll('PKR', '')
+      .replaceAll(' ', '').replaceAll('’', '').replaceAll("'", '').trim();
+  // Accept Swiss decimal commas as well as grouped English amounts.
+  if (cleaned.contains(',') && !cleaned.contains('.')) {
+    cleaned = RegExp(r'^\d{1,3}(,\d{3})+$').hasMatch(cleaned)
+        ? cleaned.replaceAll(',', '') : cleaned.replaceAll(',', '.');
+  } else if (cleaned.contains(',') && cleaned.contains('.')) {
+    cleaned = cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')
+        ? cleaned.replaceAll('.', '').replaceAll(',', '.')
+        : cleaned.replaceAll(',', '');
+  }
   if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(cleaned)) {
     return null;
   }

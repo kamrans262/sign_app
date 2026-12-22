@@ -69,7 +69,7 @@ void main() {
       example('unrelated', ExpenseStatus.approved, 900, DateTime(2026,12,13))
           .copyWith(jobId: '8', supplier: 'Shell'),
     ];
-    await tester.pumpWidget(MaterialApp(home: ExpensesScreen(
+    await tester.pumpWidget(MaterialApp(home: ExpensesScreen(initialPeriod: ExpensePeriod.allTime,
       jobId: '7', repository: _StubRepository(records))));
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const Key('job-expense-overall-total'))).data,
@@ -128,7 +128,7 @@ void main() {
       example('linked', ExpenseStatus.approved, 10.25, DateTime(2026)).copyWith(jobId: '7'),
       example('general', ExpenseStatus.toReview, 20.75, DateTime(2026)),
     ]);
-    await tester.pumpWidget(MaterialApp(home: ExpensesScreen(repository: repository)));
+    await tester.pumpWidget(MaterialApp(home: ExpensesScreen(initialPeriod: ExpensePeriod.allTime, repository: repository)));
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const Key('job-expense-overall-total'))).data,
       'CHF 31.00');
@@ -182,7 +182,7 @@ void main() {
       example('newer', ExpenseStatus.toReview, 101, DateTime(2026), title: 'Tools'),
       example('middle', ExpenseStatus.approved, 35, DateTime(2025, 8), title: 'Meals'),
     ]);
-    await tester.pumpWidget(MaterialApp(home: ExpensesScreen(
+    await tester.pumpWidget(MaterialApp(home: ExpensesScreen(initialPeriod: ExpensePeriod.allTime,
       repository: repository)));
     await tester.pumpAndSettle();
     expect(find.text('Date (newest)'), findsOneWidget);
@@ -214,7 +214,7 @@ void main() {
 
   testWidgets('card opens matching expense; amount, badge and arrow visible',
       (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: ExpensesScreen()));
+    await tester.pumpWidget(const MaterialApp(home: ExpensesScreen(initialPeriod: ExpensePeriod.allTime, )));
     await tester.pumpAndSettle();
     final fuel = find.byKey(const Key('expense-card-demo-expense-1'));
     expect(fuel, findsOneWidget);
@@ -247,7 +247,7 @@ void main() {
 
   testWidgets('FAB creates local To Review draft, validation stays honest',
       (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: ExpensesScreen()));
+    await tester.pumpWidget(const MaterialApp(home: ExpensesScreen(initialPeriod: ExpensePeriod.allTime, )));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('expenses-create')));
     await tester.pumpAndSettle();
@@ -288,7 +288,7 @@ void main() {
   for (final clearSelectedJob in [false, true]) {
     testWidgets('Create expense without job or photos (clear: $clearSelectedJob)',
         (tester) async {
-      await tester.pumpWidget(const MaterialApp(home: ExpensesScreen()));
+      await tester.pumpWidget(const MaterialApp(home: ExpensesScreen(initialPeriod: ExpensePeriod.allTime, )));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('expenses-create')));
       await tester.pumpAndSettle();
@@ -342,7 +342,7 @@ void main() {
   testWidgets('empty, failed/retry lists use repository, not fake items',
       (tester) async {
     final stub = _StubRepository([], fail: true);
-    await tester.pumpWidget(MaterialApp(home: ExpensesScreen(
+    await tester.pumpWidget(MaterialApp(home: ExpensesScreen(initialPeriod: ExpensePeriod.allTime,
       repository: stub)));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('expenses-retry')), findsOneWidget);
@@ -366,7 +366,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(const MaterialApp(home: ExpensesScreen()));
+      await tester.pumpWidget(const MaterialApp(home: ExpensesScreen(initialPeriod: ExpensePeriod.allTime, )));
       await tester.pumpAndSettle();
       final scroll = find.byKey(const Key('expenses-scroll'));
       final nav = find.byType(Sign2DigitalBottomNavigationBar);

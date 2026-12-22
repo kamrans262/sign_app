@@ -90,6 +90,24 @@ void main() {
 
   setUp(QuoteReviewSessionStore.clear);
 
+  testWidgets('incomplete quote shows partial VAT and the missing title', (tester) async {
+    final draft = QuoteReviewDraft(
+      id: 'partial-vat-quote', date: DateTime(2026, 12, 22),
+      vatBasisPoints: 810, vatConfirmed: true,
+      items: [
+        QuoteReviewWorkItem(id: 'untitled', title: '', description: '',
+          quantity: '1', unitPrice: '120,00'),
+        QuoteReviewWorkItem(id: 'pending', title: 'Pending', description: '',
+          quantity: '1', unitPrice: ''),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp(home: ReviewQuoteScreen(initialDraft: draft)));
+    expect(find.text('Title required'), findsOneWidget);
+    expect(find.text('CHF 9.72 (partial)'), findsOneWidget);
+    expect(find.text('CHF 129.72 (partial)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('document VAT override confirms zero on a quotation', (tester) async {
     final draft = QuoteReviewDraft(id: 'vat-override-quote',
       date: DateTime(2026, 12, 19), clientName: 'Example Client',
