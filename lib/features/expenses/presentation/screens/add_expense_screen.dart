@@ -7,6 +7,7 @@ import 'package:sign2digital/core/localization/localized_ui_text.dart';
 import '../../../../core/widgets/sign2digital_approved_confirmation.dart';
 import '../../../../core/widgets/sign2digital_styled_bottom_sheet.dart';
 import '../../../../core/widgets/sign2digital_modal_guard.dart';
+import '../../../../core/services/sign_api_client.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
@@ -21,6 +22,15 @@ import '../../../../core/widgets/sign2digital_selection_field.dart';
 import '../../../jobs/data/local_job_photo_source.dart';
 import '../../../jobs/data/mock_jobs.dart';
 import '../../../jobs/data/remote_job_repository.dart';
+import '../../../jobs/data/demo_created_job_repository.dart';
+import '../../../jobs/domain/create_job_draft.dart';
+import '../../../jobs/presentation/screens/create_job_screen.dart';
+import '../../../clients/data/client_repository.dart';
+import '../../../clients/data/demo_client_repository.dart';
+import '../../../clients/data/remote_client_repository.dart';
+import '../../../clients/domain/client_draft.dart';
+import '../../../clients/domain/client_profile.dart';
+import '../../../clients/presentation/screens/add_client_screen.dart';
 import '../../../../core/services/active_company_session.dart';
 import '../../../auth/data/mobile_auth_repository.dart';
 import '../../../jobs/domain/job_model.dart';
@@ -34,6 +44,7 @@ import '../../services/remote_expense_voice_extraction_service.dart';
 import '../widgets/sign2digital_expense_upload_tile.dart';
 
 enum _ExpenseJobChoice { noJob }
+enum _ExpenseCreateChoice { client, job }
 
 class _ExpenseClient {
   const _ExpenseClient(this.id, this.name);
@@ -50,10 +61,12 @@ class AddExpenseScreen extends StatefulWidget {
     this.voiceRecorderFactory, this.voiceExtractionService,
     this.requestTemporaryApiKey, this.selectedNavigationIndex = 4,
     this.onNavigationSelected, this.initialExpense, this.latestJobLoader,
-    this.jobListLoader});
+    this.jobListLoader, this.clientRepository, this.jobCreator});
   final JobModel? initialJob;
   final Future<JobModel?> Function()? latestJobLoader;
   final Future<List<JobModel>> Function()? jobListLoader;
+  final ClientRepository? clientRepository;
+  final Future<JobModel> Function(CreateJobDraft)? jobCreator;
   final ExpenseRecord? initialExpense;
   final JobPhotoSource? photoSource;
   final VoiceRecorderService Function()? voiceRecorderFactory;
@@ -75,6 +88,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   JobModel? _baselineJob;
   _ExpenseClient? _client;
   List<JobModel>? _cachedAssignmentJobs;
+  late final ClientRepository _clientRepository;
+  final DemoCreatedJobRepository _demoCreatedJobs = DemoCreatedJobRepository();
+  ClientProfile? _clientProfile;
   int? _cachedJobsCompany;
   bool _assignmentPickerOpen = false;
   bool _defaultJobLoading = false;
@@ -94,6 +110,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   @override
   void initState() {
     super.initState();
+    _clientRepository = widget.clientRepository ??
+        (MobileAuthRepository.shared.isSignedIn
+            ? RemoteClientRepository.shared : DemoClientRepository());
     final existing = widget.initialExpense;
     _initialDate = existing?.date ?? DateUtils.dateOnly(DateTime.now());
     _date = _initialDate;
@@ -226,7 +245,8 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     if (ActiveCompanySession.companyId != company) {
       throw StateError('Company changed while loading jobs.');
     }
-    final eligible = jobs.where((job) => job.category != JobCategory.archived)
+    final eligible = [..._demoCreatedJobs.jobs, ...jobs]
+        .where((job) => job.category != JobCategory.archived)
         .toList(growable: false);
     _cachedAssignmentJobs = eligible;
     _cachedJobsCompany = company;
@@ -236,14 +256,122 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   Future<void> _chooseClient() => _chooseAssignment(clientPicker: true);
   Future<void> _chooseJob() => _chooseAssignment(clientPicker: false);
 
+  bool _sameCompany(int? company) =>
+      mounted && ActiveCompanySession.companyId == company;
+
+  Future<ClientProfile?> _profileForSelectedClient() async {
+    if (_client == null) return null;
+    if (_clientProfile?.id == _client!.id) return _clientProfile;
+    final clients = await _clientRepository.listClients();
+    for (final client in clients) {
+      if (client.id == _client!.id) return client;
+    }
+    return null;
+  }
+
+  Future<void> _createClient() async {
+    if (!ActiveCompanySession.canWrite('clients')) return;
+    final company = ActiveCompanySession.companyId;
+    final saved = await showSign2DigitalBottomSheet<ClientProfile>(
+      context: context, allowExpandedHeight: true,
+      isScrollControlled: true, isDismissible: false, enableDrag: false,
+      builder: (_) => AddClientScreen(saveForQuote: (ClientDraft draft) async {
+        if (!_sameCompany(company) || !ActiveCompanySession.canWrite('clients')) {
+          throw const SignApiException('Company changed while saving client.');
+        }
+        final created = await _clientRepository.createClient(draft);
+        if (!_sameCompany(company)) {
+          throw const SignApiException('Company changed while saving client.');
+        }
+        return created;
+      }));
+    if (!_sameCompany(company) || saved == null) return;
+    setState(() {
+      _jobChoiceMade = true;
+      _client = _ExpenseClient(saved.id, saved.companyName);
+      _clientProfile = saved;
+      _job = null;
+      _voiceJobSuggestion = null;
+      _error = null;
+    });
+  }
+
+  Future<void> _createJob() async {
+    if (!ActiveCompanySession.canWrite('jobs')) return;
+    final company = ActiveCompanySession.companyId;
+    ClientProfile? client;
+    try {
+      if (_client == null && ActiveCompanySession.canWrite('clients') &&
+          (await _clientRepository.listClients()).isEmpty) {
+        await _createClient();
+        if (_client == null) return;
+      }
+      if (!_sameCompany(company) ||
+          (_client == null && _clientProfile == null &&
+              !ActiveCompanySession.canRead('clients'))) return;
+      client = await _profileForSelectedClient();
+    } catch (_) {
+      if (_sameCompany(company)) _notice('Unable to load clients.');
+      return;
+    }
+    if (!_sameCompany(company)) return;
+    if (_client != null && client == null &&
+        !MobileAuthRepository.shared.isSignedIn) {
+      client = ClientProfile(id: _client!.id, companyName: _client!.name,
+          companyType: '', email: '', phone: '', jobCount: 0);
+    }
+    if (_client != null && client == null) {
+      _notice('Unable to load clients.');
+      return;
+    }
+    final draft = await showSign2DigitalBottomSheet<CreateJobDraft>(
+      context: context, allowExpandedHeight: true,
+      isScrollControlled: true, isDismissible: false, enableDrag: false,
+      builder: (_) => CreateJobScreen(initialClient: client,
+        clientRepository: _clientRepository));
+    if (!_sameCompany(company) || draft == null ||
+        !ActiveCompanySession.canWrite('jobs')) return;
+    try {
+      final created = await (widget.jobCreator?.call(draft) ??
+          (MobileAuthRepository.shared.isSignedIn
+              ? RemoteJobRepository.shared.createJob(draft)
+              : Future.value(_demoCreatedJobs.create(draft))));
+      if (!_sameCompany(company)) return;
+      setState(() {
+        _jobChoiceMade = true;
+        _job = created;
+        _client = _ExpenseClient.fromJob(created);
+        _clientProfile = client?.id == created.clientId ? client : null;
+        _cachedAssignmentJobs = [
+          created,
+          ...?_cachedAssignmentJobs?.where((job) => job.id != created.id),
+        ];
+        _cachedJobsCompany = company;
+        _voiceJobSuggestion = null;
+        _error = null;
+      });
+    } catch (error) {
+      if (_sameCompany(company)) _notice(error is SignApiException
+          ? error.message : 'Unable to create job.');
+    }
+  }
+
   Future<void> _chooseAssignment({required bool clientPicker}) async {
     if (_busy || _assignmentPickerOpen || widget.initialExpense != null) return;
+    final company = ActiveCompanySession.companyId;
     setState(() => _assignmentPickerOpen = true);
     try {
       final jobs = await _assignmentJobs();
-      if (!mounted) return;
+      if (!_sameCompany(company)) return;
+      final profiles = clientPicker &&
+              (widget.clientRepository != null || widget.jobListLoader == null) &&
+              ActiveCompanySession.canRead('clients')
+          ? await _clientRepository.listClients() : <ClientProfile>[];
+      if (!_sameCompany(company)) return;
       final clients = <String, _ExpenseClient>{
         for (final job in jobs) job.clientId: _ExpenseClient.fromJob(job),
+        for (final client in profiles)
+          client.id: _ExpenseClient(client.id, client.companyName),
       }.values.toList()
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       final scopedJobs = _client == null ? jobs :
@@ -251,20 +379,30 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
       final chosen = await Sign2DigitalSelectionSheet.showCustom<Object>(
         title: clientPicker ? 'Select Client' : 'Select Project',
         icon: clientPicker ? Icons.person_outline_rounded : Icons.work_outline_rounded,
-        subtitle: clientPicker ? 'Clients with projects' : 'Search projects for this expense',
+        subtitle: clientPicker ? 'Clients' : 'Search projects for this expense',
         context: context,
         isScrollControlled: true,
         builder: (_) => clientPicker
             ? _ExpenseClientSearchContent(
-                clients: clients, selectedClientId: _client?.id)
+                clients: clients, selectedClientId: _client?.id,
+                allowCreate: ActiveCompanySession.canWrite('clients'))
             : ExpenseJobSearchContent(
                 jobs: scopedJobs,
                 selectedJobId: _job?.id,
                 allowNoJob: true,
+                allowCreate: ActiveCompanySession.canWrite('jobs'),
                 generalExpenseSelected: _client == null && _job == null,
               ),
       );
-      if (!mounted || chosen == null) return;
+      if (!_sameCompany(company) || chosen == null) return;
+      if (chosen == _ExpenseCreateChoice.client) {
+        await _createClient();
+        return;
+      }
+      if (chosen == _ExpenseCreateChoice.job) {
+        await _createJob();
+        return;
+      }
       setState(() {
         _jobChoiceMade = true;
         if (chosen is _ExpenseClient) {
@@ -274,14 +412,17 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
             _voiceJobSuggestion = null;
           }
           _client = chosen;
+          _clientProfile = profiles.where((client) => client.id == chosen.id).firstOrNull;
         } else if (chosen is JobModel) {
           _job = chosen;
           _client = _ExpenseClient.fromJob(chosen);
+          _clientProfile = null;
           _voiceJobSuggestion = null;
         } else if (chosen == _ExpenseJobChoice.noJob) {
           // A general expense has neither a project nor a client association.
           _job = null;
           _client = null;
+          _clientProfile = null;
           _voiceJobSuggestion = null;
         }
         _error = null;
@@ -754,12 +895,14 @@ class ExpenseJobSearchContent extends StatefulWidget {
     required this.jobs,
     required this.selectedJobId,
     this.allowNoJob = false,
+    this.allowCreate = false,
     this.generalExpenseSelected,
   });
 
   final List<JobModel> jobs;
   final String? selectedJobId;
   final bool allowNoJob;
+  final bool allowCreate;
   final bool? generalExpenseSelected;
 
   @override
@@ -804,6 +947,13 @@ class ExpenseJobSearchContentState extends State<ExpenseJobSearchContent> {
               onChanged: (_) => setState(() {}),
             ),
           ),
+          if (widget.allowCreate)
+            ListTile(
+              key: const Key('expense-job-create'),
+              leading: const Icon(Icons.add_circle_outline, color: AppColors.primary),
+              title: const LocalizedUiText('Create Project'),
+              onTap: () => Navigator.of(context).pop(_ExpenseCreateChoice.job),
+            ),
           Expanded(child: ListView.builder(
             key: const Key('expense-job-options'),
             itemCount: (matches.isEmpty ? 1 : matches.length) +
@@ -856,10 +1006,12 @@ class _ExpenseClientSearchContent extends StatefulWidget {
   const _ExpenseClientSearchContent({
     required this.clients,
     required this.selectedClientId,
+    this.allowCreate = false,
   });
 
   final List<_ExpenseClient> clients;
   final String? selectedClientId;
+  final bool allowCreate;
 
   @override
   State<_ExpenseClientSearchContent> createState() => _ExpenseClientSearchContentState();
@@ -900,6 +1052,14 @@ class _ExpenseClientSearchContentState extends State<_ExpenseClientSearchContent
               onChanged: (_) => setState(() {}),
             ),
           ),
+          if (widget.allowCreate)
+            ListTile(
+              key: const Key('expense-client-create'),
+              leading: const Icon(Icons.person_add_alt_1_outlined,
+                color: AppColors.primary),
+              title: const LocalizedUiText('Create Client'),
+              onTap: () => Navigator.of(context).pop(_ExpenseCreateChoice.client),
+            ),
           Expanded(child: ListView.builder(
             key: const Key('expense-client-options'),
             itemCount: 1 + (matches.isEmpty ? 1 : matches.length),

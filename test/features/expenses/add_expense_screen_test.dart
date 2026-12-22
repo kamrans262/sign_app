@@ -14,6 +14,28 @@ import 'package:sign2digital/features/expenses/presentation/screens/add_expense_
 import 'package:sign2digital/features/expenses/services/expense_voice_extraction_service.dart';
 import 'package:sign2digital/features/jobs/data/local_job_photo_source.dart';
 import 'package:sign2digital/core/widgets/sign2digital_bottom_navigation_bar.dart';
+import 'package:sign2digital/features/clients/data/client_repository.dart';
+import 'package:sign2digital/features/clients/domain/client_draft.dart';
+import 'package:sign2digital/features/clients/domain/client_profile.dart';
+import 'package:sign2digital/features/clients/presentation/screens/add_client_screen.dart';
+import 'package:sign2digital/features/jobs/domain/create_job_draft.dart';
+import 'package:sign2digital/features/jobs/presentation/screens/create_job_screen.dart';
+
+class _ExpenseClients extends ClientRepository {
+  final List<ClientProfile> clients = [];
+
+  @override
+  Future<List<ClientProfile>> listClients() async => List.of(clients);
+
+  @override
+  Future<ClientProfile> createClient(ClientDraft draft) async {
+    final client = ClientProfile(id: 'new-customer',
+      companyName: draft.displayName, companyType: '', email: draft.email,
+      phone: draft.formattedPhone, jobCount: 0);
+    clients.add(client);
+    return client;
+  }
+}
 
 class _Photos implements JobPhotoSource {
   @override
@@ -42,6 +64,87 @@ JobModel _namedJob(String id, String title, {
 );
 
 void main() {
+  testWidgets('Expense lists saved customers without any jobs', (tester) async {
+    final clients = _ExpenseClients()..clients.add(const ClientProfile(
+      id: 'existing-customer', companyName: 'Fergus Industries',
+      companyType: '', email: '', phone: '', jobCount: 0));
+    await tester.pumpWidget(MaterialApp(home: AddExpenseScreen(
+      latestJobLoader: () async => null,
+      jobListLoader: () async => [],
+      clientRepository: clients,
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('expense-add-client')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(
+      const Key('expense-client-option-existing-customer')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Sign2DigitalSelectionField>(
+      find.byKey(const Key('expense-add-client'))).value, 'Fergus Industries');
+    expect(tester.widget<Sign2DigitalSelectionField>(
+      find.byKey(const Key('expense-add-job'))).value, isNull);
+  });
+
+  testWidgets('Expense creates a customer and job without losing its draft',
+      (tester) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final clients = _ExpenseClients();
+    CreateJobDraft? submittedJob;
+    await tester.pumpWidget(MaterialApp(home: AddExpenseScreen(
+      latestJobLoader: () async => null,
+      jobListLoader: () async => [],
+      clientRepository: clients,
+      jobCreator: (draft) async {
+        submittedJob = draft;
+        return _namedJob('created', 'New chantier',
+          clientId: draft.clientId, clientName: draft.clientName);
+      },
+    )));
+    await tester.pumpAndSettle();
+    final amount = find.descendant(
+      of: find.byKey(const Key('expense-add-amount')),
+      matching: find.byType(TextFormField));
+    await tester.enterText(amount, '25.00');
+
+    await tester.tap(find.byKey(const Key('expense-add-client')));
+    await tester.pumpAndSettle();
+    expect(find.text('No clients found'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('expense-client-create')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AddClientScreen), findsOneWidget);
+    await tester.enterText(find.descendant(
+      of: find.byType(AddClientScreen), matching: find.byType(TextFormField)).first,
+      'Fergus Industries');
+    await tester.tap(find.byKey(const Key('save-client-button')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Sign2DigitalSelectionField>(
+      find.byKey(const Key('expense-add-client'))).value, 'Fergus Industries');
+    expect(tester.widget<TextFormField>(amount).controller?.text, '25.00');
+
+    await tester.tap(find.byKey(const Key('expense-add-job')));
+    await tester.pumpAndSettle();
+    expect(find.text('No matching projects'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('expense-job-create')));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateJobScreen), findsOneWidget);
+    expect(tester.widget<Sign2DigitalSelectionField>(
+      find.byKey(const Key('job-client-select'))).value, 'Fergus Industries');
+    Navigator.of(tester.element(find.byType(CreateJobScreen))).pop(
+      CreateJobDraft(title: 'New chantier', clientId: 'new-customer',
+        clientName: 'Fergus Industries', address: '', description: 'New work',
+        startDate: DateTime(2026, 12, 22), endDate: DateTime(2027, 1, 22),
+        budgetChf: null, teamMemberIds: const []));
+    await tester.pumpAndSettle();
+    expect(submittedJob?.clientId, 'new-customer');
+    expect(tester.widget<Sign2DigitalSelectionField>(
+      find.byKey(const Key('expense-add-job'))).value, 'New chantier');
+    expect(tester.widget<TextFormField>(amount).controller?.text, '25.00');
+    expect(tester.takeException(), isNull);
+  });
+
   test('Expense voice suggestions parse only recognized fields', () {
     final input = ExpenseVoiceSuggestion.fromJson({
       'jobReference':'JOB-A-001', 'expenseType':'Fuel',
