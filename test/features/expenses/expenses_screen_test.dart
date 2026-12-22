@@ -186,7 +186,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: ExpensesScreen(initialPeriod: ExpensePeriod.allTime,
       repository: repository)));
     await tester.pumpAndSettle();
-    expect(find.text('Date (newest)'), findsOneWidget);
+    expect(find.text('Filter & Sort'), findsOneWidget);
     final scroll = find.byKey(const Key('expenses-scroll'));
     expect(find.byKey(const Key('expense-card-newer')), findsOneWidget);
     await tester.tap(find.byKey(const Key('details-tab-2')));
@@ -202,9 +202,14 @@ void main() {
       of: find.byKey(const Key('expenses-sort')),
       matching: find.byType(InkWell)));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('expense-filter-sort-section')));
+    await tester.tap(find.byKey(const Key('expense-filter-sort-section')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('expense-sort-highest')));
     await tester.tap(find.byKey(const Key('expense-sort-highest')));
     await tester.pumpAndSettle();
-    expect(find.text('Amount (highest)'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('expense-apply-filters')));
+    await tester.pumpAndSettle();
     final middle = find.byKey(const Key('expense-card-middle'));
     final older = find.byKey(const Key('expense-card-older'));
     await tester.scrollUntilVisible(older, 160, scrollable: scroll);
