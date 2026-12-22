@@ -943,17 +943,16 @@ class ExpenseJobSearchContentState extends State<ExpenseJobSearchContent> {
                 hintText: AppStrings.of(context).tr(widget.allowNoJob
                     ? 'Search projects or reference number' : 'Search jobs or reference number'),
                 hintStyle: const TextStyle(color: AppColors.dark),
+                suffixIcon: widget.allowCreate ? IconButton(
+                  key: const Key('expense-job-create'),
+                  tooltip: AppStrings.of(context).tr('Create Project'),
+                  icon: const Icon(Icons.add_circle_outline, color: AppColors.primary),
+                  onPressed: () => Navigator.of(context).pop(_ExpenseCreateChoice.job),
+                ) : null,
               ),
               onChanged: (_) => setState(() {}),
             ),
           ),
-          if (widget.allowCreate)
-            ListTile(
-              key: const Key('expense-job-create'),
-              leading: const Icon(Icons.add_circle_outline, color: AppColors.primary),
-              title: const LocalizedUiText('Create Project'),
-              onTap: () => Navigator.of(context).pop(_ExpenseCreateChoice.job),
-            ),
           Expanded(child: ListView.builder(
             key: const Key('expense-job-options'),
             itemCount: (matches.isEmpty ? 1 : matches.length) +
@@ -1048,18 +1047,17 @@ class _ExpenseClientSearchContentState extends State<_ExpenseClientSearchContent
               decoration: InputDecoration(
                 hintText: AppStrings.of(context).tr('Search clients'),
                 hintStyle: const TextStyle(color: AppColors.dark),
+                suffixIcon: widget.allowCreate ? IconButton(
+                  key: const Key('expense-client-create'),
+                  tooltip: AppStrings.of(context).tr('Create Client'),
+                  icon: const Icon(Icons.person_add_alt_1_outlined,
+                    color: AppColors.primary),
+                  onPressed: () => Navigator.of(context).pop(_ExpenseCreateChoice.client),
+                ) : null,
               ),
               onChanged: (_) => setState(() {}),
             ),
           ),
-          if (widget.allowCreate)
-            ListTile(
-              key: const Key('expense-client-create'),
-              leading: const Icon(Icons.person_add_alt_1_outlined,
-                color: AppColors.primary),
-              title: const LocalizedUiText('Create Client'),
-              onTap: () => Navigator.of(context).pop(_ExpenseCreateChoice.client),
-            ),
           Expanded(child: ListView.builder(
             key: const Key('expense-client-options'),
             itemCount: 1 + (matches.isEmpty ? 1 : matches.length),
