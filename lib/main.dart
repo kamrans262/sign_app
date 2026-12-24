@@ -1,5 +1,3 @@
-import 'features/clients/presentation/screens/clients_screen.dart';
-
 // Sign2Digital Navigation Fix — permanent splash -> login startup.
 import 'dart:async';
 
@@ -8,7 +6,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'core/theme/app_theme.dart';
 import 'features/profile/data/app_settings_repository.dart';
-import 'features/auth/presentation/screens/login_screen.dart';
+import 'features/auth/presentation/screens/api_login_flow.dart';
 import 'features/splash/presentation/splash_screen.dart';
 import 'features/quotes/presentation/screens/public_customer_signing_screen.dart';
 
@@ -84,15 +82,7 @@ class _AppEntryState extends State<_AppEntry> {
     _navigated = true;
     Navigator.of(context).pushReplacement<void, void>(
       MaterialPageRoute<void>(
-        builder: (loginContext) => LoginScreen(
-          onSubmit: (email, password, rememberMe) {
-            // UI-only demo route; real authentication will be added with the API.
-            Navigator.of(loginContext).pushReplacement<void, void>(
-              MaterialPageRoute<void>(
-                builder: (_) => const ClientsScreen(initialTab: 0)),
-            );
-          },
-        ),
+        builder: (_) => const ApiLoginFlow(),
       ),
     );
   }
