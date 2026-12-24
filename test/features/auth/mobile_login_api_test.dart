@@ -29,7 +29,7 @@ void main() {
       client: MockClient((request) async {
         expect(request.url.path, '/api/v1/auth/login');
         expect(request.method, 'POST');
-        expect(request.headers['accept'], 'application/json');
+        expect(request.headers['Accept'] ?? request.headers['accept'], 'application/json');
         expect(request.headers.containsKey('authorization'), isFalse);
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         expect(body['email'], 'owner@example.com');
