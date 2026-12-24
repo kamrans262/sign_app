@@ -121,7 +121,7 @@ class MobileLoginApi {
         message = json!['message'] as String;
       }
       if (message == null || message.trim().isEmpty) {
-        message = 'Sign-in failed (HTTP \${response.statusCode}).';
+        message = 'Sign-in failed (HTTP ${response.statusCode}).';
       }
       throw MobileLoginException(message, statusCode: response.statusCode);
     }
@@ -159,6 +159,12 @@ class MobileLoginApi {
 
   Future<LoginChallenge> beginLogin(String email, String password) async {
     _sessionToken = null;
+    // Never restore credentials from a different account after switching.
+    try {
+      await _store.delete();
+    } catch (_) {
+      // There is no unencrypted fallback.
+    }
     final data = await _request('POST', '/api/v1/auth/login', body: {
       'email': email.trim().toLowerCase(),
       'password': password,
