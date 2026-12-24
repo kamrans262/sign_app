@@ -61,6 +61,9 @@ class SecureLoginTokenStore implements LoginTokenStore {
 
 /// A password alone never grants access. OTP and optional 2FA are server-verified.
 class MobileLoginApi {
+  /// Maintains the verified session when the login route is replaced by Home.
+  static final MobileLoginApi shared = MobileLoginApi();
+
   MobileLoginApi({Uri? baseUrl, http.Client? client, LoginTokenStore? store})
       : _base = baseUrl ?? MobileLoginConfig.baseUrl,
         _client = client ?? http.Client(),
@@ -78,6 +81,8 @@ class MobileLoginApi {
   final LoginTokenStore _store;
   String? _sessionToken;
   bool get isAuthenticated => _sessionToken?.isNotEmpty == true;
+  /// For future authenticated modules; never write or log this value.
+  String? get bearerToken => _sessionToken;
 
   Future<Map<String, dynamic>> _request(String method, String path,
       {Map<String, dynamic>? body, String? bearer}) async {
