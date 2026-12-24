@@ -15,7 +15,7 @@ class ApiLoginFlow extends StatefulWidget {
 }
 
 class _ApiLoginFlowState extends State<ApiLoginFlow> {
-  late final MobileLoginApi _api = widget.api ?? MobileLoginApi();
+  late final MobileLoginApi _api = widget.api ?? MobileLoginApi.shared;
   bool _restoring = true;
   bool _busy = false;
 
@@ -80,12 +80,6 @@ class _ApiLoginFlowState extends State<ApiLoginFlow> {
       ),
       (_) => false,
     );
-  }
-
-  @override
-  void dispose() {
-    if (widget.api == null) _api.dispose();
-    super.dispose();
   }
 
   @override
