@@ -22,12 +22,14 @@ class OtpVerificationScreen extends StatefulWidget {
     this.onResend,
     this.onCodeCompleted,
     this.onBack,
+    this.authenticatorMode = false,
   });
 
   final ValueChanged<String>? onVerify;
   final OtpResendRequest? onResend;
   final ValueChanged<String>? onCodeCompleted;
   final VoidCallback? onBack;
+  final bool authenticatorMode;
 
   @override
   State<OtpVerificationScreen> createState() => _OtpVerificationScreenState();
@@ -74,9 +76,13 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
   void _verify() {
     FocusManager.instance.primaryFocus?.unfocus();
-    if (_code.length != 6) {
+    if (widget.authenticatorMode
+        ? (_code.trim().isEmpty || _code.length > 24)
+        : _code.length != 6) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter the complete six-digit code.')),
+        SnackBar(content: Text(widget.authenticatorMode
+            ? 'Enter your authenticator or recovery code.'
+            : 'Enter the complete six-digit code.')),
       );
       return;
     }
@@ -156,8 +162,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const Text(
-                                'Verify Your Account',
+                              Text(
+                                widget.authenticatorMode
+                                    ? 'Two-Factor Verification'
+                                    : 'Verify Your Account',
                                 textAlign: TextAlign.center,
                                 style: AppTextStyles.heading,
                               ),
@@ -166,7 +174,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                                 child: ConstrainedBox(
                                   constraints: BoxConstraints(maxWidth: 288),
                                   child: Text(
-                                    'Enter the 6- digit code sent to your email',
+                                    widget.authenticatorMode
+                                        ? 'Enter your authenticator or recovery code'
+                                        : 'Enter the 6- digit code sent to your email',
                                     style: AppTextStyles.subtitle,
                                     textAlign: TextAlign.center,
                                   ),
@@ -186,18 +196,34 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                                 ),
                               ),
                               const SizedBox(height: 25),
-                              Sign2DigitalOtpInput(
-                                onChanged: (value) => _code = value,
-                                onCodeCompleted: widget.onCodeCompleted,
-                              ),
+                              if (widget.authenticatorMode)
+                                TextField(
+                                  key: const Key('authenticator-code'),
+                                  onChanged: (value) => _code = value,
+                                  keyboardType: TextInputType.text,
+                                  textInputAction: TextInputAction.done,
+                                  autocorrect: false,
+                                  enableSuggestions: false,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Authenticator or recovery code',
+                                    border: OutlineInputBorder(),
+                                  ),
+                                )
+                              else
+                                Sign2DigitalOtpInput(
+                                  onChanged: (value) => _code = value,
+                                  onCodeCompleted: widget.onCodeCompleted,
+                                ),
                               const SizedBox(height: 25),
-                              const Text(
+                              if (!widget.authenticatorMode)
+                                const Text(
                                 'Didn’t receive the code? Check your spam folder',
                                 textAlign: TextAlign.center,
                                 style: AppTextStyles.subtitle,
                               ),
                               const SizedBox(height: 25),
-                              Center(
+                              if (!widget.authenticatorMode)
+                                Center(
                                 child: Semantics(
                                   button: true,
                                   enabled:
