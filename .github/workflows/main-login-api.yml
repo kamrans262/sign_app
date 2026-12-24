@@ -1,0 +1,43 @@
+name: Main Flutter real login API verification
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'lib/features/auth/data/mobile_login_api.dart'
+      - 'lib/features/auth/presentation/screens/api_login_flow.dart'
+      - 'lib/features/auth/presentation/screens/otp_verification_screen.dart'
+      - 'lib/main.dart'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'test/features/auth/mobile_login_api_test.dart'
+      - '.github/workflows/main-login-api.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify-login:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Dependencies
+        run: flutter pub get
+      - name: Focused login analyzer
+        run: |
+          flutter analyze --no-pub \
+            lib/features/auth/data/mobile_login_api.dart \
+            lib/features/auth/presentation/screens/api_login_flow.dart \
+            lib/features/auth/presentation/screens/otp_verification_screen.dart \
+            lib/main.dart \
+            test/features/auth/mobile_login_api_test.dart
+      - name: Login, OTP and splash regression
+        run: |
+          flutter test --no-pub \
+            test/features/auth/mobile_login_api_test.dart \
+            test/features/auth/login_screen_test.dart \
+            test/features/auth/otp_verification_screen_test.dart \
+            test/features/splash/splash_navigation_test.dart
