@@ -35,6 +35,7 @@ import '../../../clients/presentation/widgets/sign2digital_details_tabs.dart';
 import '../widgets/sign2digital_quote_work_item_card.dart';
 import '../../../jobs/presentation/widgets/sign2digital_photo_source_card.dart';
 import 'quote_preview_screen.dart';
+import 'send_quote_screen.dart';
 import 'simplified_quote_sending_flow.dart';
 import '../../../../core/services/sign_api_client.dart';
 import 'create_quote_screen.dart';
