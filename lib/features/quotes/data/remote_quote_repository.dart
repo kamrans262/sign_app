@@ -274,8 +274,7 @@ class RemoteQuoteRepository {
     return _data(response);
   }
 
-  /// Deliver the immutable, business-signed PDF directly to its customer.
-  /// No signing request, customer capability link, or replacement PDF upload.
+  /// Directly email the server-approved business-signed PDF without a signing link.
   Future<void> sendApprovedPdf(QuoteReviewDraft quote, {required String message}) async {
     final company=_company();
     if (quote.isDemo || quote.serverId == null || !quote.approvedLocally ||
@@ -283,7 +282,22 @@ class RemoteQuoteRepository {
       throw const SignApiException('Approve the quotation before sending.');
     }
     final email=quote.clientEmail.trim();
-    if (!RegExp(r'^[^\\s@]+@[^\\s@]+\\.[^\\s@]+
+    if (email.isEmpty || !email.contains('@')) {
+      throw const SignApiException('Enter a valid customer email before sending.');
+    }
+    final response=_data(await _api.post(
+      '/api/v1/quotes/' + quote.serverId.toString() + '/share-email-pdf',
+      companyScoped:true,
+      data:{'recipient_email':email,'message':message.trim()},
+    ));
+    _check(company);
+    if (response['delivered']!=true || response['pdf_attached']!=true ||
+        response['approved_pdf_sha256'] is! String) {
+      throw const SignApiException('Quotation PDF delivery was not confirmed.');
+    }
+  }
+
+  /// Sends the immutable approved PDF by email; no customer signature requested.
   /// alongside the server's independently verifiable quote-view link.
   /// Authoritative file approved by the authenticated company user.
   /// Never generate a second, potentially different PDF for delivery.
