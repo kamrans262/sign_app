@@ -62,11 +62,10 @@ abstract final class SimplifiedQuoteSendingFlow {
     ensureCompany();
     await RemoteQuoteRepository.shared.sendApprovedPdf(quote, message: message);
     ensureCompany();
-    final delivered = await RemoteQuoteRepository.shared.getQuote(quote.serverId!);
-    ensureCompany();
-    if (delivered.serverStatus.toLowerCase() != 'sent') {
-      throw const SignApiException('Quotation delivery was not confirmed.');
-    }
+    // The delivery endpoint has already confirmed SMTP and the approved PDF
+    // hash. Avoid another network request that could misreport a sent email
+    // as failed and cause a duplicate resend.
+    final delivered = quote.copy()..serverStatus = 'sent';
     QuoteTrackingHomeSession.remember(delivered);
     Navigator.of(context).pushReplacement<void, void>(MaterialPageRoute<void>(
       builder: (_) => DocumentSignedSuccessScreen.created(
