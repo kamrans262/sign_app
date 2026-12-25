@@ -205,6 +205,7 @@ class RemoteQuoteRepository {
       companyScoped:true,queryParameters:{
         'revision':'${quote.serverRevision}',
         'lang':QuotePdfLocale.selectedCode(),
+        'business_signature_only':'1',
       });
     _check(company);
     return bytes;
