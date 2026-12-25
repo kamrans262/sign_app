@@ -322,19 +322,7 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
         QuoteReviewSessionStore.save(current);
         DocumentActivitySession.approved(current);
         setState(() { _quote = current; _serverPdf = null; });
-        // An already delivered request remains a tracking action, not a
-        // second signature or delivery attempt.
-        if (current.serverStatus.toLowerCase() == 'sent') {
-          final request = await RemoteSignatureRequestRepository.shared.latest(current);
-          if (!mounted || ActiveCompanySession.companyId != company) return;
-          if (request?.emailConfirmed == true || request?.tracking.signed == true ||
-              request?.tracking.completed == true) {
-            await Sign2DigitalNavigation.push<void>(context, MaterialPageRoute<void>(
-              builder: (_) => SignatureRequestScreen(quote: current.copy()),
-            ));
-            return;
-          }
-        }
+        // Direct quotation delivery never creates a customer-signing request.
         await SimplifiedQuoteSendingFlow.sendApproved(context, current, company);
         return;
       } else {
