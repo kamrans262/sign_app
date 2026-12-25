@@ -111,6 +111,7 @@ class RemoteInvoiceRepository extends InvoiceRepository {
       sourceQuoteId:sourceQuote,
       customerSignedAt:Sign2DigitalServerTimestamp.tryParse(row['customer_signed_at']),
       customerSignaturePng:customerSignaturePng,
+      customerSignatureRequired:row['customer_signature_required']!=false,
       sourceAddendaIds:[
         if(row['source_addenda_ids'] is List)
           for(final raw in row['source_addenda_ids'] as List)_int(raw),
