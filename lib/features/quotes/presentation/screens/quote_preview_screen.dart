@@ -313,19 +313,15 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
           }
           return;
         }
-        current = await SimplifiedQuoteSendingFlow.approve(current,
-          onDraftSaved: (saved) {
-            if (!mounted || ActiveCompanySession.companyId != company) return;
-            QuoteReviewSessionStore.save(saved);
-            DocumentActivitySession.saved(saved);
-            setState(() { _quote = saved; _serverPdf = null; });
-          });
         if (!mounted || ActiveCompanySession.companyId != company) return;
         QuoteReviewSessionStore.save(current);
-        DocumentActivitySession.approved(current);
         setState(() { _quote = current; _serverPdf = null; });
-        // Direct quotation delivery never creates a customer-signing request.
-        await SimplifiedQuoteSendingFlow.sendApproved(context, current, company);
+        await Sign2DigitalNavigation.push<void>(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => SendQuoteScreen(quote: current),
+          ),
+        );
         return;
       } else {
         if (current.approvalIssues.isNotEmpty || current.terms.trim().isEmpty) {
