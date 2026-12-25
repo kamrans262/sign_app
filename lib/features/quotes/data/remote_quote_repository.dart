@@ -242,6 +242,7 @@ class RemoteQuoteRepository {
       companyScoped:true,
       fields:{
         'confirmed':'1',
+        'business_signature_only':'1',
         if (saved.serverRevision != null)
           'expected_revision':'${saved.serverRevision}',
       },
@@ -271,6 +272,204 @@ class RemoteQuoteRepository {
     );
     _check(company);
     return _data(response);
+  }
+
+  /// Deliver the immutable, business-signed PDF directly to its customer.
+  /// No signing request, customer capability link, or replacement PDF upload.
+  Future<void> sendApprovedPdf(QuoteReviewDraft quote, {required String message}) async {
+    final company=_company();
+    if (quote.isDemo || quote.serverId == null || !quote.approvedLocally ||
+        int.tryParse(quote.companyId ?? '$company') != company) {
+      throw const SignApiException('Approve the quotation before sending.');
+    }
+    final email=quote.clientEmail.trim();
+    if (!RegExp(r'^[^\\s@]+@[^\\s@]+\\.[^\\s@]+
+  /// alongside the server's independently verifiable quote-view link.
+  /// Authoritative file approved by the authenticated company user.
+  /// Never generate a second, potentially different PDF for delivery.
+  Future<Uint8List> fetchApprovedPdf(QuoteReviewDraft quote) async {
+    final company=_company();
+    if (quote.isDemo || quote.serverId == null || !quote.approvedLocally ||
+        int.tryParse(quote.companyId ?? '$company') != company) {
+      throw const SignApiException(
+        'A server-approved quote from the active company is required.');
+    }
+    final bytes=await _api.getPdf(
+      '/api/v1/quotes/${quote.serverId}/approved-pdf',
+      companyScoped:true,
+    );
+    _check(company);
+    return bytes;
+  }
+
+  Future<Map<String,dynamic>> shareEmailWithPdf(
+    QuoteReviewDraft quote, {
+    required String email,
+    required String message,
+    required Uint8List pdfBytes,
+  }) async {
+    final company=_company();
+    if (quote.serverId == null || !quote.approvedLocally || quote.isDemo) {
+      throw const SignApiException('Approve this quote before attaching a PDF.');
+    }
+    if (pdfBytes.length < 8 || pdfBytes.length > 5 * 1024 * 1024 ||
+        pdfBytes[0] != 37 || pdfBytes[1] != 80 ||
+        pdfBytes[2] != 68 || pdfBytes[3] != 70 || pdfBytes[4] != 45) {
+      throw const SignApiException('Generate a valid PDF under 5 MB to send.');
+    }
+    final response=await _api.postMultipart(
+      '/api/v1/quotes/${quote.serverId}/share-email-pdf',
+      filename:'Sign2Digital_Quote.pdf',
+      bytes:pdfBytes,
+      maxBytes:5 * 1024 * 1024,
+      companyScoped:true,
+      fields:{'recipient_email':email.trim(),'message':message.trim()},
+    );
+    _check(company);
+    return _data(response);
+  }
+
+  /// Exact server quote payload mapping is shared by the list and ID lookup.
+  /// Draft previews are never treated as approved PDF artifacts.
+  static QuoteReviewDraft _readServerQuote(Map<String,dynamic> item, int company) {
+    if (_id(item['company_id']) != company || _id(item['id']) <= 0) {
+      throw const SignApiException('Cross-company quote response.');
+    }
+        final lines=item['items'];
+        if (lines is! List) throw const SignApiException('Missing quote items.');
+        String fromMinor(Object? minor) {
+          final n=int.tryParse('$minor');
+          if(n == null) return '';
+          return '${n ~/ 100}.${(n % 100).toString().padLeft(2,'0')}';
+        }
+        return QuoteReviewDraft(
+          id:'server-quote-${item['id']}',
+          serverId:_id(item['id']),
+          serverRevision:_id(item['revision']) > 0
+              ? _id(item['revision']) : null,
+          clientId:item['client_id']?.toString(),
+          jobId:item['job_id']?.toString(),
+          companyId:'$company',
+          clientName:(item['client_name'] ?? '').toString(),
+          clientEmail:(item['client_email'] ?? '').toString(),
+          clientPhone:(item['client_phone'] ?? '').toString(),
+          billingAddress:(item['billing_address'] ?? '').toString(),
+          quoteNumber:(item['quote_number'] ?? item['reference_number'] ?? '').toString(),
+          date:DateTime.tryParse('${item['quote_date']}') ?? DateTime.now(),
+          validUntil:DateTime.tryParse('${item['valid_until']}'),
+          currency:(item['currency'] ?? 'CHF').toString(),
+          vatBasisPoints:_id(item['vat_basis_points']),
+          vatConfirmed:item['vat_confirmed'] != false,
+          depositBasisPoints:_id(item['deposit_basis_points']),
+          depositFixedMinor:int.tryParse('${item['deposit_fixed_minor']}'),
+          terms:(item['terms'] ?? '').toString(),
+      specialInstructions:(item['special_instructions'] ?? '').toString(),
+          logoMode:(item['logo_mode'] ?? 'auto').toString(),
+          documentLogo:item.containsKey('document_logo') ? (item['document_logo'] ?? '').toString() : null,
+          sourceMethod:(item['source_method'] ?? 'manual').toString(),
+          payment:item['payment_details'] is Map ? QuotePaymentDetails(
+            iban: (item['payment_details']['iban'] ?? '').toString(),
+            accountHolder: (item['payment_details']['accountHolder'] ?? '').toString(),
+            street: (item['payment_details']['street'] ?? '').toString(),
+            buildingNumber: (item['payment_details']['buildingNumber'] ?? '').toString(),
+            postalCode: (item['payment_details']['postalCode'] ?? '').toString(),
+            city: (item['payment_details']['city'] ?? '').toString(),
+            country: (item['payment_details']['country'] ?? 'CH').toString(),
+            paymentReference: (item['payment_details']['paymentReference'] ?? '').toString(),
+            raastPayload:(item['payment_details']['raastPayload']??'').toString(),
+            debtor:item['payment_details']['debtor'] is Map ? Map<String,String>.from(item['payment_details']['debtor'] as Map) : null,
+          ) : null,
+          approvedLocally:item['status']=='approved' || item['status']=='sent',
+          serverStatus:(item['status'] ?? 'draft').toString(),
+          items:[
+            for (final line in lines)
+              if(line is Map<String,dynamic>)
+                QuoteReviewWorkItem(
+                  id:'${line['id']}',
+                  title:(line['title'] ?? '').toString(),
+                  description:(line['description'] ?? '').toString(),
+                  quantity:line['quantity']?.toString() ?? '',
+                  unitPrice:fromMinor(line['unit_price_minor']),
+                  photos:line['photos'] is List
+                      ? (line['photos'] as List).whereType<String>().toList() : null,
+                  dimensions:line['dimensions']?.toString(),
+                  otherFields:line['other_fields'] is Map
+                      ? (line['other_fields'] as Map)
+                          .map((k,v)=>MapEntry('$k','$v')) : null,
+                  unresolvedOtherFields:line['unresolved_fields'] is List
+                      ? (line['unresolved_fields'] as List)
+                          .map((v)=>'$v').toSet() : null,
+                ),
+          ],
+        );
+  }
+
+  Future<QuoteReviewDraft> getQuote(int id) async {
+    if (id <= 0) {
+      throw const SignApiException('Invalid saved quote identity.');
+    }
+    final company = _company();
+    final response = _data(await _api.get(
+      '/api/v1/quotes/$id', companyScoped: true,
+    ));
+    _check(company);
+    final raw = response['quote'];
+    if (raw is! Map<String,dynamic> || _id(raw['id']) != id) {
+      throw const SignApiException('Saved quote details are invalid.');
+    }
+    return _readServerQuote(raw, company);
+  }
+
+  Future<List<QuoteReviewDraft>> listQuotes({String? jobId}) async {
+    final company=_company();
+    final records=<QuoteReviewDraft>[];
+    var page=1;
+    while(true) {
+      final data=_data(await _api.get(
+        '/api/v1/quotes',companyScoped:true,
+        queryParameters:{
+          'page':'$page','per_page':'100',
+          if (int.tryParse(jobId ?? '') case final int id when id > 0)
+            'job_id':'$id',
+        },
+      ));
+      _check(company);
+      final rows=data['quotes'];
+      if (rows is! List) {
+        throw const SignApiException('Invalid quote list.');
+      }
+      for (final item in rows) {
+        if (item is! Map<String,dynamic>) {
+          throw const SignApiException('Invalid quote list item.');
+        }
+        records.add(_readServerQuote(item, company));
+      }
+      final pagination=data['pagination'];
+      if (pagination is! Map || _id(pagination['last_page']) < page) {
+        throw const SignApiException('Invalid quote pagination.');
+      }
+      if(page == _id(pagination['last_page'])) break;
+      if (++page > 10000) {
+        throw const SignApiException('Quote pagination limit exceeded.');
+      }
+    }
+    _check(company);
+    return List<QuoteReviewDraft>.unmodifiable(records);
+  }
+}
+).hasMatch(email)) {
+      throw const SignApiException('Enter a valid customer email before sending.');
+    }
+    final response=_data(await _api.post(
+      '/api/v1/quotes/${quote.serverId}/share-email-pdf',
+      companyScoped:true,
+      data:{'recipient_email':email,'message':message.trim()},
+    ));
+    _check(company);
+    if (response['delivered']!=true || response['pdf_attached']!=true ||
+        response['approved_pdf_sha256'] is! String) {
+      throw const SignApiException('Quotation PDF delivery was not confirmed.');
+    }
   }
 
   /// Sends the actual Flutter-generated, reviewed PDF as an email attachment
