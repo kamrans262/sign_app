@@ -316,11 +316,12 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
         if (!mounted || ActiveCompanySession.companyId != company) return;
         QuoteReviewSessionStore.save(current);
         setState(() { _quote = current; _serverPdf = null; });
-        await Sign2DigitalNavigation.push<void>(
-          context,
-          MaterialPageRoute<void>(
-            builder: (_) => SendQuoteScreen(quote: current),
-          ),
+        await SimplifiedQuoteSendingFlow.signAndSend(
+          context, current, company,
+          onApproved: (approved) {
+            if (!mounted || company != ActiveCompanySession.companyId) return;
+            setState(() { _quote = approved; _serverPdf = null; });
+          },
         );
         return;
       } else {
