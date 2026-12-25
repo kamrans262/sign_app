@@ -144,7 +144,10 @@ class _QuotePreviewScreenState extends State<QuotePreviewScreen> {
 
   String get _customerStatus {
     final tracking = _matchingTracking;
-    if (tracking == null) return 'Not sent';
+    if (tracking == null) {
+      return _quote.serverStatus.toLowerCase() == 'sent'
+          ? 'Document sent' : 'Not sent';
+    }
     if (tracking.completed) return 'Completed';
     if (tracking.signed) return 'Signed';
     if (tracking.viewed) return 'Viewed by Customer';
