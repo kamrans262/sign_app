@@ -79,7 +79,8 @@ class InvoiceRecord {
     this.logoMode = 'auto', this.documentLogo,
     this.photos = const [],
     this.lockVersion = 0, this.invoiceType = 'final',
-    this.sourceQuoteId, this.customerSignedAt, this.customerSignaturePng, this.lifecycleStatus = 'draft',
+    this.sourceQuoteId, this.customerSignedAt, this.customerSignaturePng,
+    this.customerSignatureRequired = true, this.lifecycleStatus = 'draft',
     this.sourceAddendaIds = const [],
     this.createdAt, this.updatedAt, this.createdBy,
   });
@@ -111,9 +112,13 @@ class InvoiceRecord {
   final int? sourceQuoteId;
   final DateTime? customerSignedAt;
   final Uint8List? customerSignaturePng;
+  final bool customerSignatureRequired;
   bool get customerSigned => customerSignedAt != null;
-  bool get awaitingCustomerSignature => !demoOnly && !customerSigned && lifecycleStatus != 'draft' && status != InvoiceStatus.voided && status != InvoiceStatus.paid;
-  bool get canRecordPayment => status.canMarkPaid && (demoOnly || customerSigned);
+  bool get awaitingCustomerSignature => customerSignatureRequired && !demoOnly &&
+      !customerSigned && lifecycleStatus != 'draft' &&
+      status != InvoiceStatus.voided && status != InvoiceStatus.paid;
+  bool get canRecordPayment => status.canMarkPaid &&
+      (demoOnly || !customerSignatureRequired || customerSigned);
   final List<int> sourceAddendaIds;
 
   /// Payment Pending alone does not prove that a customer email was sent.
@@ -160,7 +165,8 @@ class InvoiceRecord {
         logoMode: logoMode, documentLogo: documentLogo,
         photos: List<LocalJobPhotoSelection>.unmodifiable(next),
         lockVersion: lockVersion, invoiceType: invoiceType,
-        sourceQuoteId: sourceQuoteId, customerSignedAt: customerSignedAt, customerSignaturePng: customerSignaturePng, lifecycleStatus: lifecycleStatus,
+        sourceQuoteId: sourceQuoteId, customerSignedAt: customerSignedAt, customerSignaturePng: customerSignaturePng,
+        customerSignatureRequired: customerSignatureRequired, lifecycleStatus: lifecycleStatus,
         sourceAddendaIds: sourceAddendaIds,
       );
 
@@ -179,7 +185,8 @@ class InvoiceRecord {
         logoMode: logoMode, documentLogo: documentLogo,
         photos: photos,
         lockVersion: lockVersion, invoiceType: invoiceType,
-        sourceQuoteId: sourceQuoteId, customerSignedAt: customerSignedAt, customerSignaturePng: customerSignaturePng, lifecycleStatus: lifecycleStatus,
+        sourceQuoteId: sourceQuoteId, customerSignedAt: customerSignedAt, customerSignaturePng: customerSignaturePng,
+        customerSignatureRequired: customerSignatureRequired, lifecycleStatus: lifecycleStatus,
         sourceAddendaIds: sourceAddendaIds,
       );
 }
