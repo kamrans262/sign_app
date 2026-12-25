@@ -16,7 +16,8 @@ class FinancialPdfData {
     required this.dates, required this.items, required this.totals,
     required this.terms, this.photos = const [], this.metadata = const [],
     this.notes = '', this.specialInstructions = '', this.notice = '', this.qrPayload, this.raastDetails,
-    this.signaturePng, this.signatureDate, this.signatureAnchor = false, this.documentLogo,
+    this.signaturePng, this.signatureDate, this.signatureAnchor = false,
+    this.signatureLabel, this.documentLogo,
   });
   final String title, number, terms, notes, specialInstructions, notice;
   final List<String> client;
@@ -29,6 +30,7 @@ class FinancialPdfData {
   final Uint8List? signaturePng;
   final String? signatureDate;
   final bool signatureAnchor;
+  final String? signatureLabel;
 }
 
 /// The quotation's typography, A4 margins, tables, totals, photos, signatures
@@ -92,7 +94,7 @@ class FinancialDocumentPdf {
       if(data.signatureAnchor)pw.UrlLink(destination:'https://sign2digital.invalid/signature-anchor-v1',
         child:pw.SizedBox(width:1,height:1)),
       pw.Row(mainAxisAlignment:pw.MainAxisAlignment.spaceBetween,children:[
-        for(final label in [tr('Customer Signature'),tr('Date')])
+        for(final label in [data.signatureLabel ?? tr('Customer Signature'),tr('Date')])
           pw.SizedBox(width:138,child:pw.Column(crossAxisAlignment:pw.CrossAxisAlignment.start,children:[
             pw.Container(height:2,color:grey),pw.SizedBox(height:5),
             pw.Text(label,style:style(captionSize,color:grey)),
