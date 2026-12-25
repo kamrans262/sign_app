@@ -805,8 +805,8 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
         MaterialPageRoute<void>(builder: (_) => DocumentSignedSuccessScreen.created(
           title: 'Quote Created!', documentLabel: 'Quote',
           number: ready.quoteNumber,
-          projectName: _quote.jobId == null
-              ? 'Not linked to a job' : 'Job #' + _quote.jobId!,
+          projectName: ready.jobId == null
+              ? 'Not linked to a job' : 'Job #' + ready.jobId!,
           sent: true, createdAt: _quote.date,
           onPreviewQuote: (successContext) async {
             await Sign2DigitalNavigation.push<void>(successContext,
