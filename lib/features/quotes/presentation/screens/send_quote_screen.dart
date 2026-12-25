@@ -1,4 +1,5 @@
 import '../../../profile/data/document_preferences_repository.dart';
+import 'package:crypto/crypto.dart';
 import '../../../../core/widgets/sign2digital_input_field.dart';
 import '../../../../core/widgets/sign2digital_form_dialog.dart';
 import '../../../../core/navigation/sign2digital_navigation.dart';
@@ -710,8 +711,61 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
   }
 
   /// Business-signed PDFs are emailed directly; never generate signing links.
+  Future<bool> _ensureBusinessSignature() async {
+    if (!mounted) return false;
+    try {
+      final signatures = await DocumentPreferencesRepository.shared.signatures();
+      QuoteSignatureDraft? submitted;
+      final result = await Sign2DigitalNavigation.push<QuoteSignatureDraft>(
+        context,
+        MaterialPageRoute<QuoteSignatureDraft>(
+          builder: (_) => AddSignatureScreen(
+            allowSavedSignature: signatures.isNotEmpty,
+            isBusinessSigner: true,
+            onSubmit: (draft) async {
+              submitted = draft;
+              try {
+                final rows = await DocumentPreferencesRepository.shared.signatures();
+                final hash = sha256.convert(draft.pngBytes).toString();
+                SavedSignature? matching;
+                for (final row in rows) {
+                  if (sha256.convert(row.png).toString() == hash) {
+                    matching = row;
+                    break;
+                  }
+                }
+                final current = matching != null ? rows : await DocumentPreferencesRepository.shared.addSignature(draft.pngBytes);
+                final target = current.firstWhere(
+                  (row) => matching != null ? row.id == matching!.id : row.id == current.last.id,
+                  orElse: () => current.first,
+                );
+                if (!target.isDefault) {
+                  await DocumentPreferencesRepository.shared.makeDefault(target.id);
+                }
+                return true;
+              } catch (error) {
+                _notify(error is SignApiException
+                    ? error.message
+                    : 'Could not save the business signature. Please try again.');
+                return false;
+              }
+            },
+          ),
+        ),
+      );
+      if (result == null || submitted == null) return false;
+      return true;
+    } catch (error) {
+      _notify(error is SignApiException
+          ? error.message
+          : 'Could not open the business signature screen.');
+      return false;
+    }
+  }
+
   Future<void> _sendBusinessPdf() async {
     if (_busy) return;
+    if (!await _ensureBusinessSignature()) return;
     final email=_sendDraft.email.trim();
     if (email.toLowerCase() != _quote.clientEmail.trim().toLowerCase()) {
       _notify('Use the customer email saved on this quotation.');
