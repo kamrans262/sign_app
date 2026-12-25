@@ -23,7 +23,6 @@ import '../../../../core/services/sign_api_client.dart';
 import 'send_quote_screen.dart';
 import 'simplified_quote_sending_flow.dart';
 import 'review_quote_screen.dart';
-import 'signature_request_screen.dart';
 import '../../../auth/data/mobile_auth_repository.dart';
 import '../../../../core/services/active_company_session.dart';
 import '../../../../core/widgets/sign2digital_subscription_gate.dart';
