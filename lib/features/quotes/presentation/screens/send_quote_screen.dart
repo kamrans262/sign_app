@@ -804,7 +804,7 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
       Navigator.of(context).pushReplacement<void, void>(
         MaterialPageRoute<void>(builder: (_) => DocumentSignedSuccessScreen.created(
           title: 'Quote Created!', documentLabel: 'Quote',
-          number: _quote.quoteNumber,
+          number: ready.quoteNumber,
           projectName: _quote.jobId == null
               ? 'Not linked to a job' : 'Job #' + _quote.jobId!,
           sent: true, createdAt: _quote.date,
