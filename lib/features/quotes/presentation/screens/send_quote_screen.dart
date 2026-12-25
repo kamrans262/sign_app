@@ -34,6 +34,7 @@ import '../widgets/sign2digital_quote_shadow_panel.dart';
 import '../widgets/sign2digital_sending_method_card.dart';
 import 'signature_request_screen.dart';
 import 'add_signature_screen.dart';
+import 'simplified_quote_sending_flow.dart';
 
 /// Opening an email/share chooser does not prove that a quote was delivered.
 /// Secure links require a trusted provider, not a locally manufactured URL.
@@ -715,22 +716,15 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
     if (!mounted) return false;
     try {
       final signatures = await DocumentPreferencesRepository.shared.signatures();
-      final contextData = await RemoteSignatureRequestRepository.shared.prepareBusiness(_quote);
       if (!mounted) return false;
       QuoteSignatureDraft? submitted;
       final result = await Sign2DigitalNavigation.push<QuoteSignatureDraft>(
         context,
         MaterialPageRoute<QuoteSignatureDraft>(
-          builder: (_) => AddSignatureScreen(
-            quoteId: contextData.quoteId,
-            documentId: contextData.documentId,
-            requestId: contextData.requestId,
-            signerId: contextData.signerId,
-            documentVersion: contextData.documentVersion,
-            consentReference: contextData.consentReference,
+          builder: (_) => AddSignatureScreen.businessPdfOnly(
+            quoteId: _quote.serverId?.toString() ?? _quote.id,
             termsText: _quote.terms,
             allowSavedSignature: signatures.isNotEmpty,
-            isBusinessSigner: true,
             onSubmit: (draft) async {
               submitted = draft;
               try {
