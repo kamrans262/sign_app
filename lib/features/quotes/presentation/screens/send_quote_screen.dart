@@ -715,11 +715,20 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
     if (!mounted) return false;
     try {
       final signatures = await DocumentPreferencesRepository.shared.signatures();
+      final contextData = await RemoteSignatureRequestRepository.shared.prepareBusiness(_quote);
+      if (!mounted) return false;
       QuoteSignatureDraft? submitted;
       final result = await Sign2DigitalNavigation.push<QuoteSignatureDraft>(
         context,
         MaterialPageRoute<QuoteSignatureDraft>(
           builder: (_) => AddSignatureScreen(
+            quoteId: contextData.quoteId,
+            documentId: contextData.documentId,
+            requestId: contextData.requestId,
+            signerId: contextData.signerId,
+            documentVersion: contextData.documentVersion,
+            consentReference: contextData.consentReference,
+            termsText: _quote.terms,
             allowSavedSignature: signatures.isNotEmpty,
             isBusinessSigner: true,
             onSubmit: (draft) async {
