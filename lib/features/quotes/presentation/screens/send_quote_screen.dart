@@ -125,8 +125,7 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
   RemoteSigningRequest? _currentRequest;
   bool get _liveSigning => MobileAuthRepository.shared.isSignedIn &&
       !_quote.isDemo && _quote.serverId != null;
-  bool get _linkMode => _sendDraft.method == QuoteSendingMethod.secureLink ||
-      (_liveSigning && _sendDraft.method == QuoteSendingMethod.other);
+  bool get _linkMode => !_liveSigning && _sendDraft.method == QuoteSendingMethod.secureLink;
   bool get _alreadySigned => _currentRequest?.status == 'signed';
 
   static const _border = AppColors.lightBorder;
@@ -151,6 +150,7 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
     if (trustedTracking != null && trustedTracking.quoteId == _quote.id) {
       QuoteTrackingHomeSession.rememberVerifiedTracking(trustedTracking);
     }
+    if (_liveSigning) _sendDraft.method = QuoteSendingMethod.email;
     _messageController = TextEditingController(text: _sendDraft.message);
     _messageEdited = _sendDraft.message != _templateText('professional');
     if (_sendDraft.pdfAttached) { _preparePdf(); }
@@ -159,8 +159,7 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
     // before the customer chooses Email or Secure Link.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (_liveSigning) { _refreshSigningRequest(); }
-      else if (_linkMode) { _ensureSecureLink(); }
+      if (_linkMode) { _ensureSecureLink(); }
     });
   }
 
@@ -710,6 +709,45 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
     }
   }
 
+  /// Business-signed PDFs are emailed directly; never generate signing links.
+  Future<void> _sendBusinessPdf() async {
+    if (_busy) return;
+    final email=_sendDraft.email.trim();
+    if (email.toLowerCase() != _quote.clientEmail.trim().toLowerCase()) {
+      _notify('Use the customer email saved on this quotation.');
+      return;
+    }
+    if (_messageController.text.trim().isEmpty) {
+      _notify('Write a message before sending.');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await RemoteQuoteRepository.shared.sendApprovedPdf(
+        _quote, message: _messageController.text.trim());
+      if (!mounted) return;
+      DocumentActivitySession.deliveryConfirmed(_quote.id);
+      Navigator.of(context).pushReplacement<void, void>(
+        MaterialPageRoute<void>(builder: (_) => DocumentSignedSuccessScreen.created(
+          title: 'Quote Created!', documentLabel: 'Quote',
+          number: _quote.quoteNumber,
+          projectName: _quote.jobId == null
+              ? 'Not linked to a job' : 'Job #' + _quote.jobId!,
+          sent: true, createdAt: _quote.date,
+          onPreviewQuote: (successContext) async {
+            await Sign2DigitalNavigation.push<void>(successContext,
+              MaterialPageRoute<void>(builder: (_) => QuotePreviewScreen(quote: _quote)));
+          },
+        )),
+      );
+    } catch (error) {
+      if (mounted) _notify(error is SignApiException
+          ? error.message : 'Could not send quotation. Please retry.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _send() async {
     if (_busy || _loadingSecureLink || (_preparing && !_linkMode)) { return; }
     if (!_quote.approvedLocally || _quote.approvalIssues.isNotEmpty) {
@@ -717,7 +755,7 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
       return;
     }
     if (_liveSigning) {
-      await _sendForSignature();
+      await _sendBusinessPdf();
       return;
     }
     if (_sendDraft.method == QuoteSendingMethod.secureLink) {
@@ -800,6 +838,12 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
   ]);
 
   Widget _methods() => LayoutBuilder(builder: (context, constraints) {
+    if (_liveSigning) {
+      return Sign2DigitalSendingMethodCard(
+        key: const Key('send-method-email'), label: 'E-mail',
+        icon: Icons.chat_bubble_outline, selected: true,
+        onTap: () => _changeMethod(QuoteSendingMethod.email));
+    }
     final gap = constraints.maxWidth < 330 ? 8.0 : 15.0;
     return Row(children: [
       Expanded(child: Sign2DigitalSendingMethodCard(
