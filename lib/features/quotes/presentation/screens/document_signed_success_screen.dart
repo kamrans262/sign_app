@@ -169,7 +169,11 @@ class DocumentSignedSuccessScreen extends StatelessWidget {
                           fontWeight: FontWeight.w700, color: AppColors.dark)),
                       const SizedBox(height: 10),
                       LocalizedUiText(
-                        _creationOnly ? (_createdSent ? 'The invoice has been sent to the customer.' : 'Your document has been created successfully.') : quotationSent ? 'The quotation has been sent to the customer for signature.' : businessSignaturePending
+                        _creationOnly ? (_createdSent
+                            ? (_createdLabel == 'Quote'
+                                ? 'The quotation has been sent to the customer.'
+                                : 'The invoice has been sent to the customer.')
+                            : 'Your document has been created successfully') : quotationSent ? 'The quotation has been sent to the customer for signature.' : businessSignaturePending
                           ? 'Your signature has been saved. '
                             'The customer signature is still pending.'
                           : 'Thank you. Your signatures have been successfully added to the document',
