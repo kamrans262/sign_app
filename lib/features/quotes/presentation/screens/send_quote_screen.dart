@@ -807,10 +807,10 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
           number: ready.quoteNumber,
           projectName: ready.jobId == null
               ? 'Not linked to a job' : 'Job #' + ready.jobId!,
-          sent: true, createdAt: _quote.date,
+          sent: true, createdAt: ready.date,
           onPreviewQuote: (successContext) async {
             await Sign2DigitalNavigation.push<void>(successContext,
-              MaterialPageRoute<void>(builder: (_) => QuotePreviewScreen(quote: _quote)));
+              MaterialPageRoute<void>(builder: (_) => QuotePreviewScreen(quote: ready)));
           },
         )),
       );
