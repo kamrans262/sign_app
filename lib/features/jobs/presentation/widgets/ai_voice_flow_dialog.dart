@@ -208,7 +208,8 @@ class _AiVoiceFlowDialogState extends State<AiVoiceFlowDialog>
   }
 
   Future<void> _save() async {
-    if (_busy ||
+    // In manual-start flows, an untouched popup must never save empty audio.
+    if (_busy || !_attemptedStart ||
         !(_step == _VoiceStep.recording || _step == _VoiceStep.paused)) {
       return;
     }
@@ -496,7 +497,7 @@ class _AiVoiceFlowDialogState extends State<AiVoiceFlowDialog>
             ),
           ),
         const SizedBox(height: 20),
-        _buttons(canSave: active || paused),
+        _buttons(canSave: _attemptedStart && (active || paused)),
       ],
     );
   }
