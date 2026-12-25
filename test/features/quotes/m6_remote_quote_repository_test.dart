@@ -74,6 +74,7 @@ void main() {
         expect(multipart,isTrue);
         final multipartBody=latin1.decode(request.bodyBytes);
         expect(multipartBody,contains('name="confirmed"'));
+        expect(multipartBody,contains('name="business_signature_only"'));
         expect(multipartBody,contains('name="expected_revision"'));
         expect(multipartBody,contains('name="file"'));
         expect(multipartBody,contains('Sign2Digital_Approved_Quote.pdf'));
@@ -260,4 +261,32 @@ void main() {
     expect(review.vatBasisPoints,0);
     expect(review.approvedLocally,isFalse);
   });
+
+  test('business-signed quotation is emailed as PDF without any signing link', () async {
+    final paths = <String>[];
+    final quote = draft()
+      ..serverId = 22
+      ..serverRevision = 2
+      ..companyId = '5'
+      ..serverStatus = 'approved'
+      ..approvedLocally = true;
+    final repo = RemoteQuoteRepository(api: client(MockClient((request) async {
+      paths.add(request.url.path);
+      expect(request.method, 'POST');
+      expect(request.url.path, '/api/v1/quotes/22/share-email-pdf');
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      expect(body['recipient_email'], 'marc@example.test');
+      expect(body['message'], 'Please find the quotation attached.');
+      expect(body.containsKey('signing_link'), isFalse);
+      return http.Response(jsonEncode({'data': {
+        'delivered': true,
+        'pdf_attached': true,
+        'approved_pdf_sha256': List.filled(64, 'a').join(),
+      }}), 200);
+    })));
+    await repo.sendApprovedPdf(quote,
+      message: 'Please find the quotation attached.');
+    expect(paths, ['/api/v1/quotes/22/share-email-pdf']);
+  });
+
 }
