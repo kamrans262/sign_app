@@ -204,7 +204,8 @@ class RemoteInvoiceRepository extends InvoiceRepository {
   Future<Uint8List> previewPdf(InvoiceRecord invoice) async {
     if(invoice.lifecycleStatus!='draft')return issuedPdf(invoice.id);
     final company=_company(),id=_id(invoice.id);
-    final bytes=await _api.getPdf('/api/v1/invoices/$id/review-pdf',companyScoped:true);
+    final bytes=await _api.getPdf('/api/v1/invoices/$id/review-pdf',
+      companyScoped:true,queryParameters:{'business_signature_only':'1'});
     _check(company);
     return bytes;
   }
