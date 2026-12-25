@@ -69,6 +69,9 @@ void main(){
       }
       if(r.url.path.endsWith('/issue')){
         issues++;
+        final payload=jsonDecode(r.body) as Map<String,dynamic>;
+        expect(payload['confirm'],true);
+        expect(payload['business_signature_only'],true);
         return http.Response(jsonEncode({'data':{'document':{
           'invoice_id':31,'revision':1,'byte_size':100,'sha256':hash
         }}}),200);
@@ -341,4 +344,20 @@ void main(){
     expect(await RemoteInvoiceRepository(api:c).availableDepositCandidates(34),[10000]);
     c.dispose();
   });
+
+  test('business-only invoice is payable without a customer signature', () {
+    final unsigned = InvoiceRecord(
+      id: 'invoice-31', number: 'INV-31', project: 'Kitchen',
+      clientName: 'Jean Dupont', amount: 270.25,
+      date: DateTime(2026, 11, 5), status: InvoiceStatus.sent,
+      demoOnly: false, lifecycleStatus: 'sent',
+      customerSignatureRequired: false,
+    );
+    expect(unsigned.customerSigned, isFalse);
+    expect(unsigned.awaitingCustomerSignature, isFalse);
+    expect(unsigned.canRecordPayment, isTrue);
+    expect(unsigned.withPhotos(const []).customerSignatureRequired, isFalse);
+    expect(unsigned.withStatus(InvoiceStatus.partiallyPaid).canRecordPayment, isTrue);
+  });
+
 }
