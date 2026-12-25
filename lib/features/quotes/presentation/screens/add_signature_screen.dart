@@ -1,4 +1,5 @@
 import '../../../profile/data/document_preferences_repository.dart';
+import '../../../../core/services/active_company_session.dart';
 import '../../../../core/widgets/sign2digital_selection_sheet.dart';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -37,10 +38,30 @@ class AddSignatureScreen extends StatefulWidget {
     this.onSubmit,
     this.allowSavedSignature = false,
     this.isBusinessSigner = false,
+    this.businessPdfOnly = false,
     this.showBusinessNavigation = false,
     this.selectedBottomTab = 0,
     this.onTabSelected,
   });
+
+  /// Capture only an issuer's PNG for a PDF that will be approved next.
+  /// This path does not mint a customer signing request or fake authorization.
+  const AddSignatureScreen.businessPdfOnly({
+    super.key,
+    required this.quoteId,
+    required this.termsText,
+    required this.onSubmit,
+    this.allowSavedSignature = true,
+  }) : documentId = '',
+       requestId = '',
+       signerId = '',
+       documentVersion = '',
+       consentReference = '',
+       isBusinessSigner = true,
+       businessPdfOnly = true,
+       showBusinessNavigation = false,
+       selectedBottomTab = 0,
+       onTabSelected = null;
 
   final String quoteId;
   final String documentId;
@@ -52,6 +73,7 @@ class AddSignatureScreen extends StatefulWidget {
   final Future<bool> Function(QuoteSignatureDraft draft)? onSubmit;
   final bool allowSavedSignature;
   final bool isBusinessSigner;
+  final bool businessPdfOnly;
   final bool showBusinessNavigation;
   final int selectedBottomTab;
   final ValueChanged<int>? onTabSelected;
@@ -77,9 +99,12 @@ class _AddSignatureScreenState extends State<AddSignatureScreen> {
   bool _loadingSaved = false;
   String? _error;
 
-  String get _cacheKey => QuoteSignatureDraftSession.key(
-    widget.quoteId, widget.documentId, widget.requestId,
-  );
+  String get _cacheKey => widget.businessPdfOnly
+    ? QuoteSignatureDraftSession.key(
+        'company-${ActiveCompanySession.companyId}', widget.quoteId, 'business-pdf')
+    : QuoteSignatureDraftSession.key(
+        widget.quoteId, widget.documentId, widget.requestId,
+      );
 
   @override
   void initState() {
@@ -368,10 +393,11 @@ class _AddSignatureScreenState extends State<AddSignatureScreen> {
 
   Future<void> _confirm() async {
     if (_submitting || _loadingSaved) return;
-    if (widget.quoteId.trim().isEmpty || widget.documentId.trim().isEmpty ||
-        widget.requestId.trim().isEmpty || widget.signerId.trim().isEmpty ||
-        widget.documentVersion.trim().isEmpty ||
-        widget.consentReference.trim().isEmpty || widget.termsText.trim().isEmpty) {
+    if (widget.quoteId.trim().isEmpty || widget.termsText.trim().isEmpty ||
+        (!widget.businessPdfOnly && (
+          widget.documentId.trim().isEmpty || widget.requestId.trim().isEmpty ||
+          widget.signerId.trim().isEmpty || widget.documentVersion.trim().isEmpty ||
+          widget.consentReference.trim().isEmpty))) {
       _message('A valid signing request and applicable terms are required.');
       return;
     }
