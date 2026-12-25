@@ -76,8 +76,11 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> with Widget
     super.initState();
     _record = widget.invoice;
     WidgetsBinding.instance.addObserver(this);
-    if (!_record.demoOnly && widget.repository is RemoteInvoiceRepository) {
-      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _refreshSignature(); });
+    if (!_record.demoOnly && _record.customerSignatureRequired &&
+        widget.repository is RemoteInvoiceRepository) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _refreshSignature();
+      });
       _signatureTimer = Timer.periodic(const Duration(seconds: 30), (_) {
         if (mounted && _record.awaitingCustomerSignature && _record.deliveryConfirmed &&
             ModalRoute.of(context)?.isCurrent == true &&
@@ -98,7 +101,8 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> with Widget
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted &&
-        ModalRoute.of(context)?.isCurrent == true && !_record.demoOnly) {
+        ModalRoute.of(context)?.isCurrent == true &&
+        !_record.demoOnly && _record.customerSignatureRequired) {
       unawaited(_refreshSignature());
     }
   }
