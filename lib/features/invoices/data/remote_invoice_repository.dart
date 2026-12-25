@@ -143,7 +143,9 @@ class RemoteInvoiceRepository extends InvoiceRepository {
     _check(company);
     if(data.containsKey('document') && data['document']==null){
       data=_data(await _api.post('/api/v1/invoices/$id/issue',
-        companyScoped:true,data:{'confirm':true}));
+        companyScoped:true,data:{
+          'confirm':true, 'business_signature_only':true,
+        }));
     }
     _check(company);
     final document=_map(data['document']);
