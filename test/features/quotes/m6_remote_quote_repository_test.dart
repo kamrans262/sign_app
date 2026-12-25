@@ -267,7 +267,6 @@ void main() {
     final quote = draft()
       ..serverId = 22
       ..serverRevision = 2
-      ..companyId = '5'
       ..serverStatus = 'approved'
       ..approvedLocally = true;
     final repo = RemoteQuoteRepository(api: client(MockClient((request) async {
