@@ -856,15 +856,18 @@ class _ReviewQuoteScreenState extends State<ReviewQuoteScreen> {
       setState(() => _savingToServer = true);
       final company = ActiveCompanySession.companyId;
       try {
-        final approved = await SimplifiedQuoteSendingFlow.approve(_draft,
-          onDraftSaved: (saved) => _recordSaved(saved, company));
+        await _persistDraft();
         if (!mounted || company != ActiveCompanySession.companyId) return;
-        setState(() { _draft = approved; _changedSinceSave = false; });
-        QuoteReviewSessionStore.save(_draft);
-        DocumentActivitySession.approved(_draft);
-        widget.onApproved?.call(_draft.copy());
-        if (!mounted) return;
-        await SimplifiedQuoteSendingFlow.sendApproved(context, _draft.copy(), company);
+        final saved = _draft.copy();
+        QuoteReviewSessionStore.save(saved);
+        DocumentActivitySession.saved(saved);
+        widget.onApproved?.call(saved);
+        await Sign2DigitalNavigation.push<void>(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => SendQuoteScreen(quote: saved),
+          ),
+        );
       } catch (error) {
         if (mounted && !await Sign2DigitalSubscriptionGate.handle(
             context, error)) {
