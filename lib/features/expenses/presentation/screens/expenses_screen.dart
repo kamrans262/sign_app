@@ -598,7 +598,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           const SizedBox(height: 12),
           if (entries.isEmpty)
             Padding(padding: const EdgeInsets.symmetric(vertical: 12),
-              child: LocalizedUiText(range == null
+              child: LocalizedUiText(_dateRange == null
                 ? 'No expenses in this category' : 'No expenses in this date range',
                 style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.secondaryText))),
           for (final entry in entries) ...[
