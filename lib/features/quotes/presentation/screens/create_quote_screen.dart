@@ -281,7 +281,7 @@ class _CreateQuoteScreenState extends State<CreateQuoteScreen> {
       return;
     }
     setState(() => _method = method);
-    // Voice card interaction opens the recorder immediately.
+    // Open the recording popup; the microphone starts only after Play.
     if (method == QuoteInputMethod.voice) {
       _openVoice();
     }
