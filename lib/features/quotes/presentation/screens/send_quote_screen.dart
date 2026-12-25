@@ -786,8 +786,19 @@ class _SendQuoteScreenState extends State<SendQuoteScreen> {
     }
     setState(() => _busy = true);
     try {
+      var ready = _quote.copy();
+      if (!ready.approvedLocally || !['approved', 'sent']
+          .contains(ready.serverStatus.toLowerCase())) {
+        ready = await SimplifiedQuoteSendingFlow.approve(
+          ready,
+          onDraftSaved: (saved) {
+            QuoteReviewSessionStore.save(saved);
+            DocumentActivitySession.saved(saved);
+          },
+        );
+      }
       await RemoteQuoteRepository.shared.sendApprovedPdf(
-        _quote, message: _messageController.text.trim());
+        ready, message: _messageController.text.trim());
       if (!mounted) return;
       DocumentActivitySession.deliveryConfirmed(_quote.id);
       Navigator.of(context).pushReplacement<void, void>(
