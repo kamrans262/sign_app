@@ -255,7 +255,8 @@ class _InvoiceDetailsScreenState extends State<InvoiceDetailsScreen> with Widget
         _money(invoice.amountDueMinor)),
       Sign2DigitalInformationRow('Status', invoice.status.label,
         isStatus: true),
-      if (!invoice.demoOnly) Sign2DigitalInformationRow('Customer Signature',
+      if (!invoice.demoOnly && invoice.customerSignatureRequired)
+        Sign2DigitalInformationRow('Customer Signature',
         AppStrings.of(context).tr(invoice.customerSigned ? 'Signed' : 'Awaiting Signature')),
       if (invoice.customerSignedAt != null) Sign2DigitalInformationRow('Signed Date', _timestamp(invoice.customerSignedAt!)),
       if (invoice.sentAt != null)
