@@ -32,7 +32,7 @@ class Sign2DigitalQuotePdfBuilder {
       terms:quote.terms,specialInstructions:quote.specialInstructions,documentLogo:quote.documentLogo,qrPayload:qr,
       raastDetails:raast==null?null:(raast,QuotePaymentDetails.raastFields(raast)!['59']!,money(quote.depositMinor)),
       signatureAnchor:true,
-      signatureLabel:quote.isDemo ? tr('Customer Signature') : tr('Business Signature'),
+      signatureLabel:tr('Signature'),
       notice:[if(quote.isDemo)'FIGMA DEMONSTRATION - NOT A LIVE CUSTOMER QUOTE',
         if(!quote.allItemPricesValid)tr('Pricing incomplete - unresolved work item prices.')].join('\n'),
     ),lang);
